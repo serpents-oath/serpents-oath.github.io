@@ -393,8 +393,8 @@ function whipPose(r, dt, st) {
 }
 
 // ================================================================== telegraphs
-const TELE_MAT = () => new THREE.MeshBasicMaterial({ color: '#ff3a2a', transparent: true, opacity: .25 * TELE_K, depthWrite: false, fog: false }); // round 15: every shape ~30% more see-through (Roy)
-function teleCircle(g, x, z, r, lift = .08) {
+export const TELE_MAT = () => new THREE.MeshBasicMaterial({ color: '#ff3a2a', transparent: true, opacity: .25 * TELE_K, depthWrite: false, fog: false }); // round 15: every shape ~30% more see-through (Roy)
+export function teleCircle(g, x, z, r, lift = .08) {
   const grp = new THREE.Group();
   const edge = new THREE.Mesh(new THREE.RingGeometry(r * .93, r, 40), TELE_MAT()); edge.rotation.x = -Math.PI / 2; edge.material.opacity = .5 * TELE_K;
   const fill = new THREE.Mesh(new THREE.CircleGeometry(r, 40), TELE_MAT()); fill.rotation.x = -Math.PI / 2;
@@ -403,7 +403,7 @@ function teleCircle(g, x, z, r, lift = .08) {
   grp.position.set(x, g.world.ground(x, z) + lift, z); g.scene.add(grp);
   return { grp, set(k) { grow.scale.setScalar(Math.max(.01, k)); fill.material.opacity = (.1 + k * .09) * TELE_K; }, kill() { grp.removeFromParent(); for (const m of [edge, fill, grow]) { m.geometry.dispose(); m.material.dispose(); } } };
 }
-function teleSector(g, x, z, facing, r, half, lift = .08) {
+export function teleSector(g, x, z, facing, r, half, lift = .08) {
   const grp = new THREE.Group();
   const mk = (rr, op) => { const m = new THREE.Mesh(new THREE.CircleGeometry(rr, 32, -Math.PI / 2 - half, half * 2), TELE_MAT()); m.rotation.x = -Math.PI / 2; m.material.opacity = op * TELE_K; return m; };
   const fill = mk(r, .12), grow = mk(r, .22), edge = new THREE.Mesh(new THREE.RingGeometry(r * .94, r, 32, 1, -Math.PI / 2 - half, half * 2), TELE_MAT());
@@ -413,7 +413,7 @@ function teleSector(g, x, z, facing, r, half, lift = .08) {
 }
 // a lane like the shooters' (projectiles.js), with hard edges, that can sit on the seal: fills toward the far end
 const LANE_GEO = new THREE.PlaneGeometry(1, 1).translate(0, -.5, 0).rotateX(-Math.PI / 2); // flat, from the origin along +z
-function teleLane(g, x, z, a, len, w, lift = .08) {
+export function teleLane(g, x, z, a, len, w, lift = .08) {
   const grp = new THREE.Group(), mk = (op) => { const m = new THREE.Mesh(LANE_GEO, TELE_MAT()); m.material.opacity = op * TELE_K; grp.add(m); return m; };
   const fill = mk(.1), grow = mk(.24), eL = mk(.5), eR = mk(.5);
   fill.scale.set(w, 1, len); grow.scale.set(w * .6, 1, .01);

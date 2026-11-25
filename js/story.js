@@ -34,7 +34,9 @@ Object.assign(NAMES, {
 const STARTER = () => (SKILLS.charge ? 'charge' : null);
 const FIRST_GIFT = () => Object.values(SKILLS).find((s) => s.firstGift)?.id || 'stoneskin';
 const ACT1 = L('מערכה ראשונה · האלים לא עונים', "Act One · The Gods Aren't Picking Up");
-const CHAPTERS = ['prologue', 'ch1', 'ch2', 'ch3', 'ch4'];
+// chapters 5-20 (Roy 25.11, the 20-chapter campaign package): each is a file of js/campaign/, loaded when the story reaches it
+const CAMPAIGN_LAST = 20;
+const CHAPTERS = ['prologue', 'ch1', 'ch2', 'ch3', 'ch4', ...Array.from({ length: CAMPAIGN_LAST - 4 }, (_, i) => 'ch' + (i + 5))];
 const AVENUE = [17.5, 22.5, 27.5, 32.5]; // the faceless statues between the road and the temple steps
 
 // ---------------------------------------------------------------- where everything stands
@@ -1045,10 +1047,10 @@ export class Story {
     const g = this.g;
     if (this.done.has('c3_kampe') && g.hero && !g.hero.skills.includes('venomtrail')) g.learnSkill('venomtrail', true); // saves from before round 19
     for (;;) {
-      const i = CHAPTERS.indexOf(this.ch), fn = this[this.ch];
+      const i = CHAPTERS.indexOf(this.ch), fn = this[this.ch] || (i > 4 ? (S) => this.campaign(S, g, i) : null);
       if (!fn) return;
       await fn.call(this, this.S, g);
-      g.stage = Math.max(g.stage, i); // chapters finished after the prologue
+      g.stage = Math.max(g.stage, Math.min(i, 4)); // chapters finished after the prologue (chapters 5-20 follow the hero's level: the wild's story floor stays chapter 4's)
       if (i + 1 >= CHAPTERS.length) return;
       this.ch = CHAPTERS[i + 1]; g.autosave();
     }
@@ -2745,6 +2747,8 @@ export class Story {
     // saw that card (c4_teaser) pick the chapter up at the shore; it ends on its own teaser for chapter 5
     await islandChapter(this, S, g);
     // (round 23, Roy: no scene explaining Rain after Echo; coda() waits for the real epilogue)
-    return new Promise(() => {});
+    this.setGoal(null); // Roy 25.11: the story goes on into chapter 5 (js/campaign/)
   }
+  // chapters 5-20: one file each under js/campaign/ (campaign saves only; BETA ONLINE never runs the story)
+  async campaign(S, g, n) { const { runChapter } = await import('./campaign/chapter.js'); await runChapter(this, S, g, n); }
 }

@@ -1,0 +1,147 @@
+// Campaign chapters 5-20 (Roy 25.11): what runs a chapter. story.js calls runChapter(story, S, g, n) for ch5..ch20; each
+// chapter is one file (ch05.js ...) that exports { n, title, stage(g), async run(C) } and plays in its own stage (stage.js).
+// The chapter's script gets a context C:
+//   C.g, C.S (the story API; whatever it waits for holds still while she is out of the stage), C.st (the stage), C.PT (its points),
+//   C.p (the player), C.story, C.done(id), C.beat(id, fn) (a saved step: a reload resumes at the first unfinished one),
+//   C.lv(off) (the chapter's foe level: follows the hero, never under chapter 4's), C.checkpoint('point'),
+//   C.npc(key, rig, pt, facing) / C.removeNpc(key), C.follower(key, rig) (walks behind her, never fights),
+//   C.scene(async fn) (cutscene on, fn, camera back, cutscene off), C.shot(look, dx, dy, dz, k), C.reach(pt, r, objective),
+//   C.use(pt, label, objective) (an interact she must use), C.side(id, {at, label, run}) (an optional errand, saved once done),
+//   C.fight(spawns) (a story fight, flow.js), C.boss({...}) (the boss loop: retries, reset, yield), C.flag(k, v) (campaign flags),
+//   C.card(sub) (the chapter card).
+// Saves: beats go in story.done (ids 'c5_...'), flags in g.flags under 'cf_'; nothing else is written. No online code is touched.
+import * as THREE from '../three.module.min.js';
+import { L } from '../text.js';
+import { t, NAMES } from '../i18n.js';
+import { MAX_LEVEL } from '../progress.js';
+import { animateRig } from '../models.js';
+import { buildStage, V3, off, angOf, dist } from './stage.js';
+import { installCBoss, DEFS } from './cboss.js';
+
+export const ACT2 = L('מערכה שנייה · האש האחרונה', 'Act Two · The Last Fire');
+export const FLOOR_LV = 14; // chapter 4's level: the new chapters follow the hero from here (the package: no forced grind)
+const FILES = { 5: './ch05.js', 6: './ch06.js', 7: './ch07.js', 8: './ch08.js', 9: './ch09.js', 10: './ch10.js', 11: './ch11.js', 12: './ch12.js',
+  13: './ch13.js', 14: './ch14.js', 15: './ch15.js', 16: './ch16.js', 17: './ch17.js', 18: './ch18.js', 19: './ch19.js', 20: './ch20.js' };
+export const LAST = 20;
+
+export async function runChapter(story, S0, g, n) {
+  let mod;
+  try { mod = (await import(FILES[n])).default; } catch (e) { console.warn('campaign chapter', n, e); mod = null; }
+  if (!mod) { // a chapter that is not in this build yet: the story waits here
+    story.setGoal(null); S0.toast(L('הפרק הבא יגיע בעדכון הקרוב. עד אז, העולם שלך.', 'The next chapter drops in the next update. Till then, the world is yours.'), 9000);
+    return new Promise(() => {});
+  }
+  const id = 'c' + n, p = g.player, W = g.world, done = (k) => story.done.has(k);
+  mod.setup?.(g); installCBoss(g);
+  const st = buildStage(g, { id, ...mod.stage(g) }), PT = st.points, here = st.here;
+  // ---- the story door in the overworld: where the chapter starts from, and the way back in if she steps out
+  const gate = () => { const f = g.flags.cf_gate; return f ? { x: f[0], z: f[1] } : { x: p.pos.x, z: p.pos.z }; };
+  if (!g.flags.cf_gate) g.flags.cf_gate = [Math.round(p.pos.x * 10) / 10, Math.round(p.pos.z * 10) / 10];
+  const S = Object.create(S0), C = { g, S, S0, st, PT, p, story, done, n, id, V3, off, angOf, dist, L, THREE };
+  let obj = null, mark = null;
+  S.objective = (txt) => { obj = txt; if (here()) S0.objective(txt); };
+  S.until = (fn) => S0.until(() => here() && fn());
+  S.reach = async (pos, r = 2.5) => { mark = g.markTarget = pos; await S.until(() => S0.near(pos, r) && !p.dead); mark = g.markTarget = null; };
+  S.goTo = async (pos, cond) => { mark = g.markTarget = pos; await S.until(cond); mark = g.markTarget = null; };
+  S.interact = (pos, label, r = 2.4, h, kind) => new Promise((res) => { const it = g.addInteract({ pos, label, r, h, kind: kind || 'story', cond: () => here() && !g.storyFight, onUse: () => { g.removeInteract(it); res(); } }); });
+  // ---- people of the chapter: in the stage only
+  const npcs = new Map(), followers = [];
+  const attach = () => { for (const [k, nn] of npcs) { g.npcs[k] = nn; g.speakers[k] = nn.rig; if (!nn.rig.root.parent) g.scene.add(nn.rig.root); } };
+  const detach = () => { for (const [k, nn] of npcs) { if (g.npcs[k] === nn) delete g.npcs[k]; nn.rig.root.removeFromParent(); } };
+  C.npc = (key, rig, pt, facing = 0) => {
+    C.removeNpc(key);
+    rig.root.position.set(pt.x, st.realm.ground(pt.x, pt.z), pt.z); rig.root.rotation.y = facing;
+    const nn = { rig, pos: rig.root.position, facing, anim: { moving: false }, name: key }; npcs.set(key, nn);
+    if (here()) { g.npcs[key] = nn; g.scene.add(rig.root); } g.speakers[key] = rig; return nn;
+  };
+  C.removeNpc = (key) => { const nn = npcs.get(key); if (!nn) return; nn.rig.root.removeFromParent(); if (g.npcs[key] === nn) delete g.npcs[key]; npcs.delete(key); const i = followers.indexOf(nn); if (i >= 0) followers.splice(i, 1); };
+  // someone who walks with her (Roye from chapter 14): keeps a few steps behind, stands still in a cutscene or a boss fight
+  C.follower = (key, rig, o = {}) => { const nn = C.npc(key, rig, off(p.pos, p.facing + Math.PI, 2)); nn.gap = o.gap || 2.6; nn.hold = false; followers.push(nn); return nn; };
+  const fu = { fn: (dt) => {
+    if (fu.dead) return false; if (!here()) return true;
+    for (const f of followers) {
+      if (f.hold || g.cutscene) { f.anim.moving = false; continue; }
+      const d = Math.hypot(p.pos.x - f.pos.x, p.pos.z - f.pos.z);
+      if (d > 30) { const q = off(p.pos, p.facing + Math.PI, 2); f.pos.x = q.x; f.pos.z = q.z; }
+      if (d > f.gap) { const a = Math.atan2(p.pos.x - f.pos.x, p.pos.z - f.pos.z), sp = Math.min(d - f.gap + .5, d > 7 ? 8.5 : 5.2) * 1, s = Math.min(sp * dt, d - f.gap), nx = f.pos.x + Math.sin(a) * s, nz = f.pos.z + Math.cos(a) * s;
+        if (!st.realm.blocked(nx, nz)) { f.pos.x = nx; f.pos.z = nz; } f.pos.y = st.realm.ground(f.pos.x, f.pos.z); f.rig.root.rotation.y = a; f.anim.moving = true; f.anim.speed = sp / 5; f.anim.run = sp > 6;
+      } else f.anim.moving = false;
+    }
+    return true;
+  } }; g.updaters.push(fu);
+  // ---- helpers
+  C.lv = (o = 0) => Math.max(1, Math.min(MAX_LEVEL, Math.max(FLOOR_LV, g.hero.level) + o));
+  C.flag = (k, v) => { if (v === undefined) return g.flags['cf_' + k]; g.flags['cf_' + k] = v; return v; };
+  C.beat = async (k, fn) => { if (done(k)) return false; await fn(); story.done.add(k); g.autosave(); return true; };
+  C.checkpoint = (name) => { g.realmCheckpoint = PT[name] || PT.start; g.flags['cf_cp' + n] = name; };
+  C.card = (sub) => S0.card(ACT2, sub || L(`פרק ${n}: ${mod.title.he}`, `Chapter ${n}: ${mod.title.en}`));
+  C.shot = (look, dx = 5, dy = 4, dz = 7, k = 1.5) => S0.camTo(V3(look.x + dx, st.realm.ground(look.x, look.z) + dy, look.z + dz), V3(look.x, st.realm.ground(look.x, look.z) + (look.y ?? 1.5), look.z), k);
+  C.scene = async (fn) => { S0.objective(null); S0.setCutscene(true); try { await fn(); } finally { S0.camFollow(3); S0.setCutscene(false); if (obj && here()) S0.objective(obj); } };
+  C.reach = async (pt, r = 3, objective) => { if (objective) S.objective(objective); await S.reach(pt, r); if (objective) S.objective(null); };
+  C.use = async (pt, label, objective, r = 2.6) => { if (objective) S.objective(objective); mark = g.markTarget = pt; await S.interact(pt, label, r, 1.6); mark = g.markTarget = null; if (objective) S.objective(null); };
+  C.fight = (spawns, o) => S.fight(spawns, o);
+  // an optional errand: an interact that waits; done once (saved), never holds the chapter up
+  const sides = [];
+  C.side = (k, o) => {
+    if (done(k)) return;
+    const it = g.addInteract({ pos: o.at, label: o.label, r: o.r || 2.6, h: 1.6, kind: 'quest', cond: () => here() && !g.storyFight && !g.cutscene && !C.busy && (!o.cond || o.cond()),
+      onUse: async () => { g.removeInteract(it); C.busy = true; try { await o.run(C); } finally { C.busy = false; } story.done.add(k); g.autosave(); } });
+    sides.push(it);
+  };
+  // the boss loop. o: { type, at, center?, gate?, inside (where she stands when the gate shuts), intro(b), hint (after two falls),
+  //   reset() (put the arena back for a retry), onPhase(b, n), lvl (level offset) } -> the boss (yielded, or dead and gone)
+  C.boss = async (o) => {
+    const D = DEFS[o.type], inside = o.inside || PT.bossIn || PT.boss;
+    g.realmCheckpoint = inside;
+    const spawn = () => { const b = g.spawnEnemy(o.type, o.at.x, o.at.z, { story: true, level: C.lv(o.lvl ?? 1), night: false, facing: o.facing ?? 0, frozen: true, center: o.center }); b.holdDeath = !!o.holdDeath; return b; };
+    let b = spawn(), falls = 0; g.speakers[o.type] = b.rig;
+    if (o.gate) st.gate(o.gate, true);
+    if (o.intro) await C.scene(() => o.intro(b));
+    g.onCBossPhase = (bb, ph) => o.onPhase?.(bb, ph);
+    g.respawned = false;
+    for (;;) {
+      g.storyFight = true; b.frozen = false; S0.music(o.music || 'boss');
+      await S0.until(() => b.dead || b.yielded || (p.dead && !b.dead));
+      if (b.dead || b.yielded) break;
+      await S0.until(() => g.respawned && !p.dead); g.respawned = false; falls++;
+      for (const e of g.enemies) { try { e.dispose(); } catch (err) { e.dead = true; e.rig?.root?.removeFromParent(); } }
+      g.enemies = []; g.proj?.clear?.(); g.markTarget = null;
+      try { o.reset?.(); } catch (err) { console.warn('boss reset', err); }
+      if (!here()) await st.enter(inside, { dark: true });
+      await g.teleport(inside.x, inside.z); if (o.gate) st.gate(o.gate, true);
+      S0.setCutscene(false); S0.camFollow(3); g.fade(0, .6);
+      if (falls === 2 && o.hint) S0.toast(o.hint, 9000);
+      b = spawn(); g.speakers[o.type] = b.rig;
+      await S0.wait(1);
+    }
+    if (p.dead) { await S0.until(() => g.respawned && !p.dead); g.respawned = false; }
+    g.storyFight = false; g.onCBossPhase = null; g.musicAuto = true; S0.music(null);
+    for (const e of g.enemies) if (e !== b && !e.dead) { try { e.die(); } catch (err) { /* */ } }
+    if (o.gate) st.gate(o.gate, false);
+    void D;
+    return b;
+  };
+  // ---- in: the first time through the chapter's opening (mod.open, in the overworld), afterwards straight back to her checkpoint
+  if (mod.open && !done(id + '_open')) { await mod.open(C); story.done.add(id + '_open'); g.autosave(); }
+  const cp = () => PT[g.flags['cf_cp' + n]] || PT.start;
+  const leaveUse = g.addInteract({ pos: PT.start, r: 2.4, h: 1.4, kind: 'quiet', label: L('לצאת מכאן (הסיפור יחכה)', 'Leave this place (the story waits here)'),
+    cond: () => here() && !g.storyFight && !g.cutscene && !C.busy, onUse: async () => { detach(); await st.leave(gate()); S0.objective(L('חזרי אל המקום שבו הסיפור מחכה', 'Go back to where the story waits')); story.setGoal(gate(), mod.title, n); } });
+  const backUse = g.addInteract({ pos: gate(), r: 3.2, h: 2, kind: 'story', label: L(`להמשיך: ${mod.title.he}`, `Continue: ${mod.title.en}`),
+    cond: () => !W.realm && story.ch === 'ch' + n && !g.cutscene, onUse: async () => { await st.enter(cp(), { back: gate() }); attach(); story.setGoal(null); S0.objective(obj); if (mark) g.markTarget = mark; } });
+  if (!here()) { await st.enter(cp(), { back: gate(), slow: true }); attach(); }
+  story.setGoal(null);
+  try { await mod.run(C); } finally {
+    fu.dead = true; g.removeInteract(leaveUse); g.removeInteract(backUse); for (const it of sides) g.removeInteract(it);
+  }
+  // ---- out: back in the world at the chapter's own place if it names one (mod.exit(g) -> {x, z}), else where she came in
+  S0.objective(null); g.markTarget = null;
+  const ex = mod.exit?.(g) || gate();
+  S0.setCutscene(true); detach(); for (const k of [...npcs.keys()]) C.removeNpc(k);
+  await st.leave(ex, { dark: true });
+  g.flags.cf_gate = [Math.round(ex.x * 10) / 10, Math.round(ex.z * 10) / 10]; delete g.flags['cf_cp' + n];
+  g.checkpoint = { x: ex.x, z: ex.z };
+  S0.camFollow(50); await g.fade(0, 1.2); S0.setCutscene(false);
+}
+// a dry spot by a place's waystone (a chapter's exit into the world): null when the place has none
+export function placeSpot(g, placeId) { const w = (g.waystones || []).find((x) => x.place === placeId); return w ? { x: w.x + 2.5, z: w.z + 2.5 } : null; }
+export { L, NAMES, t, animateRig };

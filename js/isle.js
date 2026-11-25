@@ -646,7 +646,7 @@ export async function islandChapter(story, S0, g) {
   const I = g.isle ||= new Isle(g), R = I.realm(), PT = R.points, W = g.world, p = g.player, done = (id) => story.done.has(id);
   const GO = T.PLACES.gorgon, G = I.gate();
   I.keepBoat(); // the boat on the beach below the gate, from here on (also after the island, to sail on)
-  if (done('c4_end')) { story.setGoal(GO, GO.name, 4, L('הפרק הבא יגיע בעדכון הקרוב', 'This chapter drops in the next update')); return; }
+  if (done('c4_end')) return; // (Roy 25.11: chapter 5 follows, js/campaign/)
   R.windCalm = done('c4_wind'); if (done('c4_tide')) R.drain(true); R.doorOpen = done('c4_mural'); R.keys = done('c4_mural') ? 3 : 0;
   if (done('c4_tide')) R.altarKey.visible = R.altarTri.visible = false;
   // on the island the story waits for her: anything it waits on only counts while she's there
@@ -917,13 +917,10 @@ export async function islandChapter(story, S0, g) {
     await g.fade(0, 1.6);
     await S0.wait(1.4); // (round 30: the calm dawn is there to see)
     await S0.say('V', L('האי האחרון. דרומה, בסירה. מדוזה, אני באה.', 'The Last Island. South, by boat. Medusa, here I come.'));
-    S0.card(L('המשך יבוא', 'To be continued'), L('פרק 5: גן הפסלים', 'Chapter 5: The Garden of Statues'));
-    await S0.wait(4.5);
     S0.camFollow(3); S0.setCutscene(false);
     // (round 23, Roy: the black dragon set is no gift any more; the smiths sell it from level 60, shops.js)
-    S0.toast(L('מדוזה מחכה ב<b>אי האחרון</b>, דרומה בסירה. ההמשך בעדכון הבא; עד אז, העולם שלך.', 'Medusa waits on <b>The Last Island</b>, south by boat. More in the next update; till then, the world is yours.'), 12000);
+    // (Roy 25.11: no "to be continued" card or toast any more: chapter 5 opens on this very shore, js/campaign/ch05.js)
   });
-  story.setGoal(GO, GO.name, 4, L('הפרק הבא יגיע בעדכון הקרוב', 'This chapter drops in the next update'));
 }
 
 // the overworld scene that opens the chapter: grass and flowers, then night, the moon between two clouds, the storm
