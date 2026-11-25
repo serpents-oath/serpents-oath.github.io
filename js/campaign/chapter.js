@@ -42,8 +42,10 @@ export async function runChapter(story, S0, g, n) {
   let obj = null, mark = null;
   S.objective = (txt) => { obj = txt; if (here()) S0.objective(txt); };
   S.until = (fn) => S0.until(() => here() && fn());
-  S.reach = async (pos, r = 2.5) => { mark = g.markTarget = pos; await S.until(() => S0.near(pos, r) && !p.dead); mark = g.markTarget = null; };
-  S.goTo = async (pos, cond) => { mark = g.markTarget = pos; await S.until(cond); mark = g.markTarget = null; };
+  // (a main step's wait does not end while a side errand runs: the errand's own waits, started after it began, do)
+  let sideEp = 0; const mineOk = (ep) => !C.busy || ep === sideEp;
+  S.reach = async (pos, r = 2.5) => { const ep = sideEp; mark = g.markTarget = pos; await S.until(() => mineOk(ep) && S0.near(pos, r) && !p.dead); mark = g.markTarget = null; };
+  S.goTo = async (pos, cond) => { const ep = sideEp; mark = g.markTarget = pos; await S.until(() => mineOk(ep) && cond()); mark = g.markTarget = null; };
   S.interact = (pos, label, r = 2.4, h, kind) => new Promise((res) => { const it = g.addInteract({ pos, label, r, h, kind: kind || 'story', cond: () => here() && !g.storyFight, onUse: () => { g.removeInteract(it); res(); } }); });
   // ---- people of the chapter: in the stage only
   const npcs = new Map(), followers = [];
@@ -86,7 +88,7 @@ export async function runChapter(story, S0, g, n) {
   C.side = (k, o) => {
     if (done(k)) return;
     const it = g.addInteract({ pos: o.at, label: o.label, r: o.r || 2.6, h: 1.6, kind: 'quest', cond: () => here() && !g.storyFight && !g.cutscene && !C.busy && (!o.cond || o.cond()),
-      onUse: async () => { g.removeInteract(it); const o0 = obj, m0 = mark; C.busy = true; try { await o.run(C); } finally { C.busy = false; obj = o0; mark = m0; if (here()) { S0.objective(obj); g.markTarget = mark; } } story.done.add(k); g.autosave(); } });
+      onUse: async () => { g.removeInteract(it); const o0 = obj, m0 = mark; sideEp++; C.busy = true; try { await o.run(C); } finally { C.busy = false; obj = o0; mark = m0; if (here()) { S0.objective(obj); g.markTarget = mark; } } story.done.add(k); g.autosave(); } });
     sides.push(it);
   };
   // the boss loop. o: { type, at, center?, gate?, inside (where she stands when the gate shuts), intro(b), hint (after two falls),
