@@ -90,7 +90,7 @@ export async function runChapter(story, S0, g, n) {
   C.side = (k, o) => {
     if (done(k)) return;
     const it = g.addInteract({ pos: o.at, label: o.label, r: o.r || 2.6, h: 1.6, kind: 'quest', cond: () => here() && !g.storyFight && !g.cutscene && !C.busy && (!o.cond || o.cond()),
-      onUse: async () => { g.removeInteract(it); const o0 = obj, m0 = mark; sideEp++; C.busy = true; try { await o.run(C); } finally { C.busy = false; obj = o0; mark = m0; if (here()) { S0.objective(obj); g.markTarget = mark; } } story.done.add(k); g.autosave(); } });
+      onUse: async () => { g.removeInteract(it); const o0 = obj, m0 = mark || g.markTarget; sideEp++; C.busy = true; try { await o.run(C); } finally { C.busy = false; obj = o0; mark = m0; if (here()) { S0.objective(obj); g.markTarget = mark; } } story.done.add(k); g.autosave(); } });
     sides.push(it);
   };
   // the boss loop. o: { type, at, center?, gate?, inside (where she stands when the gate shuts), intro(b), hint (after two falls),
