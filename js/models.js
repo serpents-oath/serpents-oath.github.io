@@ -2967,6 +2967,7 @@ function animateRig0(r7, dt2, st0) {
     for (let [o2, q6, p2] of r7._undo) o2.quaternion.copy(q6), o2.position.copy(p2);
     r7._undo = null;
   }
+  r7._hgK && hangUndo(r7); // (idle-arms: after the overlays' own undo, which may hold the hanging pose)
   let moving = st6.moving, spd = st6.speed || 1, gw = gaitPhase(r7, dt2, st6, moving, spd), sw = moving ? Math.sin(r7.phase) * 0.7 : 0, k3 = 1 - Math.pow(5e-4, dt2), lerp18 = (o2, p2, v5) => {
     o2[p2] += (v5 - o2[p2]) * k3;
   }, idle2 = !moving && !(st6.attackT >= 0) && !(st6.roll >= 0), breath2 = Math.sin(r7.phase * 0.6), ds2 = r7.dress?.visible ? 0.6 : 1;
@@ -3016,7 +3017,7 @@ function animateRig0(r7, dt2, st0) {
   } else r7.body.rotation.x = wrap(r7.body.rotation.x) * (1 - k3), r7.body.position.multiplyScalar(1 - k3), r7.body.scale.setScalar(r7.body.scale.x + (1 - r7.body.scale.x) * k3);
   r7.body.rotation.z = st6.stagger ? Math.sin(st6.stagger * 30) * 0.15 : 0, st6.flinch ? r7.body.rotation.x = -st6.flinch * 1.6 : st6.lean && (st6.lean.x || st6.lean.z) && !(st6.roll >= 0) && (r7.body.rotation.x = st6.lean.x, r7.body.rotation.z += st6.lean.z);
   let style = bare2 ? "blade" : st6.style || r7.style || "blade";
-  style !== "blade" && r7.elbowR || (st6.move || st6.style && on(st6.attackT)) && r7.elbowR || st6.block && r7.isV && r7.elbowR || st6.skill || st6.ride || st6.sit || on(st6.drink) || on(st6.cheer) || r7.holds || st6.drag ? animateExt(r7, dt2, st6, style, k3) : r7._ext && relaxExt(r7, k3), runPose(r7, dt2, st6, style, moving), r7.isV && poiseV(r7, dt2, st6, k3, idle2 && !slip && !st6.block && !st6.kneel && !st6.reach && !st6.sit && !st6.ride && !st6.skill && !on(st6.drink) && !on(st6.cheer) && !on(st6.windup) && !r7.holds && (bare2 || style === "blade"), bare2), on(st6.roll) && !st6.ride && (ROLL.on && r7.isV ? rollPoseV : rollTuck)(r7, st6.roll, style, bare2), r7.snakes && wiggleSnakes(r7, dt2, st6), r7.isV && (carryV(r7, dt2, st6, style, bare2), strainV(r7, dt2, st6, style, bare2), trailV(r7, dt2, st6, style, bare2), axeRoll(r7, dt2, st6, bare2)), r7._bowS && bowDraw(r7, dt2, st6, bare2), r7._bowS && !bare2 && kneelShot(r7, st6), xfApply(r7, dt2), bodyDyn(r7, dt2, st6, idle2), r7.isV && driveV(r7, dt2, st6), r7.hands && wristAim(r7, dt2, st6), bareCaps(r7), ROLL.on && r7.isV && rollRise(r7, dt2, st6), r7.wings?.length && hoverRig(r7, dt2, st0), r7.tick && r7.tick(r7, dt2, st6), r7.dress?.visible && (fitDress(r7, dt2, st6), on(st6.roll) && !st6.ride && groundDress(r7, st6.roll)), (r7.flaps || r7.gearFlaps || r7.backFlaps) && fitFlaps(r7, dt2), r7.robes && (!st6.sit && !st6.ride && !r7._pk && robeStride(r7, r7.longRobe ? 0.5 : 0.75), fitRobes(r7, dt2)), r7.isV && (r7._liveT = performance.now(), _vLive.add(r7)), on(st6.roll) && !st6.ride && (r7.flaps || r7.gearFlaps || r7.backFlaps) && groundFlaps(r7);
+  style !== "blade" && r7.elbowR || (st6.move || st6.style && on(st6.attackT)) && r7.elbowR || st6.block && r7.isV && r7.elbowR || st6.skill || st6.ride || st6.sit || on(st6.drink) || on(st6.cheer) || r7.holds || st6.drag ? animateExt(r7, dt2, st6, style, k3) : r7._ext && relaxExt(r7, k3), runPose(r7, dt2, st6, style, moving), r7.isV && poiseV(r7, dt2, st6, k3, idle2 && !slip && !st6.block && !st6.kneel && !st6.reach && !st6.sit && !st6.ride && !st6.skill && !on(st6.drink) && !on(st6.cheer) && !on(st6.windup) && !r7.holds && (bare2 || style === "blade"), bare2), on(st6.roll) && !st6.ride && (ROLL.on && r7.isV ? rollPoseV : rollTuck)(r7, st6.roll, style, bare2), r7.snakes && wiggleSnakes(r7, dt2, st6), r7.isV && (carryV(r7, dt2, st6, style, bare2), hangV(r7, dt2, st6, style, bare2), strainV(r7, dt2, st6, style, bare2), trailV(r7, dt2, st6, style, bare2), axeRoll(r7, dt2, st6, bare2)), r7._bowS && bowDraw(r7, dt2, st6, bare2), r7._bowS && !bare2 && kneelShot(r7, st6), xfApply(r7, dt2), bodyDyn(r7, dt2, st6, idle2), r7.isV && driveV(r7, dt2, st6), r7.hands && wristAim(r7, dt2, st6), bareCaps(r7), ROLL.on && r7.isV && rollRise(r7, dt2, st6), r7.wings?.length && hoverRig(r7, dt2, st0), r7.tick && r7.tick(r7, dt2, st6), r7.dress?.visible && (fitDress(r7, dt2, st6), on(st6.roll) && !st6.ride && groundDress(r7, st6.roll)), (r7.flaps || r7.gearFlaps || r7.backFlaps) && fitFlaps(r7, dt2), r7.robes && (!st6.sit && !st6.ride && !r7._pk && robeStride(r7, r7.longRobe ? 0.5 : 0.75), fitRobes(r7, dt2)), r7.isV && (r7._liveT = performance.now(), _vLive.add(r7)), on(st6.roll) && !st6.ride && (r7.flaps || r7.gearFlaps || r7.backFlaps) && groundFlaps(r7);
 }
 // Round 22 (Roy): with the dragon wings on, V hovers a little above the ground and that is her walk and run. She floats
 // ~.36 m up (round 26; .3 before) with a slow bob in time with the wing beats, her legs in a flier's pose (one long, one
@@ -3423,6 +3424,72 @@ function carryV(r7, dt2, st6, style, bare2) {
   }
 }
 const _wq0 = new THREE.Quaternion(), _wqA = new THREE.Quaternion(), _wqB = new THREE.Quaternion(), _wqE = new THREE.Euler();
+// ---------- idle-arms (Roy 25.11): standing at ease, the arms hang ----------
+// "The characters, with all weapons by the way, when standing: hands down with a slight bend of the elbow, no more than that,
+// arms about 85% straight." Standing still out of a fight (st.calm, not moving, nothing else going on: busyV) both arms of a
+// hero (r.isV: V and the online heroes, the other players too) hang from the shoulder, the elbow bent HANG.bend (13.5 degrees:
+// 15% of the way from straight to a right angle), whatever she holds and with empty hands; before, the weapon hand stood at
+// the hip with the elbow at 50-95 degrees, a great weapon and a two-handed spear were held in both hands in front of her, and
+// an empty arm hung dead straight. The weapon stays in its hand and keeps the line it is carried on at ease (carryV), found
+// again from the lower hand so that it clears the ground (clearDir):
+//   sword / axe (with or without a shield)   forward and up across her front, as before (CARRY_LOW)
+//   a pair, a wand, a great weapon           forward and down ~35 degrees below the level (HANG.a, the dagger's line), flatter
+//                                            where the point would meet the ground; before they hung point-down from a hand at
+//                                            the hip, which from a hanging arm would run along the forearm (a wrist bent square);
+//                                            the great weapon in the right hand alone now, the left hand off the grip
+//   dagger                                   forward and down in the hammer grip (DAGGER_CARRY), fist weapons along the forearm
+//   spear, two-handed spear, staff           upright beside her, its butt on the ground, in the right hand alone (SHAFT)
+//   bow (left hand)                          its upper limb forward and up (HANG.bow), clear of her arm, the lower one behind her leg
+// A shield hangs on its arm. Lies over the poses like carryV (its changes are put back at the next frame), eased in over ~0.3 s
+// and out in ~0.2 s (under 0.1 s into a blow, the guard or a skill), so walking, running, blows, skills, the guard, sitting, riding and the fighting stance are as they were.
+// ?hang=0: as before.
+export const HANG = { on: !/[?&]hang=0\b/.test(typeof location < "u" ? location.search : ""), bend: 13.5 * Math.PI / 180, x: .045, z: .04, a: .62, bow: -.6 };
+const _hgD = new THREE.Vector3(), _hgQ = new THREE.Quaternion(), _hgU = new THREE.Vector3();
+const hangParts = (r) => r._hgP ||= [r.armR, r.elbowR, r.handR, r.armL, r.elbowL, r.handL];
+function hangUndo(r) { // (the frame's own store, no garbage: carryV's keepPose is used only when it has already made one)
+  const P = hangParts(r), S = r._hgS; r._hgK = false;
+  for (let i = 0; i < 6; i++) { P[i].quaternion.copy(S[i * 2]); P[i].position.copy(S[i * 2 + 1]); }
+}
+function hangArm(r, st, style, side, sx, Wp, w, R, dn, shaft, bow) {
+  const A = sx > 0 ? r.armR : r.armL, H = sx > 0 ? r.handR : r.handL, h = sx > 0 ? _hR : _hL, d = sx > 0 ? _kcd : _kcg;
+  h.copy(dn); h.x += shaft ? (SHAFT.x - A.position.x) / R : sx * HANG.x / R; h.z += (shaft ? SHAFT.z : HANG.z) / R; h.normalize().multiplyScalar(R).add(A.position);
+  armIK(r, side, h, w);
+  if (!Wp) { H.quaternion.slerp(_wq0, w); return; } // an empty hand (or a shield's) on its forearm's line
+  const L = Math.max(.3, Wp.userData.tip || 1);
+  if (bow) {
+    const half = bowHalf(Wp), v = _kcq.copy(h).applyMatrix4(r.torso.matrixWorld), M = r.root.scale.y || 1, E = st.ground ? st.ground(v.x, v.z) : r.root.getWorldPosition(_kcw3).y;
+    for (let i = 0, T = HANG.bow; i < 14; i++, T += .07) {
+      d.set(0, -Math.sin(T), Math.cos(T)).transformDirection(r.root.matrixWorld).transformDirection(_kcm); d.x += .03; d.normalize();
+      if (v.y - _kcw3.copy(d).transformDirection(r.torso.matrixWorld).y * half * M >= E + .1 * M || T > 1.2) break;
+    }
+    aimHand(r, side, d, w, _hgU.crossVectors(d, _Z1));
+    return;
+  }
+  if (shaft) clearDir(r, st, h, style === "staff" ? CARRY_UP + .12 : CARRY_UP + SHAFT.lean, L, style === "staff" ? .04 : SHAFT.out, d);
+  else if (style === "blade" && !r.weaponL) clearDir(r, st, h, CARRY_LOW, L, CARRY_IN, d);
+  else {
+    const fk = sx > 0 ? r.fistR : r.fistL, dg = Wp.userData.style === "dagger" && !(fk > 0);
+    clearDir(r, st, h, dg ? DAGGER_CARRY.a : HANG.a, L, sx * (dg ? .04 : .14), d); // (not CARRY_HANG's point-down: along a hanging forearm the wrist would stand bent square, pose170)
+    fk > 0 && elbowToward(r, side, d, fk * w);
+  }
+  aimHand(r, side, d, w, foreUp(r, side, d));
+}
+function hangV(r, dt, st, style, bare) {
+  const want = HANG.on && !!st.calm && !st.moving && !busyV(r, st) && !st.swim && !(st.slip > .01) && !(r.gest && r.gest.d > 0); // (her hands speak while she talks: poiseV's gestures)
+  r._hg = clamp((r._hg || 0) + (want ? dt * 3.5 : -dt * (busyV(r, st) ? 12 : 5)), 0, 1); // (carryV's own rates; a blow, the guard or a skill takes the arms in under 0.1 s: a dagger's blow lands 0.07 s in)
+  const fly = r.wings?.length ? clamp(((r._hw || 0) - .2) / .6, 0, 1) : 0, w = r._hg * r._hg * (3 - 2 * r._hg) * (1 - fly); // (on her wings the weapons point forward, carryV)
+  if (w < 5e-3) return;
+  if (r._undo) keepPose(r);
+  else { const P = hangParts(r), S = r._hgS ||= P.flatMap(() => [new THREE.Quaternion(), new THREE.Vector3()]); for (let i = 0; i < 6; i++) { S[i * 2].copy(P[i].quaternion); S[i * 2 + 1].copy(P[i].position); } r._hgK = true; }
+  const W = r.weaponR, armed = !!W && !bare && W.visible !== false, dual = armed && style === "dual" && !!r.weaponL, bowL = armed && !!r._bowL && W.parent === r.handL;
+  const shaft = armed && !dual && SHAFT.on && (style === "polearm" || style === "spear" || style === "staff"), planted = shaft && r._gzW === W, R = Math.sqrt(ARM1 * ARM1 + ARM2 * ARM2 + 2 * ARM1 * ARM2 * Math.cos(HANG.bend));
+  if (planted) { W.position.z = r._gz0; r._gzW = null; } // (carryV stood the shaft on the ground from the hand's old place: done again below)
+  r.torso.updateWorldMatrix(true, false); _kcm.copy(r.torso.matrixWorld).invert();
+  const dn = _hgD.set(0, -1, 0).transformDirection(r.root.matrixWorld).transformDirection(_kcm);
+  hangArm(r, st, style, "R", 1, armed && !bowL ? W : null, w, R, dn, shaft, false);
+  hangArm(r, st, style, "L", -1, bowL ? W : dual ? r.weaponL : null, w, R, dn, false, bowL);
+  if (planted && W.userData.butt !== undefined) shaftToGround(r, W, SHAFT.gap, r._cw * r._cw * (3 - 2 * r._cw));
+}
 // pose170c: the hand slides along the shaft (W.position.z: the weapon in the hand) until the butt stands `gap` above her soles
 // (her root: the floor she stands on), the hand kept where the arm put it; never past the shaft's ends. Put back at the next frame's carryV (r._gzW / r._gz0)
 function shaftToGround(r, W, gap, w) {
