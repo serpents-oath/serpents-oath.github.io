@@ -3,9 +3,9 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
-## 2026-11-22 — Version 1.221126 (round 54), launcher 1.7.9 (unchanged)
+## 2026-11-25 — Version 1.251126 (round 54), launcher 1.7.9 (unchanged)
 - **Asked (Roy 22.11):** new release files now.
-- **Changed:** `js/update.js` `BUILD_VERSION` 1.201126 -> 1.221126, `BUILD_ROUND` 53 -> 54. The launcher did not change.
+- **Changed:** `js/update.js` `BUILD_VERSION` 1.201126 -> 1.251126 (named for the day it is published; first built 22.11 as 1.221126, never published), `BUILD_ROUND` 53 -> 54. The launcher did not change.
 - **In it since 1.201126:** black hero / vanishing monsters / ghost NPCs (rig pools), select-screen song, temple shift, motion (facing, run backwards, roll, one blow per press, dagger jabs, body drive), skill cap 95% / 110% with the job roles, Hall of Fame portraits facing forward.
 - **SQL:** only `20261231100000_hall_of_fame_job` (Roy ran it on 21.11).
 
