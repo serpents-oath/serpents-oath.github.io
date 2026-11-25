@@ -15,6 +15,7 @@ import { L } from '../text.js';
 import { t, NAMES } from '../i18n.js';
 import { MAX_LEVEL } from '../progress.js';
 import { animateRig } from '../models.js';
+import { batchRig } from '../rigbatch.js';
 import { buildStage, V3, off, angOf, dist } from './stage.js';
 import { installCBoss, DEFS } from './cboss.js';
 
@@ -55,6 +56,7 @@ export async function runChapter(story, S0, g, n) {
     C.removeNpc(key);
     rig.root.position.set(pt.x, st.realm.ground(pt.x, pt.z), pt.z); rig.root.rotation.y = facing;
     const nn = { rig, pos: rig.root.position, facing, anim: { moving: false }, name: key }; npcs.set(key, nn);
+    if (!rig.root.userData.rb) batchRig(rig); // (drawn merged from its first frame in view: rigbatch.js)
     if (here()) { g.npcs[key] = nn; g.scene.add(rig.root); } g.speakers[key] = rig; return nn;
   };
   C.removeNpc = (key) => { const nn = npcs.get(key); if (!nn) return; nn.rig.root.removeFromParent(); if (g.npcs[key] === nn) delete g.npcs[key]; npcs.delete(key); const i = followers.indexOf(nn); if (i >= 0) followers.splice(i, 1); };

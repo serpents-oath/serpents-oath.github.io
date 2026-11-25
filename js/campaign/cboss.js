@@ -254,7 +254,7 @@ export class CBoss extends Enemy {
     if (this.flying) this.pos.y += (this.groundY() - this.pos.y) * Math.min(1, dt * 6);
     if (!this.rig.root.userData.rb) batchRig(this.rig);
     if (this.T.animate) this.T.animate(this.rig, dt, this.anim, this); else animateRig(this.rig, dt, this.anim); // (a boss's own rig drawn merged like every monster's: rigbatch.js)
-    this.rig.tick?.(this.rig, dt);
+    if (this.T.animate) this.rig.tick?.(this.rig, dt, this.anim); // (animateRig has already ticked a rig that has no animate of its own)
     this.markSafe(); this.sync();
   }
   clearFx() { this.killTeles(); for (const Z of this.zones) Z.T.kill(); this.zones.length = 0; this.dash = null; }
