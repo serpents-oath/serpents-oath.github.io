@@ -10,7 +10,7 @@
 import { readFile } from 'node:fs/promises';
 import { serve, ROOT, sleep, ok, tally, noDraw } from './jobs_testkit.mjs';
 
-const CH = +(process.env.CH || 5), PORT = +(process.env.PORT || 8791), LVL = +(process.env.LVL || 20), DRAW = process.env.DRAW === '1', MAXS = +(process.env.MAXS || 900);
+const CH = +(process.env.CH || 5), PORT = +(process.env.PORT || 8791), LVL = +(process.env.LVL || 20), DRAW = process.env.DRAW === '1', MAXS = +(process.env.MAXS || 900), TO = +(process.env.TO || CH); // TO=20: plays on from chapter CH through chapter TO in one session
 const PW = process.env.PW_CORE || '/opt/node-tools/node_modules/playwright-core/index.mjs';
 const { chromium } = await import(PW);
 const srv = await serve(ROOT, PORT);
@@ -57,10 +57,10 @@ while (Date.now() - t0 < MAXS * 1000) {
   const st = `${s.ch} ${s.realm} cut=${s.cut} fight=${s.fight} obj="${s.obj.slice(0, 60)}" ${s.boss}`;
   if (st !== last) { last = st; lastT = Date.now(); console.log(`[${((Date.now() - t0) / 1000).toFixed(0)}s] ${st}`); }
   if (process.env.SHOT && DRAW && seen) await page.screenshot({ path: `${process.env.SHOT}/ch${CH}_${String(seen).padStart(2, '0')}.png` }).catch(() => {});
-  if ((s.ch === 'ch' + (CH + 1) || (CH === 20 && s.log.some((l) => l.startsWith('beat c20_end ')))) && s.realm !== 'camp_c' + CH) { end = s; break; } // (the last chapter: its last step saved and she is out of the stage)
+  if ((s.ch === 'ch' + (TO + 1) || (TO === 20 && s.log.some((l) => l.startsWith('beat c20_end ')))) && s.realm !== 'camp_c' + TO) { end = s; break; } // (the last chapter: its last step saved and she is out of the stage)
   if (Date.now() - lastT > 150000) { console.log('STUCK for 150 s at:', st); break; }
 }
-ok(CH === 20 ? 'chapter 20 played through to its last step' : `chapter ${CH} played through to chapter ${CH + 1}`, !!end, end ? `game time ${end.t.toFixed(0)} s` : last);
+ok(TO === 20 ? `chapter ${CH} played through to chapter 20's last step` : `chapter ${CH} played through to chapter ${TO + 1}`, !!end, end ? `game time ${end.t.toFixed(0)} s` : last);
 ok('no page errors', errors.length === 0, errors[0]?.slice(0, 300) || '');
 if (DRAW) ok('draw calls in the stage <= 100 (settled frames)', (end?.calls ?? 999) <= 100, 'max ' + (end?.calls ?? '?') + ' at ' + (end?.at || '-'));
 await browser.close(); srv.close?.();

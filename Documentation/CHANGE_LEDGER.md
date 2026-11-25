@@ -2676,3 +2676,23 @@ Roy updated to v42 and still had click-to-move: prefs.js saves the WHOLE prefs o
 ## 20.11 Password rule relaxed (Roy)
 - launcher/app/ui/rules.js `passwordProblem`: only EMPTY / SHORT (under 8) / LONG (over 72 bytes) remain; WEAK, REPEAT and SAME checks removed. Strength meter unchanged. launcher/test/account.test.mjs updated.
 - Not changed: Supabase Auth dashboard password settings (Roy), the website form (separate repo).
+
+## 25.11 Campaign chapters 5-20 (Roy: the 20-chapter campaign package)
+- **Added:** `js/campaign/` (campaign only, loaded by `story.js` when the story passes chapter 4): `stage.js` (a chapter's own
+  stage realm: one painted ground sheet, baked props), `cboss.js` (data-driven bosses: phases, telegraphed attacks, yield),
+  `chapter.js` (runs a chapter: saved beats `cN_*`, flags `cf_*`, side errands, boss retries, the story door in the world),
+  `ch05.js` ... `ch20.js` (one chapter each: stage, boss, he/en lines, 1-2 side errands). `tests/campaign_play.mjs` (a bot plays
+  a chapter, or `TO=20` several in one session; reports page errors and settled draw calls).
+- **Changed:** `story.js` (`CHAPTERS` runs to ch20; chapter 4 no longer waits for ever; `g.stage` stays capped at 4 so the wild
+  world is unchanged), `isle.js` (the "to be continued" card and "next update" toast at the end of chapter 4 removed: the story
+  goes on), `boss.js` (telegraph helpers exported, no behaviour change).
+- **Fixed (existing bug found on the way):** `worldpal.js` painted ground with a forced kind (`paintWorld(m, {kind})`: the Last
+  Island, interiors, portal realms) did not compile since worldlook2 (`mnh`/`mxw` declared only in the other branch), so those
+  floors were not drawn. One declaration moved.
+- **Story decisions:** the King with No Name is Deucalion (named first in chapter 12); chapter 7 is Medusa's sanctuary (the
+  third thing); the coin, thread and stone open the way out in chapter 12; only Val is playable, Roye follows from chapter 13;
+  foe levels follow the hero (`C.lv`), no forced grind.
+- **Not changed:** chapters 1-4's content, Online (the story never runs there; no SQL, no shared table), saves format (beats
+  and flags only).
+- **Verification:** see the commit message of the merge for the bot's results per chapter. Not tested: real play (balance,
+  pacing), dying and retrying a boss, the Hebrew lines on screen, frame times (draw calls only).
