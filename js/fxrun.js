@@ -27,6 +27,38 @@ import { renderHooks, OPT166 } from './render.js';
 export const FXBLEND = { on: !(typeof location !== 'undefined' && /[?&]fxblend=0\b/.test(location.search)) };
 const uniBlend = (o, m) => FXBLEND.on && o.isSprite === true && !m.premultipliedAlpha && !m.dithering && (m.blending === THREE.NormalBlending || m.blending === THREE.AdditiveBlending) && m.blendEquation === THREE.AddEquation;
 export const FXRUN = { on: OPT166.on && !(typeof location !== 'undefined' && /[?&]fxrun=0\b/.test(location.search)), runs: 0, held: 0, heldS: 0, heldPx: 0, saved: 0, late: 0, frames: 0, atlasWrites: 0, atlasUploads: 0 };
+// FACEMERGE (towns2, Roy 26.11: FPS drops in the masters' towns; of a square's ~110 view draws 33-44 were the townsfolk's painted
+// faces: two eyes, two brows and a mouth a face, each a see-through MeshToonMaterial patch with a polygon offset and no depth
+// write, which rigbatch.js never merges, and an earlier merge of them (perfmd166 increment 5 (b)) moved 1-5 pixels a frame
+// because it wrote their vertices again in another space). Here they are held as the effects are: the same vertices, each
+// draw's own model-view and normal matrix as the same 32-bit numbers, its own texture and colour, in three's own order, so
+// the same pixels; three's lit (toon) shader as it is, the normal turned by the draw's matrix. Only a rig's face patches
+// (userData.hd, models.js hdFace / pxFace) that take no shadow, never the hero's own (FACEMERGE.hero, set by main.js).
+// OFF unless ?facemerge=1 (Roy decides with the numbers in the ledger).
+export const FACEMERGE = { on: typeof location !== 'undefined' && /[?&]facemerge=1\b/.test(location.search), hero: null, held: 0 };
+let heroSeen = null, ownCache = new WeakMap();
+function heroOwns(o) { // is this patch on the hero's rig (found once a patch; found again when the hero's rig is another)
+  if (FACEMERGE.hero !== heroSeen) { heroSeen = FACEMERGE.hero; ownCache = new WeakMap(); }
+  let v = ownCache.get(o);
+  if (v === undefined) { v = false; if (heroSeen) for (let a = o; a; a = a.parent) if (a === heroSeen) { v = true; break; } ownCache.set(o, v); }
+  return v;
+}
+// a face patch's key (the lit material's settings that are the program's or the GL state's), kept per material while those hold
+// (the defines a face patch may carry: three's own of the toon material, and render.js's pixel shading of a character's
+// materials (pxTwin), which is read in three's patched chunks alone: no uniform of its own)
+const onlyToon = (d) => { for (const k in d) if (k !== 'TOON' && k !== 'PXSHADE') return false; return true; };
+const toonKeys = new WeakMap();
+function toonKey(m, col) {
+  const g = m.gradientMap ? m.gradientMap.id : -1, e = m.emissive.getHex(), t = m.map, px = m.defines && m.defines.PXSHADE !== undefined;
+  let k = toonKeys.get(m);
+  if (k && k.g === g && k.e === e && k.px === px && k.ei === m.emissiveIntensity && k.fs === m.flatShading && k.col === col && k.bl === m.blending && k.dt === m.depthTest && k.dw === m.depthWrite && k.df === m.depthFunc && k.cw === m.colorWrite && k.po === m.polygonOffset && k.pf === m.polygonOffsetFactor && k.pu === m.polygonOffsetUnits
+    && k.at === m.alphaTest && k.tm === m.toneMapped && k.fog === m.fog && k.di === m.dithering && k.vc === m.vertexColors && k.pm === m.premultipliedAlpha && k.cs === (t ? t.colorSpace : '') && k.ch === (t ? t.channel : -1) && k.be === m.blendEquation && k.bs === m.blendSrc && k.bd === m.blendDst && k.atc === m.alphaToCoverage
+    && k.bsa === m.blendSrcAlpha && k.bda === m.blendDstAlpha && k.bea === m.blendEquationAlpha) return k.key;
+  k = { g, e, px, ei: m.emissiveIntensity, fs: m.flatShading, col, bl: m.blending, dt: m.depthTest, dw: m.depthWrite, df: m.depthFunc, cw: m.colorWrite, po: m.polygonOffset, pf: m.polygonOffsetFactor, pu: m.polygonOffsetUnits, at: m.alphaTest, tm: m.toneMapped, fog: m.fog, di: m.dithering, vc: m.vertexColors, pm: m.premultipliedAlpha,
+    cs: t ? t.colorSpace : '', ch: t ? t.channel : -1, be: m.blendEquation, bs: m.blendSrc, bd: m.blendDst, atc: m.alphaToCoverage, bsa: m.blendSrcAlpha, bda: m.blendDstAlpha, bea: m.blendEquationAlpha, key: '' };
+  k.key = 'T' + col + (px ? 'x' : '') + '|' + g + ',' + e + ',' + k.ei + ',' + k.fs + '|' + k.bl + ',' + k.bs + ',' + k.bd + ',' + k.be + ',' + k.bsa + ',' + k.bda + ',' + k.bea + ',' + k.pm + '|' + k.dt + k.dw + k.df + k.cw + '|' + k.po + ',' + k.pf + ',' + k.pu + '|' + k.at + k.atc + k.tm + k.fog + k.di + k.vc + '|' + (t ? mapKey(t) : '-');
+  toonKeys.set(m, k); return k.key;
+}
 const MAXV = 4096;
 const MBO = THREE.Material.prototype.onBeforeCompile;
 let ren = null, orig = null, active = false, cam = null;
@@ -53,8 +85,10 @@ function keyOf(o, m, g, grp) {
   if (!m || Array.isArray(m) || m.transparent !== true || m.visible === false) return nope('opaque/multi');
   const spr = o.isSprite === true;
   if (spr) { if (m.type !== 'SpriteMaterial') return nope('not sprite mat'); }
-  else { if (!o.isMesh || o.isSkinnedMesh || o.isInstancedMesh || o.isBatchedMesh || m.type !== 'MeshBasicMaterial' || m.wireframe) return nope('not plain mesh/basic'); }
-  if ((m.map && (m.map.isVideoTexture || m.map.isCubeTexture || m.map.isData3DTexture || m.map.isDataArrayTexture || m.map.isCompressedTexture)) || m.alphaMap || m.envMap || m.lightMap || m.aoMap || m.specularMap || m.alphaHash || m.clipping || (m.clippingPlanes && m.clippingPlanes.length) || m.stencilWrite || (m.defines && Object.keys(m.defines).length)) return nope('extra maps/clip/defines');
+  const toon = !spr && m.type === 'MeshToonMaterial';
+  if (toon) { if (!FACEMERGE.on || !o.isMesh || o.userData.hd !== true || o.receiveShadow || o.isSkinnedMesh || o.isInstancedMesh || o.isBatchedMesh || m.wireframe || m.normalMap || m.bumpMap || m.emissiveMap || m.displacementMap || m.userData.pxU || m.onBeforeCompile !== MBO || heroOwns(o)) return nope('lit'); }
+  else if (!spr) { if (!o.isMesh || o.isSkinnedMesh || o.isInstancedMesh || o.isBatchedMesh || m.type !== 'MeshBasicMaterial' || m.wireframe) return nope('not plain mesh/basic'); }
+  if ((m.map && (m.map.isVideoTexture || m.map.isCubeTexture || m.map.isData3DTexture || m.map.isDataArrayTexture || m.map.isCompressedTexture)) || m.alphaMap || m.envMap || m.lightMap || m.aoMap || m.specularMap || m.alphaHash || m.clipping || (m.clippingPlanes && m.clippingPlanes.length) || m.stencilWrite || (m.defines && !(toon && onlyToon(m.defines)) && Object.keys(m.defines).length)) return nope('extra maps/clip/defines');
   const px = m.userData.pxU;
   if (m.onBeforeCompile !== MBO && !px) return nope('own onBeforeCompile');
   if (o.onBeforeRender !== THREE.Object3D.prototype.onBeforeRender && !spr) { /* (it has already run: what it set is read now) */ }
@@ -63,6 +97,7 @@ function keyOf(o, m, g, grp) {
   if (!spr && o.matrixWorld.determinant() < 0) return nope('mirrored');
   const col = m.vertexColors && g.attributes.color ? g.attributes.color.itemSize : 0;
   if (col && col !== 3 && col !== 4) return nope('colour size');
+  if (toon) return toonKey(m, col);
   return (spr ? 'S' + (m.sizeAttenuation ? 1 : 0) : 'M' + col + (px ? 'p' : '')) + '|' + (uniBlend(o, m) ? 'U' : m.blending + ',' + m.blendSrc + ',' + m.blendDst + ',' + m.blendEquation + ',' + m.blendSrcAlpha + ',' + m.blendDstAlpha + ',' + m.blendEquationAlpha + ',' + m.premultipliedAlpha)
     + '|' + m.depthTest + m.depthWrite + m.depthFunc + m.colorWrite + '|' + m.polygonOffset + ',' + m.polygonOffsetFactor + ',' + m.polygonOffsetUnits + '|' + m.alphaTest + m.alphaToCoverage + m.toneMapped + m.fog + m.dithering + m.vertexColors
     + '|' + (m.map ? mapKey(m.map) : '-');
@@ -81,9 +116,9 @@ function hold(o, m, g, grp) {
   const u = m.userData.pxU;
   e.px[0] = u ? u.mode.value : 0; e.px[1] = u ? u.inner.value : (m.blending === THREE.AdditiveBlending && uniBlend(o, m) ? 1 : 0); e.px[2] = u ? u.lift.value : 0; e.px[3] = m.side; // (the face it draws: three's two-pass draw sets Back, then Front; px[1] of a sprite under FXBLEND: 1 additive)
   if (o.isSprite) { const w = o.matrixWorld.elements; e.s0[0] = w[0]; e.s0[1] = w[1]; e.s0[2] = w[2]; e.s1[0] = w[4]; e.s1[1] = w[5]; e.s1[2] = w[6]; e.rc[0] = m.rotation; e.rc[1] = o.center.x; e.rc[2] = o.center.y; }
-  else if (u) e.nm.set(o.normalMatrix.elements);
+  else if (u || m.isMeshToonMaterial) e.nm.set(o.normalMatrix.elements);
   const t = m.map; e.mi = 0; if (t) { e.mi = pendMaps.indexOf(t); if (e.mi < 0) { e.mi = pendMaps.length; pendMaps.push(t); } if (t.matrixAutoUpdate) t.updateMatrix(); const q = t.matrix.elements; e.mt[0] = q[0]; e.mt[1] = q[1]; e.mt[2] = q[3]; e.mt[3] = q[4]; e.mt[4] = q[6]; e.mt[5] = q[7]; } // (its map's transform, as three would set it)
-  pend.push(e); FXRUN.held++; if (o.isSprite) FXRUN.heldS++; else if (u) FXRUN.heldPx++;
+  pend.push(e); FXRUN.held++; if (o.isSprite) FXRUN.heldS++; else if (u) FXRUN.heldPx++; else if (m.isMeshToonMaterial) FACEMERGE.held++;
 }
 
 // A run is drawn from a fixed empty geometry by vertex number (gl_VertexID). The held draws' numbers go as uniforms (three
@@ -190,7 +225,7 @@ function matFor(S, key, e) {
   if (spr) {
     mm = new THREE.MeshBasicMaterial({ map: m.map, transparent: true, fog: m.fog, toneMapped: m.toneMapped, alphaTest: m.alphaTest, depthTest: m.depthTest, depthWrite: m.depthWrite, colorWrite: m.colorWrite });
     for (const k of ['blending', 'blendSrc', 'blendDst', 'blendEquation', 'blendSrcAlpha', 'blendDstAlpha', 'blendEquationAlpha', 'premultipliedAlpha', 'depthFunc', 'polygonOffset', 'polygonOffsetFactor', 'polygonOffsetUnits', 'alphaToCoverage', 'dithering']) mm[k] = m[k];
-  } else { mm = m.clone(); mm.userData = {}; }
+  } else { mm = m.clone(); mm.userData = {}; if (m.isMeshToonMaterial && m.defines) mm.defines = Object.assign({}, m.defines); } // (FACEMERGE: a twin's defines are its own, see onlyToon)
   mm.side = THREE.DoubleSide; mm.forceSinglePass = true; mm.name = 'fxrun';
   const uni = spr && key.includes('|U|');
   if (uni) { mm.blending = THREE.CustomBlending; mm.blendEquation = mm.blendEquationAlpha = THREE.AddEquation; mm.blendSrc = mm.blendSrcAlpha = THREE.OneFactor; mm.blendDst = mm.blendDstAlpha = THREE.OneMinusSrcAlphaFactor; mm.premultipliedAlpha = true; }
@@ -217,6 +252,11 @@ function matFor(S, key, e) {
     if (m.map && !v.includes('#include <uv_vertex>')) throw new Error('fxrun: no uv_vertex');
     v = v.replace('void main() {', 'void main() {\n\tfxLoad();').replace('#include <project_vertex>', proj).replace('#include <uv_vertex>', '#include <uv_vertex>\n#ifdef USE_MAP\n\tvMapUv = ( fxMT * vec3( MAP_UV, 1 ) ).xy;\n#endif'); // (the map's transform: this draw's)
     if (px) v = v.replace('normalize(normalMatrix * normal)', 'normalize(fxNM * normal)');
+    if (m.isMeshToonMaterial) { // (FACEMERGE: the lit shader's normal, turned by this draw's normal matrix)
+      const DN = THREE.ShaderChunk.defaultnormal_vertex, at = 'transformedNormal = normalMatrix * transformedNormal;';
+      if (!DN.includes(at) || !v.includes('#include <defaultnormal_vertex>')) throw new Error('fxrun: unexpected normal chunk');
+      v = v.replace('#include <defaultnormal_vertex>', DN.replace(at, 'transformedNormal = fxNM * transformedNormal;'));
+    }
     sh.vertexShader = v;
     let f = 'flat varying vec4 vFxCO;\nflat varying vec4 vFxPx;\nflat varying float vFxMI;\n' + sh.fragmentShader;
     if (m.map) { // (the draw's own texture: the same texture2D at the same uv, on the unit of its texture)

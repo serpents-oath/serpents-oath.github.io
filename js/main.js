@@ -46,7 +46,7 @@ import { installMage } from './online/jobs/mage.js'; // BETA ONLINE JOBS phase 7
 import { installJobRogue } from './online/jobs/rogue.js'; // BETA ONLINE JOBS phase 7: the rogue's tiers 2-5, her quests and her set (installed below, online only)
 import { installJobWarrior } from './online/jobs/warrior.js'; import { installWarriorQuests } from './online/jobs/warrior_quests.js'; // BETA ONLINE JOBS phase 7: the warrior's tiers 2-5, its quests and shops (installed below, online only)
 import { installJobArms } from './online/jobarms.js'; // BETA ONLINE JOBS phase 4: the archer's, rogue's and mage's weapons and off hands (installed below, online only)
-import './fxrun.js'; // perfmd166 inc 3 (ii): consecutive effect draws (hit sparks, rings, telegraphs, skill effects) drawn as one, the main view only (?fxrun=0)
+import { FACEMERGE } from './fxrun.js'; // (FACEMERGE.hero: the hero's own face is never held, set where the frame is drawn) // perfmd166 inc 3 (ii): consecutive effect draws (hit sparks, rings, telegraphs, skill effects) drawn as one, the main view only (?fxrun=0)
 import { packOn, installCombatSfx } from './combatsfx.js'; // Roy 11.11: the combat sound pack, only with ?sfx=pack or ?sfxlab=1 (off: nothing changes)
 import { LAB_ON, labQuery, installSfxLab } from './sfxlab.js'; // Roy 11.11: the SFX lab, index.html?sfxlab=1 only
 import { installKneelShot } from './online/kneelshot.js'; // charge65 (Roy 10.11): online, the charged strike is the archer's Kneeling Shot only (installed below, online only)
@@ -1025,7 +1025,7 @@ function updateMarkers(dt) {
     folk.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
     for (const [, , v] of folk) if (oneMark.ask(v.pos, v.pos.x, v.pos.z, 'dot', 5, T0)) markers.dots.put(g.scene, v.pos.x, overRoof(v, v.pos.x, v.pos.z, (v.pos.y || g.world.ground(v.pos.x, v.pos.z)) + 2.55 * (v.rig.s?.scale || 1)), v.pos.z, .8);
   }
-  markers.heads.end(); markers.dots.end(); markers.trades.end();
+  markers.heads.end(); markers.dots.end(); markers.trades.end(R.camera); // (R.camera: marks.js DOTRUN, the over-roof pool's order)
   // the on-screen guide leads only the very first objective (g.flags.guide unset). Once that is reached (guide 1) it shows
   // by V one last time and flies into the minimap (guide 2), whose gold star leads from then on
   if (near && tgt && !g.flags.guide) g.flags.guide = 1;
@@ -1631,6 +1631,7 @@ function loop() {
   // nopause (Roy 26.10: "nothing pauses, in the campaign only the settings do; online not even the settings"): the map, the
   // satchel, the skills, the shops and scrolls, the key window and every other window leave the game running under them.
   // Only g.paused stops the world: the campaign's settings window (Esc / P, main.js togglePause) and the tests' hand-stepping.
+  FACEMERGE.hero = g.player?.rig?.root || null;
   if (g.paused) { g.player?.cancelCharge?.(); g.ptLast = 0; R.render(g.scene); BENCH.sec && BENCH.mark('render'); renderPortrait(); perfFrame(lt0); return; } // (the settings drop a wind-up)
   if (g.cutscene && (ui.mapOpen || ui.invOpen)) { if (ui.mapOpen) closeMap(); if (ui.invOpen) closeInv(); } // a scene (or her fall) starting under them puts them away
   { const now = performance.now(); if (g.state === 'play' && g.ptLast) g.playTime = (g.playTime || 0) + Math.min(1, (now - g.ptLast) / 1000); g.ptLast = now; } // v31b: the slot's play time (real time; not while paused)

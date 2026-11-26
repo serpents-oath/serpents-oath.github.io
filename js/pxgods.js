@@ -95,7 +95,7 @@ export function seal(r) { // merge my static parts per joint + material (with UV
     const n = parts.reduce((a, g) => a + g.attributes.position.count, 0), pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = new Float32Array(n * 2);
     let o = 0; for (const g of parts) { const A = g.attributes; pos.set(A.position.array, o * 3); nor.set(A.normal.array, o * 3); if (A.uv) uv.set(A.uv.array, o * 2); o += A.position.count; g.dispose(); }
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-    const m0 = list[0], mm = new THREE.Mesh(geo, m0.material); mm.castShadow = m0.castShadow; mm.userData.fx = m0.userData.fx; m0.parent.add(mm);
+    const m0 = list[0], mm = new THREE.Mesh(geo, m0.material); mm.castShadow = m0.castShadow; mm.userData.fx = m0.userData.fx; if (list.every((m) => m.userData.rbFx)) mm.userData.rbFx = true; m0.parent.add(mm);
     for (const m of list) m.removeFromParent(); keep.push(mm);
   }
   (r.pxParts ||= []).push(...keep); OWN = []; LIVE = [];
@@ -698,7 +698,7 @@ export function bow(hand, col, T = AU) {
 export function quiver(r, col, fl, T = AU) {
   const q = pivot(r.torso, .12, .45, -.22), L = R6(col), fm = MC(fletch(R6(fl))); q.rotation.z = -.45;
   cy(q, .07, .06, .5, M(quiverTex(L, T)), 0, 0, 0, 10);
-  for (let i = 0; i < 4; i++) { const x = (i - 1.5) * .028; cy(q, .006, .006, .12, flat('#7a5430'), x, .28, 0, 4, NS); for (const a of [0, PI / 2]) quad(q, .05, .08, fm, x, .36, 0).rotation.y = a; }
+  for (let i = 0; i < 4; i++) { const x = (i - 1.5) * .028; cy(q, .006, .006, .12, flat('#7a5430'), x, .28, 0, 4, NS); for (const a of [0, PI / 2]) { const f = quad(q, .05, .08, fm, x, .36, 0); f.rotation.y = a; f.userData.rbFx = true; } } // (rbFx: rigbatch.js FXCUT)
   strapM(r.torso, [.2, .62, .1], [-.18, .12, .17], .035, .025, M(trim(L, 'dots', 6, null, 16)), NS);
   return q;
 }

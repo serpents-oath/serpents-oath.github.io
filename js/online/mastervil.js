@@ -270,7 +270,7 @@ export function kit(g, h) {
       return b;
     },
     // a seller's booth (citykit.js shopBooth: counter, awning, sign, goods of the trade), its front facing (fx, fz)
-    booth(role, lx, lz, fx, fz) { const ry = Math.atan2(fx - lx, fz - lz); K.put(KIT.shopBooth(role), lx, lz, ry, 1); return ry; },
+    booth(role, lx, lz, fx, fz) { const ry = Math.atan2(fx - lx, fz - lz); K.put(KIT.shopBooth(role, 0, { signAtlas: SIGNATLAS.on }), lx, lz, ry, 1); return ry; }, // (SIGNATLAS: the four boards' icons one texture, one baked mesh; citykit.js)
     stall(lx, lz, ry, seed = 0) { return K.put(PR.makeMarketStall(seed), lx, lz, ry, 1, { noCol: true }); },
     house(lx, lz, ry, kind = 0, seed = 1, color = '#b42a2a') { return K.put(kind === 'cyc' ? PR.makeCycladicHouse(seed % 4, seed) : kind === 'farm' ? PR.makeFarmhouse(seed) : kind === 'hut' ? PR.makeHut(seed) : PR.makeTownhouse(kind, seed, color), lx, lz, ry, 1, { noCol: true }); },
     // a themed corner of the village: 'pen' (goats / sheep in a fence), 'garden' (beds of greens on stakes), 'grove' (olives,
@@ -616,6 +616,11 @@ function trainDummy(g, K, h, job) {
   const [lx, lz, ry] = K.dummyAt || DUMMY[job] || [], kind = h.dummy?.[2] || DUMMY_KIND[job]; if (lx == null) return null;
   try {
     const dum = makeDummy(kind), dg = K.grp(lx, lz, ry, { dyn: true }); dg.add(dum.root);
+    // DUMMYBATCH (towns2, Roy 26.11: FPS drops in the masters' towns): the dummy rocks when struck, so it stands with the moving
+    // things and is never baked: its post, straw, ropes, head, arms and eyes were 10 draws in every town. It goes through the
+    // rig batch as the animals do (rigbatch.js: still parts merged per moving part, plain colours as one material, pooled with
+    // the townsfolk's): the same parts, colours and shading. ?dummybatch=0: each part its own draw, as before
+    dum.root.userData.rbCull = 3; DUMMIES.add(dum.root); if (DUMMYBATCH.on) { try { batchRig(dum); } catch { /* */ } }
     const w = K.W(lx, lz), D = dummyOf(g, h, dum, dg); DUMMY_GRP.set(D, dg); D.pos.set(w.x, K.gy(lx, lz), w.z); D.facing = ry + VIEW;
     K.cols.push({ type: 'circle', x: w.x, z: w.z, r: .35 }); return D;
   } catch (e) { console.warn('mastervil dummy', e); return null; }
@@ -623,11 +628,17 @@ function trainDummy(g, K, h, job) {
 // perfmd166 (soak, tools/perf158.mjs LEAK=1: "tex CanvasTexture 256x64 @ jobplaces.js dummyOf < mastervil.js trainDummy", one
 // per visit for good): the DPS sign's canvas texture and sprite material are made for this village alone (freeVillage
 // frees geometries only), so they are let go with it; ?opt166=0 keeps them as before
+export const SIGNATLAS = { on: !(typeof location !== 'undefined' && /[?&]signatlas=0\b/.test(location.search)) }; // (towns2: the booths' icon boards, citykit.js SIGNATLAS)
+export const DUMMYBATCH = { on: !(typeof location !== 'undefined' && /[?&]dummybatch=0\b/.test(location.search)) };
+const DUMMIES = new Set(); // (the villages' dummies now built: dummyBatchSet, let go with their village)
+// for the tests (perf166 towns, lever dummybatch): the switch set live, every built dummy batched or drawn part by part again
+export function dummyBatchSet(on) { DUMMYBATCH.on = !!on; for (const r of DUMMIES) { if (on) { try { batchRig({ root: r }); } catch { /* */ } } else releaseRig(r); } }
 const DUMMY_GRP = new WeakMap(); // (trainDummy: the dummy -> its group, which holds its DPS sign)
 function withDummy(g, b, D) {
   if (!D) return b; const up = b.update, dis = b.dispose;
   return { ...b, update: (dt, t0) => { up?.(dt, t0); D.tick(dt); }, dispose: () => { dis?.(); const i = g.dummies?.indexOf(D); if (i >= 0) g.dummies.splice(i, 1);
-    const grp = DUMMY_GRP.get(D); if (OPT166.on && grp) grp.traverse((o) => { if (o.isSprite && o.material?.map?.isCanvasTexture) { o.material.map.dispose(); o.material.dispose(); } }); } };
+    const grp = DUMMY_GRP.get(D); if (grp) for (const r of DUMMIES) if (r.parent === grp) { releaseRig(r); DUMMIES.delete(r); }
+    if (OPT166.on && grp) grp.traverse((o) => { if (o.isSprite && o.material?.map?.isCanvasTexture) { o.material.map.dispose(); o.material.dispose(); } }); } };
 }
 // each village's touch of its own grade while the camera is on it (post: saturation, contrast, exposure), eased in and out;
 // the nearest one wins (all four can be built). mood (round 5, Roy: the wizard's village "a bit darker in general, including
