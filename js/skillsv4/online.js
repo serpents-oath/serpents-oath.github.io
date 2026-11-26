@@ -25,8 +25,10 @@ import { TX, PATH_NAME, PROF_TX } from '../online/jobtree.js';
 import { isStaff, isAdmin } from '../online/staffrole.js';
 import { DEV_RPC } from '../online/jobsdev.js';
 import { FIRST_SKILL } from '../skillrules.js';
-import { SKILLS_V4, BY_ID, CATS, OLD_PATH } from './index.js';
-import { convertKit, mergeKits, priceV4, learnProblemV4, standingV4, refundable, ORPHANS, SALMON, successor, ULT_SLOT } from './kit.js';
+import { JOB1_PRICE, feePrice } from '../online/skillecon.js';
+import { SKILLS_V4, BY_ID, CATS, OLD_PATH, RETIRED_V4 } from './index.js';
+import { installWA } from './wa/runtime.js'; // (Roy 25.11: the warrior's and the archer's rework, its passives and its server state)
+import { convertKit, mergeKits, priceV4, learnProblemV4, standingV4, refundable, ORPHANS, SALMON, successor, ULT_SLOT, cleanKit } from './kit.js';
 import { AUTHORED, isAuthoredV4 } from './skills/index.js';
 import { installRegistry } from './registry.js';
 import { installDebt } from './prims.js';
@@ -43,17 +45,19 @@ const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V'];
 export const isV4 = (id) => typeof id === 'string' && /^SKL-\d{3}$/.test(id) && BY_ID.has(id);
 // the category tabs: colour and the UI's pixel icon
 export const CAT_LOOK = { STRIKE: ['#e8a050', 'sword'], AOE: ['#ff8a3a', 'bolt'], BUFF: ['#ffd24a', 'sun'], DEBUFF: ['#b08aff', 'poison'], CONTROL: ['#7fd0ff', 'target'],
-  GUARD: ['#d8c8a0', 'helm'], MOBILITY: ['#8ee08a', 'chevrons'], HEAL: ['#8affa0', 'drop'], ULTIMATE: ['#ffcf5a', 'star'] };
+  GUARD: ['#d8c8a0', 'helm'], MOBILITY: ['#8ee08a', 'chevrons'], HEAL: ['#8affa0', 'drop'], SUMMON: ['#9ad8c0', 'helm'], PASSIVE: ['#c8c8d8', 'shield'], ULTIMATE: ['#ffcf5a', 'star'] };
 export const CAT_NAME = {
   STRIKE: L('מכה', 'Strike', 'Golpe'), AOE: L('אזור', 'Area', 'Área'), BUFF: L('חיזוק', 'Buff', 'Mejora'), DEBUFF: L('החלשה', 'Debuff', 'Debilitar'),
   CONTROL: L('שליטה', 'Control', 'Control'), GUARD: L('הגנה', 'Guard', 'Guardia'), MOBILITY: L('תנועה', 'Mobility', 'Movilidad'), HEAL: L('ריפוי', 'Heal', 'Curación'),
-  ULTIMATE: L('אולטימייט', 'Ultimate', 'Definitiva'),
+  ULTIMATE: L('אולטימייט', 'Ultimate', 'Definitiva'), SUMMON: L('זימון', 'Summon', 'Invocación'), PASSIVE: L('פסיבי', 'Passive', 'Pasiva'),
 };
 export const SX = {
   blurb: L('מערכת הכישורים החדשה (בדיקה). כישור נעול עם "בקרוב" עוד לא נבנה.', 'The new skill system (testing). A skill locked as "soon" is not built yet.', 'El nuevo sistema de habilidades (prueba). Una habilidad bloqueada como «pronto» aún no está hecha.'),
   ownedSoon: L('בבעלותך · יגיע בקרוב', 'Yours · coming soon', 'Tuya · próximamente'),
   trainer: L('נלמד אצל מאמן המקצוע', "Taught by the job's trainer", 'Lo enseña el instructor de la clase'),
   starter: L('ניתן לכל דמות בהתחלה', 'Given to every character at the start', 'Se da a todo personaje al inicio'),
+  passive: L('פסיבי: פועל תמיד, לא משובץ בסרגל הכישורים.', 'Passive: always on, never placed on the skill bar.', 'Pasiva: siempre activa, nunca va en la barra de habilidades.'),
+  passiveGot: L('נלמד: {name} (פסיבי, פועל תמיד)', 'Learnt: {name} (passive, always on)', 'Aprendida: {name} (pasiva, siempre activa)'),
   refund: L('המערכת החדשה: {n} מטבעות הוחזרו על כישורים ישנים שאין להם מקום בה.', 'The new system: {n} drachmas returned for old skills that have no place in it.', 'El nuevo sistema: se devolvieron {n} dracmas por habilidades antiguas que no tienen lugar en él.'),
   notYet: L('הלימוד במערכת החדשה עוד לא פתוח בשרת.', 'Learning in the new system is not open on the server yet.', 'El aprendizaje del nuevo sistema aún no está abierto en el servidor.'),
   lock: { soon: L('הכישור הזה עוד לא נבנה.', 'This skill is not built yet.', 'Esta habilidad aún no está hecha.') },
@@ -98,10 +102,10 @@ export async function installSkillsV4(g, { ui } = {}) {
     const H = g.hero; if (!H) return;
     const keepSys = (H.skills || []).filter(sys);
     H.skills = [...new Set([...k.skills.filter(authoredOn), ...keepSys])];
-    const bar = Array.from({ length: Math.max(6, H.slots?.length || 6) }, (_, i) => { const id = k.slots[i]; return id && (authoredOn(id) || (sys(id) && H.skills.includes(id))) ? id : null; });
+    const bar = Array.from({ length: Math.max(6, H.slots?.length || 6) }, (_, i) => { const id = k.slots[i]; return id && !SKILLS[id]?.passive && (authoredOn(id) || (sys(id) && H.skills.includes(id))) ? id : null; }); // (Roy 25.11: a passive is hers but never on the bar)
     for (const id of keepSys) if (!bar.includes(id)) { const prev = (H.slots || []).indexOf(id); if (prev >= 0 && prev !== ULT_SLOT && !bar[prev]) bar[prev] = id; }
     H.ult = k.ult && authoredOn(k.ult) ? k.ult : null; bar[ULT_SLOT] = H.ult;
-    H.slots = bar;
+    H.slots = bar; guardBar(H);
     for (const id of Object.keys(H.cds || {})) if (!H.skills.includes(id)) delete H.cds[id];
   }
   // what she holds on the hero now, back into the kit (a slot whose skill is not authored yet keeps its place)
@@ -111,6 +115,14 @@ export async function installSkillsV4(g, { ui } = {}) {
     k.slots = Array.from({ length: 6 }, (_, i) => { const h = H.slots[i] || null, was = k.slots[i]; return !h && was && isV4(was) && !authoredOn(was) ? was : h; });
     k.ult = H.ult && isV4(H.ult) ? H.ult : (k.ult && !authoredOn(k.ult) ? k.ult : null);
   }
+  // Roy 25.11: a passive can never be given a place on the bar or a key (Hero.assign is what the skills window, a drag and a key
+  // binding all end in); once a hero, online only
+  let guarded = null;
+  function guardBar(H) {
+    if (guarded === H) return; guarded = H;
+    const assign0 = H.assign.bind(H); H.assign = (slot, id) => (id && SKILLS[id]?.passive ? undefined : assign0(slot, id));
+    const learn0 = H.learn.bind(H); H.learn = (id) => { if (!SKILLS[id]?.passive) return learn0(id); if (H.skills.includes(id)) return false; H.skills.push(id); return true; };
+  }
   const snapOld = () => { const H = g.hero; return { skills: [...(H.skills || [])], slots: [...(H.slots || [])], ult: H.ult || null }; };
   // her hero holds the old kit (jobs.js just loaded it): keep it, convert it, put the v4 kit on
   function apply(d = null) {
@@ -119,7 +131,7 @@ export async function installSkillsV4(g, { ui } = {}) {
     const key = kitKey(), old = snapOld();
     V.old[key] = old;
     const saved = d?.jobKitV4?.[key] || V.kits[key] || null;
-    let k = mergeKits(saved, convertKit(old, sys));
+    let k = cleanKit(mergeKits(saved, convertKit(old, sys))).kit; // (Roy 25.11: a retired warrior / archer skill leaves her kit; the server pays it back, sync below)
     if (V.server) k = mergeKits(k, { skills: V.server });
     if (!k.skills.includes(SALMON)) k.skills.unshift(SALMON);
     V.kits[key] = k; V.applied = key;
@@ -213,7 +225,8 @@ export async function installSkillsV4(g, { ui } = {}) {
       const fee = Number.isFinite(+r.r?.fee) ? +r.r.fee : priceV4(id);
       if (!s.local && g.onlineChar?.id && g.onlineProgress?.sync) await g.onlineProgress.sync(); else H.takeItem('drachma', Math.min(fee, H.count('drachma')));
       const k = V.kits[V.applied]; if (k && !k.skills.includes(id)) k.skills.push(id);
-      if (SKILLS[id]?.ult) H.setUlt?.(id); else g.learnSkill?.(id);
+      if (SKILLS[id]?.passive) { toast(fmt(t(SX.passiveGot), { name: t(SKILLS[id].name) }), 5200); g.sv4wa?.learnt?.(id, r.r); }
+      else if (SKILLS[id]?.ult) H.setUlt?.(id); else g.learnSkill?.(id);
       if (!H.skills.includes(id)) H.skills.push(id);
       take(); g.syncHud?.(true); g.autosave?.();
       return { ok: true, fee };
@@ -335,7 +348,8 @@ export async function installSkillsV4(g, { ui } = {}) {
         return `<div class="sreq jreq"><span>${esc(t(TX.needs))}:</span>${chip(tier >= r.tier, fmt(t(TX.rqTier), { n: r.tier, title: tierTitle(job || r.job, r.tier, r.path || path) || (job ? t(JOB_NAME[job][body()]) : '') }))}${chip(H.level >= r.lvl, fmt(t(TX.rqLevel), { n: r.lvl }))}${r.path ? chip(OLD_PATH[r.path] === path, fmt(t(TX.rqPath), { p: t(PATH_NAME[OLD_PATH[r.path]]) })) : ''}</div>`;
       };
       const whereHtml = (id) => {
-        const r = BY_ID.get(id); if (!r || has(id) || state(id) === 'soon') return '';
+        const r = BY_ID.get(id); if (r?.passive && has(id)) return `<p class="note">${esc(t(SX.passive))}</p>`;
+        if (!r || has(id) || state(id) === 'soon') return '';
         if (!r.tier) return `<p class="note">${esc(t(SX.starter))}</p>`;
         return `<p class="note">${esc(t(TX.where))}: ${esc(t(SX.trainer))} · <span dir="ltr">${esc(priceV4(id))}</span> ₯</p>`;
       };
@@ -351,12 +365,15 @@ export async function installSkillsV4(g, { ui } = {}) {
 
   const V4 = { V, apply, unapply, put, take, learn, why, offers, sync, registry: R, isV4, refreshShops: wrapShops };
   g.sv4 = V4;
+  installWA(g, { V, ui, S, toast, rt: () => rt });
   // the hero may have been attached before this file arrived (a fast start): apply now (her saved v4 kit is then rebuilt from
   // her old one: the bar may differ for this session, what she owns does not)
   if (g.hero && J && V.applied == null && (g.hero.skills || []).length) { apply(null); wrapSave(); sync(); }
   return V4;
 }
 
+// what a retired record cost (kit.js priceV4's rule, on its old record)
+const priceV4old = (r) => (r.tier === 1 ? JOB1_PRICE(r.lvl) : feePrice(r.cat === 'ULTIMATE' ? 'ult' : 'lesson', r.lvl));
 // ---------------------------------------------------------------- the dev start's stand-in (jobsdev.js): the same two RPCs
 // on the page's row (row.learnt: what it bought; row.sv4: the refund done once)
 DEV_RPC.push((name, a, { row, view, err, g }) => {
@@ -364,6 +381,8 @@ DEV_RPC.push((name, a, { row, view, err, g }) => {
     const learnt = (row.learnt || []).map((id) => ({ skill_id: id, fee: 0, source: 'learn' }));
     let refund = 0;
     if (!row.sv4) { const kits = Object.values(g.jobs?.kit || {}).flatMap((k) => k?.skills || []); for (const v of refundable(learnt, kits).values()) refund += v; row.sv4 = { refund, at: Date.now() }; }
+    // Roy 25.11 (20270101100000_skills_war_arc.sql): a retired warrior / archer skill she bought is paid back at its price, once, and is no longer hers
+    { const paid = (row.sv4.wa ||= {}); for (const r of RETIRED_V4) if ((row.learnt || []).includes(r.id) && paid[r.id] == null) { paid[r.id] = row.fees?.[r.id] ?? priceV4old(r); refund += paid[r.id]; } row.learnt = (row.learnt || []).filter((id) => !RETIRED_V4.some((r) => r.id === id)); }
     const skills = [...new Set([...(row.learnt || []).filter((id) => BY_ID.has(id)), ...(row.learnt || []).map((id) => successor(id)).filter(Boolean)])];
     return { ...view(), refund, skills, orphans: ORPHANS.length };
   }
@@ -371,8 +390,8 @@ DEV_RPC.push((name, a, { row, view, err, g }) => {
     const id = a.p_skill, r = BY_ID.get(id), H = g.hero, st = standingV4(r?.job, { jobs: row.jobs });
     const bad = learnProblemV4(id, { job: row.active_job, tier: st.tier, path: st.path, level: row.level, known: (row.learnt || []).includes(id), drachma: H?.count?.('drachma') ?? 0 });
     if (bad) throw err(bad);
-    (row.learnt ||= []).push(id);
-    return { ...view(), fee: priceV4(id), skill: id };
+    (row.learnt ||= []).push(id); (row.fees ||= {})[id] = priceV4(id); (row.learntAt ||= {})[id] = row.level;
+    return { ...view(), fee: priceV4(id), skill: id, learnt_level: row.level };
   }
   return undefined;
 });

@@ -51,6 +51,9 @@ export const MAP = [
   [/^js\/(skill[a-z]*|cast|skilldata\/|skillpacks\/)/, ['skills_combat', 'skills_catalog', 'skills_cd', 'attack_speed']],
   [/^js\/skillsv2\//, ['skillsv2_catalog', 'skillsv2_runtime', 'skillsv2_tree', 'skillsv2_buffs', 'skillsv2_stats']],
   [/^js\/skillsv4\//, ['skillsv4_wiring', 'skillsv4_ticks', 'skillsv4_roles', 'skillsv4_net', 'skill_pct']],
+  // Roy 25.11 the warrior & archer rework (64 skills): the tables (node), the 64 cast in the stand-in (browser), the server (postgres)
+  [/^(js\/skillsv4\/(rework|index|registry|kit|online|ticks|icons)\.js|js\/skillsv4\/wa\/|js\/skillsv4\/skills\/wa_|js\/(skillstd|skills|entities)\.js$|js\/online\/(netloot|jobs\/partybuff)\.js$|tools\/skills_wa_)/, ['skills_wa_data', 'skills_wa']],
+  [/^(js\/skillsv4\/(rework|index|kit)\.js|js\/skillsv4\/wa\/(war|arc)_data\.js|tools\/skills(_wa|v4)_sql\.mjs|tools\/skillsv4_pre_wa\.mjs|server\/supabase\/migrations\/2027010110\d+_skills_war_arc\.sql)$/, ['skills_wa_sql', 'skillsv4_sql']],
   // Roy 21.11 the skill damage cap: its data, its tool and what feeds the reference (weapons, sets, monsters, job multipliers)
   [/^(js\/(skillcap|skillrules|pacing|catalog|online\/jobt1data|online\/balance)\.js|js\/weapons200\/data\.js|js\/species\/list\.js|tools\/(skill_pct|skillsv4_roles)\.mjs)$/, ['skill_pct']],
   [/^js\/(hitfx|hitreact|impact|knockback|combat[a-z]*|attack[a-z]*|dotticks)\.js$/, ['hitfx', 'hitreact', 'knockback', 'attack_speed', 'attack_rate', 'atkqueue', 'multihit']],

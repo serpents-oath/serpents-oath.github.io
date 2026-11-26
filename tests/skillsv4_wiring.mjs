@@ -52,7 +52,7 @@ try {
   // ------------------------------------------------------------------------------------------------ on: a warrior, the dev start
   const need = ['on', 'cast', 'prims', 'shop', 'window'].some(want);
   if (need) {
-    const { page, ctx, errors } = await openGame(browser, PORT, { lvl: 200, w: 800, h: 450, label: 'on', q: '&skillsv4=1&god=1' });
+    const { page, ctx, errors } = await openGame(browser, PORT, { lvl: 200, w: 800, h: 450, label: 'on', q: '&skillsv4=1&skillswa=0&god=1' });
     await page.waitForFunction(() => !!__g.sv4, null, { timeout: 60000 });
     await quiet(page); await page.addScriptTag({ content: BENCH });
     const r0 = await page.evaluate(async () => {

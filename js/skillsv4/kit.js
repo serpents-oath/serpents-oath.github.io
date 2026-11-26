@@ -7,7 +7,7 @@
 //     (the migration's skills_v4_sync; refundable() is the same rule here for the tests)
 //   * Salmon Toss (SKL-000) is everyone's from the start, in Charge's place (existing characters too)
 // A v4 kit: { skills: [SKL ids she owns], slots: [6: SKL id | system id | null; 3 = the ultimate], ult }.
-import { SKILLS_V4, BY_ID, fromOld, NOT_A_SLOT, OLD_PATH } from './index.js';
+import { SKILLS_V4, BY_ID, fromOld, NOT_A_SLOT, OLD_PATH, isRetiredV4 } from './index.js';
 import { JOB_SKILLS } from '../online/jobskills.js';
 import { JOB1_PRICE, feePrice, SOURCE } from '../online/skillecon.js';
 import { FIRST_SKILL } from '../skillrules.js';
@@ -87,3 +87,10 @@ export function refundable(learnt = [], kits = []) {
   return out;
 }
 export const v4Count = () => SKILLS_V4.length;
+// Roy 25.11 (rework.js): a saved v4 kit read today. A retired id leaves it (the server pays it back: skills_v4_sync), a passive
+// is owned but never on the bar; everything else as it was. Pure: returns a new kit and what it dropped
+export function cleanKit(k) {
+  if (!k) return { kit: k, dropped: [] };
+  const dropped = (k.skills || []).filter(isRetiredV4), live = (id) => id && !isRetiredV4(id) && !BY_ID.get(id)?.passive;
+  return { kit: { skills: (k.skills || []).filter((id) => !isRetiredV4(id)), slots: (k.slots || []).map((id) => (live(id) ? id : null)), ult: live(k.ult) ? k.ult : null }, dropped };
+}

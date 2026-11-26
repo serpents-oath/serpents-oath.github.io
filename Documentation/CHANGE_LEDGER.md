@@ -2723,3 +2723,34 @@ Roy updated to v42 and still had click-to-move: prefs.js saves the WHOLE prefs o
   Postgres -> a new page reads it in main.js's order: owned, worn, coins, next save). Fails on master (3 checks), passes here.
 - **Not changed:** no SQL, nothing for Roy to run. Pieces already lost cannot be found again on the server (a purchase is
   not logged; the world was overwritten): see `KNOWN_ISSUES.md`.
+## 26.11 Warrior & Archer skill rework, 64 skills (Roy 25.11: "Warrior & Archer Skill Redesign"; BETA ONLINE only)
+- **Added:** `js/skillsv4/rework.js` (budget 8 / 8 / 8 / 6 / 2, ids, kept / retired), `js/skillsv4/wa/` (`war_data.js`,
+  `arc_data.js`: the two tables, every open value marked TBD; `prims.js` persist / every / ghost; `runtime.js` passives, EXP boon,
+  dragon colour, stand-in RPCs; `sfx.js`; `icons_data.js`), `js/skillsv4/skills/wa_war.js`, `wa_arc.js` (the 64 behaviours),
+  `js/skillsv4/sheet_wa.js` (second icon sheet, built by `tools/skills_wa_atlas.mjs` from the game's own sheet),
+  `tools/skills_wa_sql.mjs`, `tools/skillsv4_pre_wa.mjs`, migration `20270101100000_skills_war_arc.sql` (setup.sql regenerated),
+  tests `skills_wa_data`, `skills_wa`, `skills_wa_cases`, `skills_wa_sql`. Docs: `docs/skills-rework.md` section 10.
+- **Changed (shared files, small hooks):** `js/skillstd.js` (`SURE_CRIT`: a hit row's `crit` is a guaranteed critical),
+  `js/skills.js` (a passive is never cast), `js/entities.js` (three online-only foe states: blinded aim, +damage taken, reversed
+  walk; inert unless a rework skill sets them), `js/online/netloot.js` (`g.lootMayPick`), `js/online/jobs/partybuff.js` (a rework
+  blessing sent to the party), `js/skillsv4/{index,registry,kit,online,ticks,icons}.js`, `skills/index.js`.
+  Old tests pinned to the kits they describe (`?skillswa=0`): `skillsv4_b01..b10`, `_wiring`, `_net`, `_ticks`, `_sql`, `skills190_data`.
+- **Existing characters:** 15 skills keep their id (hers at no cost, same place on the bar); 65 are retired and paid back in full
+  once by `skills_v4_sync` (also 36 pre-v4 skills whose successor is retired); the 49 new ones are bought at the trainers.
+- **Not changed:** the campaign (skills, tables, saves), the rogue's and the wizard's kits, the damage cap's data
+  (`capdata.js` / `curvedata.js`: regenerating retunes all four professions together; left for Roy: `skill_pct --check` is stale).
+- **SQL:** `20270101100000_skills_war_arc.sql`, to run BEFORE publishing. Nothing was run against the live project.
+- **Performance:** every field / summon / ring is one entry in one list stepped by one updater on game time (no per-frame
+  allocation in the tick paths; module scratch, pooled motes). Draws a cast adds, measured mid-cast with the draw on
+  (`SHOTS` run, 960x540, bench of pinned foes): Wrath of the Faultline +2, Sanctuary of Steel +1, Dominion of Flying Blades +1,
+  Triad of the Elements +1, Grove of Artemis +1, Heaven's Thunderfall +2. The view itself in that bench (up to 14 foes with their
+  plates and damage numbers) read 81-327 draws; that is the bench, not the skills. Frame times were not measured.
+- **Verification:** `skills_wa_data` 207 / 0; `skills_wa war` 44 / 0, `skills_wa arc` 47 / 0 (headless, NODRAW, no page error);
+  `skills_wa_sql` 32 / 0 and `skillsv4_sql` 27 / 0 on local Postgres; `make-setup --check`, both generators `--check`.
+  The set `tests/pick.mjs` names: skills_catalog 28 / 0, skillsv4_wiring 48 / 0, skillsv4_net 16 / 0, skills_cd 26 / 0, attack_speed
+  17 / 0, vitals 83 / 0, atkqueue 21 / 0, skills190_icons 9 / 0, server_checks 42 / 0, online_mobs 63 / 0, skillsv4_ticks 15 / 0,
+  skills190_data 38 / 0; skills_combat 136 / 7 and skillsv4_roles 2 / 3 (both the same on the base commit); skill_pct 44 / 3 (the
+  stale cap data, the archer at 77, and Dominion of Flying Blades' 50% rule the tool does not know). Not run: skillsv4_b01..b10.
+  Not tested: two real players in a party (party blessings, the EXP boons on another client), the live server, play balance,
+  Dominion of Flying Blades' 50% target in play, the icons and the dragon looks by eye.
+

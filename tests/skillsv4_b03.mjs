@@ -61,7 +61,7 @@ const WAIT = { 'SKL-055': 2.8, 'SKL-063': 2.9, 'SKL-041': 3.6, 'SKL-056': 4.6, '
 
 const srv = await serve(ROOT, PORT), browser = await browserUp();
 try {
-  const { page, ctx, errors } = await openGame(browser, PORT, { lvl: 150, w: 800, h: 450, label: 'b03', q: '&skillsv4=1&god=1' });
+  const { page, ctx, errors } = await openGame(browser, PORT, { lvl: 150, w: 800, h: 450, label: 'b03', q: '&skillsv4=1&skillswa=0&god=1' });
   await page.waitForFunction(() => !!__g.sv4, null, { timeout: 60000 });
   await quiet(page); await page.addScriptTag({ content: BENCH });
   const a = await ARCHER(page, 150, 3);

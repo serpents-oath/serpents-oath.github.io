@@ -2,6 +2,7 @@
 // kit.js, skills/index.js), so the server sells and refunds by the same rules as the page. Re-run after a batch authors skills
 // (its `open` column follows isAuthoredV4) and append the new file's text by hand to setup.sql (the brief: no make-setup.mjs).
 //   node tools/skillsv4_sql.mjs            (writes the file)      node tools/skillsv4_sql.mjs --check   (fails if it is stale)
+import './skillsv4_pre_wa.mjs'; // (Roy 25.11: this file is the state BEFORE the warrior & archer rework; tools/skills_wa_sql.mjs writes what follows)
 import { writeFileSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';

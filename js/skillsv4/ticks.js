@@ -11,6 +11,10 @@
 // TICK_CAP is Roy's ceiling for the skill's job tier. Only the split is set here: a skill's total damage, its cooldown and its
 // cost are its entry's, untouched. tests/skillsv4_ticks.mjs holds every skill under its cap. Pure data: node and the browser.
 export const TICK_CAP = Object.freeze({ 0: 2, 1: 2, 2: 4, 3: 6, 4: 8, 5: 12 }); // (tier 0: Salmon Toss, everyone's first skill)
+// Roy 25.11 (the warrior's and the archer's rework, rework.js): its hit and tick counts are his own, written per skill (three
+// arrows in job 1, ten in job 3, sixteen ticks in job 4 ...), so those skills are not held to the caps above: tickCapOf is null
+import { RW, REWORK_ON } from './rework.js';
+export const tickCapOf = (id, tier) => (REWORK_ON && RW.has(id) ? null : TICK_CAP[tier]);
 
 // the lines of the skill's MAIN blow; a skill not here lands every blow in ONE line (a single big hit stays single). Selected
 // skills only, where the picture is already several things landing at once
@@ -33,7 +37,9 @@ export const V4_DOT_TICKS = Object.freeze({
   'SKL-028': 7, // Ares' Brand (job 4): the brand burns on, the blow and seven ticks
   'SKL-032': 3, // Worldsplitter (job 5): the fissure's fire, three ticks
 });
-export const dotTicks = (id, tier) => V4_DOT_TICKS[id] ?? DOT_TICKS_BY_TIER[tier] ?? 4;
+// the rework's own: Earthscar's fissure is zone ticks (no status); Crimson Wound's bleed 6, Ember Quiver's burn 4 (Roy's)
+export const WA_DOT_TICKS = Object.freeze({ 'SKL-028': 6, 'SKL-225': 4 });
+export const dotTicks = (id, tier) => (REWORK_ON && WA_DOT_TICKS[id]) || (V4_DOT_TICKS[id] ?? DOT_TICKS_BY_TIER[tier] ?? 4);
 
 // blows a skill's run() lands on the SAME foe beyond its entry's hits: Sunspot Brand's and Timeglass Mark's later burst, the
 // second talon of Owl's Verdict on a marked foe

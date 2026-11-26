@@ -45,7 +45,7 @@ const unitJs = `const unit = skillBase(H.W) * Math.max(.01, H.stats.power) * (g.
 
 const srv = await serve(ROOT, PORT), browser = await browserUp();
 try {
-  const { page, ctx, errors } = await openGame(browser, PORT, { lvl: 150, w: 960, h: 540, label: 'b07', q: '&skillsv4=1&god=1' });
+  const { page, ctx, errors } = await openGame(browser, PORT, { lvl: 150, w: 960, h: 540, label: 'b07', q: '&skillsv4=1&skillswa=0&god=1' });
   await page.waitForFunction(() => !!__g.sv4, null, { timeout: 60000 });
   await quiet(page); await page.addScriptTag({ content: BENCH });
   // ---- the locks: a warrior, a wizard of job 1, a SUPPORT wizard of job 3, then the damage wizard of job 3 who casts

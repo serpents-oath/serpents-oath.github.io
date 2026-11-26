@@ -117,6 +117,7 @@ export function castSkill(g, id) {
   if (s?.switchMain) { g.jobs?.switchMain?.(); return true; } // BETA ONLINE JOBS: Switch Main (online/jobswitch.js)
   if (s?.mount) return !!g.vehicles?.callMount?.(); // round 30: Call mount (mounts.js) summons or sends off, riding or not (vehicles.js)
   if (!s || !H || !p || !(H.skills || []).includes(id)) return false;
+  if (s.passive) return false; // (Roy 25.11, online warrior / archer: a passive skill is never cast)
   if (levelLocked(s, H.level)) { g.ui?.toast?.(t(lockLvlText(s)), 2600); sfx('ui'); return false; } // Roy 05.11: owned under the level it opens at now (skillrules.js)
   // round 31 (Roy): a double cast (Achilles' Spear). While its first cast's mark waits (fx.recasts), the key does the second, free
   const rc = g.skillFx?.recasts?.[id];

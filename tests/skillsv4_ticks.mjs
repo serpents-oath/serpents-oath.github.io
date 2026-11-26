@@ -13,6 +13,7 @@
 //            counts a tier, at most a third of them at the cap); a single blow stays single unless ticks.js selects it; job 5
 //            has a skill of 3 ticks
 //   node tests/skillsv4_ticks.mjs
+import '../tools/skillsv4_pre_wa.mjs'; // (Roy 25.11: the 193 as they were; the warrior's and the archer's 64 of today are tests/skills_wa_data.mjs)
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';

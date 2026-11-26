@@ -415,3 +415,159 @@ chest at the skill's own reach and arc (a chop is one rolled upright, `dir: -1`,
 `glowBeam`s (026, 035, 039's spear of Ares), a rift or a hook a flat beam (032, 006). Kit pieces kept where they read smooth (rune
 ring, crack / sigil / shield decals, the wall, telegraphs, afterimages, the core). Per-foe flashes are gone (the hit is `hitGlow`).
 Draws (batch tests, kit pieces + GLOWP): normal <= 3, ultimates <= 6.
+
+## 10. The warrior's and the archer's rework (Roy 25.11): 64 skills, online only
+
+Roy's document "Warrior & Archer Skill Redesign" replaces the warrior's and the archer's v4 kits (40 each) by 32 each under the new
+budget **8 / 8 / 8 / 6 / 2** a job tier (job levels 10 / 40 / 80 / 150 / 200, the last skill at 250). BETA ONLINE only: the campaign's
+skills, tables and saves are not read or written by any of it. The rogue's and the wizards' kits are untouched (their documents follow).
+
+### Where it lives
+| file | what |
+|---|---|
+| `js/skillsv4/wa/war_data.js`, `arc_data.js` | THE table of each path: every number, every TBD (a comment: the provisional value and why) |
+| `js/skillsv4/rework.js` | budget, spec id <-> SKL id, kept ids, fixed cooldowns, icon cells, `validateRework()`; `?skillswa=0` = the old kits on one page (testers) |
+| `js/skillsv4/index.js` | swaps the two paths' manifest records for the 64 (`SKILLS_V4`), keeps the 65 old ones as `RETIRED_V4` |
+| `js/skillsv4/skills/wa_war.js`, `wa_arc.js` | what each skill does and how it looks (the v4 entry format, section 8) |
+| `js/skillsv4/wa/prims.js` | effects that outlive a cast (`persist`: one list, one updater, a fixed gameplay clock), the effective arrow range, lanes, shoves |
+| `js/skillsv4/wa/runtime.js` | the five passives, the EXP boons, the Bastion's gifts, blocks by chance, the server's state (`g.sv4wa`) |
+| `js/skillsv4/wa/icons_data.js`, `sheet_wa.js`, `tools/skills_wa_atlas.mjs` | the icon manifest and the second icon sheet built from it |
+| `server/supabase/migrations/20270101100000_skills_war_arc.sql` | the server's side (below) |
+| `tests/skills_wa_data.mjs`, `skills_wa.mjs` + `skills_wa_cases.mjs`, `skills_wa_sql.mjs` | the table; each of the 64 really cast; the SQL on a local Postgres |
+
+### Mapping (the lossless rule)
+A new skill that is the SAME idea as an old one keeps that old SKL id: a character who owns it keeps it, in its place on the bar,
+at no cost (15 ids). Every other old warrior / archer id (65) is RETIRED: never cast or sold again, never given to another skill,
+and **paid back in full** (the fee that was paid; a skill converted from before v4: its v4 price by the same rule the first v4
+refund used) once per character and skill by `skills_v4_sync` (idempotent: `skill_v4_refund`'s primary key). New skills are
+SKL-193 ... SKL-241 and are bought at the trainers like every v4 skill (job 1 by `JOB1_PRICE`, later by `feePrice`); a passive
+costs like a skill of its level. Unlock levels are binding when a skill is LEARNT (the trainer and `learn_v4_skill` refuse below
+them); a kept skill whose level rose (e.g. Sixfold Aegis 55 -> 120) stays with a character who already owns it.
+
+| Spec | Skill | Lv | Id | Was | Icon (action, base cell) |
+|---|---|---|---|---|---|
+| WAR-01-01 | Bronze Thrust | 10 | SKL-001 | kept: Bronze Cut (L10) | adapt 1 |
+| WAR-01-02 | Iron Verdict | 10 | SKL-193 | new | adapt 24 |
+| WAR-01-03 | Titan's Vitality (passive) | 13 | SKL-194 | new | new 22 |
+| WAR-01-04 | Crescent Slash | 17 | SKL-004 | kept: Copper Arc (L13) | reuse 4 |
+| WAR-01-05 | Enduring Blood (passive) | 23 | SKL-195 | new | new 3 |
+| WAR-01-06 | Bronze Aegis | 27 | SKL-005 | kept: Bastion Skin (L31) | reuse 5 |
+| WAR-01-07 | Earthscar | 33 | SKL-196 | new | adapt 21 |
+| WAR-01-08 | Recoil Strike | 38 | SKL-197 | new | adapt 6 |
+| WAR-02-01 | Phalanx Pierce | 40 | SKL-198 | new | adapt 26 |
+| WAR-02-02 | Twin Verdict | 46 | SKL-199 | new | reuse 7 |
+| WAR-02-03 | Battle Fervor | 50 | SKL-200 | new | reuse 8 |
+| WAR-02-04 | Lion's Leap | 50 | SKL-009 | kept: Phalanx Rush (L40) | adapt 9 |
+| WAR-02-05 | Cyclone of Steel | 55 | SKL-012 | kept: Bronze Cyclone (L72) | reuse 12 |
+| WAR-02-06 | Titan's Guard (passive) | 60 | SKL-201 | new | adapt 10 |
+| WAR-02-07 | Fortune's Pull | 70 | SKL-202 | new | new 16 |
+| WAR-02-08 | Wrath of the Faultline (ultimate) | 79 | SKL-203 | new | adapt 27 |
+| WAR-03-01 | Fourfold Assault | 80 | SKL-204 | new | adapt 15 |
+| WAR-03-02 | Maelstrom Cleave | 85 | SKL-205 | new | adapt 12 |
+| WAR-03-03 | Phalanx Oath | 90 | SKL-021 | kept: Banner of Ash (L131) | adapt 13 |
+| WAR-03-04 | Colossus Sundering | 90 | SKL-022 | kept: Hammerfall (L141) | adapt 32 |
+| WAR-03-05 | Sanctuary of Steel | 100 | SKL-206 | new | adapt 25 |
+| WAR-03-06 | Sixfold Aegis | 120 | SKL-018 | kept: Aegis Orbit (L107) | adapt 18 |
+| WAR-03-07 | Black Rift | 140 | SKL-207 | new | new 24 |
+| WAR-03-08 | Brothers of the Phalanx (ultimate) | 148 | SKL-208 | new | adapt 19 |
+| WAR-04-01 | Bastion of Heroes | 150 | SKL-025 | kept: Olympian Bulwark (L156) | adapt 14 |
+| WAR-04-02 | Hexblade Onslaught | 155 | SKL-209 | new | adapt 20 |
+| WAR-04-03 | Girdle of Embers | 165 | SKL-210 | new | adapt 36 |
+| WAR-04-04 | Crimson Wound | 175 | SKL-028 | kept: Ares' Brand (L180) | adapt 30 |
+| WAR-04-05 | Spiral Cataclysm | 185 | SKL-214 | new | adapt 66 |
+| WAR-04-06 | Dominion of Flying Blades (ultimate) | 190 | SKL-211 | new | adapt 37 |
+| WAR-05-01 | Draconic Ascension | 200 | SKL-212 | new | new 79 |
+| WAR-05-02 | Eclipse Dragon | 250 | SKL-213 | new | new 70 |
+| ARC-01-01 | Piercing Precision | 10 | SKL-215 | new | adapt 71 |
+| ARC-01-02 | Linebreaker Arrow | 10 | SKL-216 | new | adapt 59 |
+| ARC-01-03 | Hunter's Focus | 13 | SKL-045 | kept: Hunter's Eye (L22) | reuse 50 |
+| ARC-01-04 | Ricochet Arrow | 17 | SKL-217 | new | adapt 52 |
+| ARC-01-05 | Farshot Mastery (passive) | 23 | SKL-218 | new | adapt 69 |
+| ARC-01-06 | Bow Rebuff | 27 | SKL-219 | new | new 55 |
+| ARC-01-07 | Triple Draw | 33 | SKL-220 | new | adapt 57 |
+| ARC-01-08 | Golden Quarry (passive) | 38 | SKL-221 | new | new 75 |
+| ARC-02-01 | Trident Volley | 40 | SKL-222 | new | new 40 |
+| ARC-02-02 | Sixfold Ricochet | 46 | SKL-052 | kept: Ricochet Shaft (L44) | adapt 52 |
+| ARC-02-03 | Windstep | 50 | SKL-048 | kept: Windstep (L40) | reuse 48 |
+| ARC-02-04 | Reversal Shot | 50 | SKL-223 | new | adapt 49 |
+| ARC-02-05 | Frostfall Arrow | 55 | SKL-224 | new | adapt 51 |
+| ARC-02-06 | Hunter's Rain | 60 | SKL-051 | kept: Falling Arrows (L65) | adapt 53 |
+| ARC-02-07 | Ember Quiver | 70 | SKL-225 | new | adapt 65 |
+| ARC-02-08 | Eagle of the Tempest (ultimate) | 79 | SKL-226 | new | adapt 47 |
+| ARC-03-01 | The Little Gatherers | 80 | SKL-227 | new | new 60 |
+| ARC-03-02 | Deca Volley | 85 | SKL-061 | kept: Quiver Storm (L107) | reuse 61 |
+| ARC-03-03 | Trailblazer's Boon | 90 | SKL-228 | new | adapt 58 |
+| ARC-03-04 | Veil of Misdirection | 90 | SKL-229 | new | adapt 44 |
+| ARC-03-05 | Aetos Companion | 100 | SKL-230 | new | adapt 47 |
+| ARC-03-06 | Aetos the Gatherer | 120 | SKL-231 | new | adapt 47 |
+| ARC-03-07 | Twenty Winds | 140 | SKL-232 | new | adapt 75 |
+| ARC-03-08 | Triad of the Elements (ultimate) | 148 | SKL-233 | new | new 63 |
+| ARC-04-01 | Grove of Artemis | 150 | SKL-234 | new | adapt 60 |
+| ARC-04-02 | Twelvefold Judgment | 155 | SKL-235 | new | adapt 72 |
+| ARC-04-03 | Path of the Golden Hunt | 165 | SKL-236 | new | adapt 77 |
+| ARC-04-04 | Three Tempests | 175 | SKL-237 | new | new 48 |
+| ARC-04-05 | Threads of the Hunt | 185 | SKL-238 | new | adapt 64 |
+| ARC-04-06 | Artemis' Wrath (ultimate) | 190 | SKL-239 | new | adapt 55 |
+| ARC-05-01 | Voidstring | 200 | SKL-240 | new | adapt 70 |
+| ARC-05-02 | Heaven's Thunderfall | 250 | SKL-241 | new | new 69 |
+
+Retired (65; never cast or sold again, their ids never reused): 002 Shield Knell, 003 War Breath, 006 Groundhook, 007 Twin Tempo, 008 Battle Rhythm, 010 Aegis Crack, 011 Hold the Line, 013 War Drum, 014 Threefold Cleave, 015 Guardian's Debt, 016 Spartan Eclipse, 017 Anvil Verdict, 019 Hoplite Echo, 020 Bronze Tribunal, 023 Vital Forge, 024 Colossus Heart, 026 Judgment Spear, 027 Earth Crown, 029 Unbroken Oath, 030 Crater Maker, 031 March of the Hundred, 032 Worldsplitter, 033 Godblood Armor, 034 Titan's Sentence, 035 Spear of Dawn, 036 Bloodless Victory, 037 Crimson Constellation, 038 Final Bastion, 039 Ares Unchained, 040 Split Fletching, 041 Briar Tip, 042 Steady Hand, 043 Fox Mark, 044 Barbed Line, 046 Oak Trap, 047 Falcon Shot, 049 Lunar Pin, 050 Hawk Focus, 053 Rain Needle, 054 Crescent Shot, 055 Moonfall Barrage, 056 Viper Arrow, 057 Thorn Constellation, 058 Eagle Oath, 059 Sunbeam Bolt, 060 Bloom Trap, 062 Warden's Seal, 063 Arcadian Judgment, 064 Constellation Lock, 065 Celestial Quiver, 066 Nebula Snare, 067 Orion's Eye, 068 Orbiting Bolts, 069 Fatepiercer, 070 Eclipse Field, 071 Orion's Hunt, 072 Sunlance Arrow, 073 Thousand Suns, 074 Apollo's Sight, 075 Daybreak Trap, 076 Dawnfall, 077 Mythic Precision, 078 Sunspot Brand, 079 Apollo's Last Sunrise, 192 Chthonic Crocodile.
+
+### Rules worth knowing
+- **Ticks are game time.** A field, a summon or a ring runs on `prims.js persist` + `every` (or the cast's own scheduled events):
+  the same count at any frame rate, never per frame, never per particle. The tier tick caps of 19.11 (`ticks.js TICK_CAP`) do not
+  bind these skills (`tickCapOf` null): their counts are Roy's own.
+- **Guaranteed criticals**: `h.crit` in a hit row -> `critAdd: SURE_CRIT` (skillstd.js); a budget counts such a blow x1.75.
+- **Range**: an archer entry's `range` is a share of the base 18 m; the cast scales its own copy by the effective arrow range
+  (`W.reach` with Farshot Mastery). The summons' seek radius and the gatherers' radius read the same number.
+- **Passives** are records with `passive: true` (tab PASSIVE): registered and sold, never cast (`skills.js`), never on the bar
+  (`online.js guardBar`, `kit.js cleanKit`). What they do is `wa/runtime.js` and stops the moment the skill is not hers.
+  "Per level gained after learning" reads the level the SERVER recorded at the purchase (`skill_wa_learnt`).
+- **Cooldowns**: `cdFixed` rows read exactly (not the 05.11 attack / blessing rule); Grove of Artemis is 40 s from the cast = 20 s
+  from its end, and 20 s from the moment it is cut short. The dragon forms shorten her OTHER skills' cooldowns while they hold.
+- **One at a time**: one damage blessing (`group: 'offense'`: Battle Fervor over Phalanx Oath), one EXP boon (the stronger stays:
+  10% never adds to 5%), one dragon form (the second is refused, nothing spent), one of each summon / ring (a recast replaces it).
+- **Bosses**: never executed (Black Rift), never moved (pulls, pushes, slips, the bubble's rim), never turned (Reversal Shot);
+  blinded and snared where Roy says "bosses too" (Veil of Misdirection: full; Threads of the Hunt: a 25% slow, never a root).
+- **Server**: learn rules, prices, refunds, the level a passive was learnt at and the dragon colours (rolled once by
+  `skills_wa_form`, never by the page) are the server's. Combat itself (blows, EXP, coins) is reported by the client under the
+  server's existing budgets, as for every other skill: this rework does not change that architecture.
+- **Looks**: every effect is the shared particle draw (no draw of its own) except: ground decals (`groundMark`, one draw each, at
+  most 3 a skill), `glowArc` / `glowBeam` (one each), and three pooled sprites (2 hoplites, 2 dwarves, 1 eagle: one draw each).
+  The dragon forms are an aura of light on her own model (wings, crown, embers), not a model swap: Roy's eye decides if a real
+  dragon model is wanted. Icons: 15 reused, the rest composed from the game's own sheet by the tool (`icons_data.js`: 'adapt' /
+  'new'); every composed icon waits for Roy's eye.
+
+### Server (run BEFORE publishing the build)
+`server/supabase/migrations/20270101100000_skills_war_arc.sql` (generated: `node tools/skills_wa_sql.mjs`, `--check`; in
+`setup.sql`). One file, re-runnable, after every earlier migration:
+- `private.skill_v4_source`: the 64 rows in, the 65 retired rows out (`private.skill_wa_retired` keeps their ids and prices).
+- `private.skill_v4_legacy` / `skill_v4_orphan`: 36 pre-v4 ids whose successor is retired become orphans (paid back, not converted).
+- `public.skills_v4_sync`: a refund is owed once a SKILL (`skill_v4_refund`'s key), so a character converted before today is paid
+  for what was retired today and for nothing twice.
+- `public.learn_v4_skill`: the same rules; it also writes `private.skill_wa_learnt` (her level at the purchase) and answers
+  `learnt_level`.
+- `public.skills_wa_state(p_id, p_rev)` -> `{learnt_at, forms}`; `public.skills_wa_form(p_id, p_rev, p_form, p_done)` rolls the
+  dragon colour once (`private.skill_wa_form`), `revealed` only after the page reports the reveal's end.
+An older page on the new SQL keeps working (it asks for nothing new); the new page on the OLD SQL would offer skills the server
+refuses (`SKILL_NOT_SOLD`): hence SQL first. The page's stand-in for the dev start is in `online.js` and `wa/runtime.js` (`DEV_RPC`).
+`tools/skillsv4_sql.mjs` (batch 0) still writes the state before this rework (`tools/skillsv4_pre_wa.mjs`).
+
+### Tests
+- `tests/skills_wa_data.mjs` (node): the two tables against Roy's numbers (counts, levels, hits, ticks, caps, durations, cooldowns).
+- `tests/skills_wa.mjs` (browser, the dev start): UI (8/8/8/6/2, registered, icon, text, passives never on the bar or cast),
+  locks (each refused one level under), every skill learnt through the trainer's rule and cast once on pinned foes
+  (`tests/skills_wa_cases.mjs`: blows, ticks, target caps, guaranteed criticals, cooldown, the effect itself), the passives.
+  `SHOTS=dir NODRAW=0` also saves a picture and counts the draws a cast adds.
+- `tests/skills_wa_sql.mjs` (local Postgres): the migration on top of a database with characters from before it.
+- The old batch tests (`skillsv4_b01..b10`, `_wiring`, `_net`, `_ticks`, `_sql`, `skills190_data`) describe the kits before the
+  rework and run with `?skillswa=0` / `tools/skillsv4_pre_wa.mjs`.
+
+### Open (Roy's call)
+- Every `TBD` in `wa/war_data.js` / `wa/arc_data.js` (reaches, radii, BEU, the cooldowns Roy's document leaves open).
+- The damage cap's data (`capdata.js`, `curvedata.js`: Roy 21.11) was NOT regenerated: `tools/skill_pct.mjs --write` retunes every
+  profession together and would move the rogue's and the wizard's numbers (up to -31% at some levels). With the old data the new
+  kits sit inside the cap except the archer's regular skill at level 77 (89.7% for a 90-96% target); `--check` reports "stale".
+- The rogue (8 / 8 / 8 / 8 / 8) and the wizard (8 shared, then 8 / 8 / 8 / 8 a calling) keep their kits until their documents
+  arrive: against the new budget they hold 2 skills too many in job 4 and 6 too many in job 5 a path.
+

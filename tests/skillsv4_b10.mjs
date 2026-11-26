@@ -50,7 +50,7 @@ const job = (tier, level, path = 'asclepius') => ({ level, jobs: { mage: { level
 
 const srv = await serve(ROOT, PORT), browser = await browserUp();
 try {
-  const { page, ctx, errors } = await openGame(browser, PORT, { lvl: 250, w: 960, h: 540, label: 'b10', q: '&skillsv4=1&god=1' });
+  const { page, ctx, errors } = await openGame(browser, PORT, { lvl: 250, w: 960, h: 540, label: 'b10', q: '&skillsv4=1&skillswa=0&god=1' });
   await page.waitForFunction(() => !!__g.sv4, null, { timeout: 60000 });
   await quiet(page); await page.addScriptTag({ content: BENCH });
   // ---- the locks: a warrior, a support wizard of job 3, of job 4, a DAMAGE wizard of job 5, then the support wizard of job 5
