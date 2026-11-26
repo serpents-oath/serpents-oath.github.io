@@ -80,7 +80,7 @@ const open = async (name, extra) => {
 };
 const until = async (page, fn, arg, secs = 60) => { try { await page.waitForFunction(fn, arg, { timeout: secs * 1000, polling: 250 }); return true; } catch { return false; } };
 
-const [A, B] = await Promise.all([open('A', '&dx=45&dz=10&skillsv4=1&lvl=250&god=1'), open('B', '&dx=49&dz=12&skillsv4=1&lvl=250&god=1')]);
+const [A, B] = await Promise.all([open('A', '&dx=45&dz=10&skillsv4=1&skillswa=0&lvl=250&god=1'), open('B', '&dx=49&dz=12&skillsv4=1&skillswa=0&lvl=250&god=1')]);
 try {
   for (const P of [A, B]) await P.page.evaluate(() => { __g.godmode = true; if (__g.spawner) __g.spawner.lull = 1e9; if (__g.R) { __g.R.render0 = __g.R.render; __g.R.render = () => {}; } });
   const v4 = await Promise.all([A, B].map((P) => until(P.page, () => !!__g.sv4 && !!__g.sv4Net, null, 150)));

@@ -66,7 +66,7 @@ const WAIT = { 'SKL-071': 2.4, 'SKL-079': 3.2, 'SKL-073': 1.4, 'SKL-076': 1.4, '
 
 const srv = await serve(ROOT, PORT), browser = await browserUp();
 try {
-  const { page, ctx, errors } = await openGame(browser, PORT, { lvl: 250, w: 800, h: 450, label: 'b04', q: '&skillsv4=1&god=1' });
+  const { page, ctx, errors } = await openGame(browser, PORT, { lvl: 250, w: 800, h: 450, label: 'b04', q: '&skillsv4=1&skillswa=0&god=1' });
   await page.waitForFunction(() => !!__g.sv4, null, { timeout: 60000 });
   await quiet(page); await page.addScriptTag({ content: BENCH });
   await page.evaluate(async () => { window.__B4 = (await import('/js/skillsv4/skills/b04.js')).B04_STATE; });

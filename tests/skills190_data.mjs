@@ -5,6 +5,7 @@
 // levels inside the tier's window, one ultimate a tier from job 2, the wizard's job 1 shared and its paths from job 2); the old-skill map
 // (every old id real, used once, same job and tier, a mage path that fits); the icon sheet's meta (one cell each, the sheet's size,
 // the "+" lists only where they belong).
+import '../tools/skillsv4_pre_wa.mjs'; // (Roy 25.11: the 193 as they were; the warrior's and the archer's 64 of today are tests/skills_wa_data.mjs)
 import { existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';

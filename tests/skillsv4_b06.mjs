@@ -41,7 +41,7 @@ const job = (tier, level) => ({ level, jobs: { rogue: { level, exp: 0, tier, pat
 
 const srv = await serve(ROOT, PORT), browser = await browserUp();
 try {
-  const { page, ctx, errors } = await openGame(browser, PORT, { lvl: 250, w: 960, h: 540, label: 'b06', q: '&skillsv4=1&god=1' + (process.env.FX2D === '0' ? '&fx2d=0' : '') });
+  const { page, ctx, errors } = await openGame(browser, PORT, { lvl: 250, w: 960, h: 540, label: 'b06', q: '&skillsv4=1&skillswa=0&god=1' + (process.env.FX2D === '0' ? '&fx2d=0' : '') });
   await page.waitForFunction(() => !!__g.sv4, null, { timeout: 60000 });
   await quiet(page); await page.addScriptTag({ content: BENCH });
   // ---- the locks: a warrior, a rogue of job 3, of job 4, then the rogue of job 5 who casts

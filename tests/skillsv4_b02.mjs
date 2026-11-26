@@ -58,7 +58,7 @@ const BENCH = `window.__B = (() => {
 
 const srv = await serve(ROOT, PORT), browser = await browserUp();
 try {
-  const { page, ctx, errors } = await openGame(browser, PORT, { lvl: 250, w: 800, h: 450, label: 'b02', q: '&skillsv4=1&god=1' });
+  const { page, ctx, errors } = await openGame(browser, PORT, { lvl: 250, w: 800, h: 450, label: 'b02', q: '&skillsv4=1&skillswa=0&god=1' });
   await page.waitForFunction(() => !!__g.sv4, null, { timeout: 60000 });
   await quiet(page); await page.addScriptTag({ content: BENCH });
   await freshServer(page, { level: 250, jobs: { warrior: { level: 250, exp: 0, tier: 5, path: null, alloc: { str: 0, dex: 0, int: 0, vit: 0, wis: 0 }, frac: 0 } }, active: 'warrior' });

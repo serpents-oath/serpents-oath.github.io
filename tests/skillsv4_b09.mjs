@@ -52,7 +52,7 @@ const WAND = async (page, L) => page.evaluate(async (L) => { const g = __g, C = 
 
 const srv = await serve(ROOT, PORT), browser = await browserUp();
 try {
-  const { page, ctx, errors } = await openGame(browser, PORT, { lvl: 149, w: 960, h: 540, label: 'b09', q: '&skillsv4=1&god=1' + (process.env.FX2D === '0' ? '&fx2d=0' : '') });
+  const { page, ctx, errors } = await openGame(browser, PORT, { lvl: 149, w: 960, h: 540, label: 'b09', q: '&skillsv4=1&skillswa=0&god=1' + (process.env.FX2D === '0' ? '&fx2d=0' : '') });
   await page.waitForFunction(() => !!__g.sv4 && !!__g.mageAllies, null, { timeout: 60000 });
   await quiet(page); await page.addScriptTag({ content: BENCH });
   // ---- the locks: a warrior; a wizard of job 1; one of the damage calling (job 2); the support calling of job 2; then of job 3
