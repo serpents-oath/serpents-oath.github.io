@@ -2703,3 +2703,17 @@ Roy updated to v42 and still had click-to-move: prefs.js saves the WHOLE prefs o
   and flags only).
 - **Verification:** see the commit message of the merge for the bot's results per chapter. Not tested: real play (balance,
   pacing), dying and retrying a boss, the Hebrew lines on screen, frame times (draw calls only).
+
+## 25.11 Online: bought clothes were gone after leaving (Roy: "bought clothes in ONLINE, put them on, left, they were deleted")
+- **Cause:** the rogue's and the mage's clothiers (Myrrhine, Philyra) sell two sets that exist online only (`hallwares.js`:
+  `set_cutpurse_*`, `set_acolyte_*`). They were registered by `installJobShops`, which `main.js startGame` reaches AFTER
+  `new Hero(save.hero)`; the Hero drops every piece it does not know as it reads a save (`rpg.js`), so the pieces (worn or
+  not) were gone on the next entry and the next world save wrote the world back without them. The coins were already paid.
+  The server was not at fault: `save_character_world` keeps the pieces (tested). Warrior / archer clothes were not affected.
+- **Fixed:** `js/online/play.js onlineSave` registers the two sets before the save is made (as it does the starter axe).
+  `js/main.js startOnline` also waits for WEAPONS 200's own load before the save is read (same class: a hero read before
+  that module finished would drop its weapons; found by the new test, not seen in play).
+- **Test:** `tests/clothes_keep.mjs` (buy at all four villages -> wear -> world through `save_character_world` on the local
+  Postgres -> a new page reads it in main.js's order: owned, worn, coins, next save). Fails on master (3 checks), passes here.
+- **Not changed:** no SQL, nothing for Roy to run. Pieces already lost cannot be found again on the server (a purchase is
+  not logged; the world was overwritten): see `KNOWN_ISSUES.md`.

@@ -1216,7 +1216,7 @@ if (isOnline()) installLessons(g, { ui }); // BETA ONLINE JOBS, the skill econom
 if (isOnline()) installSynergy(g, { ui }); // BETA ONLINE JOBS phase 8 (spec 12): shared statuses, reactions, Break, caps (js/online/synergy.js; after every job module it hooks); never in the campaign
 if (isOnline()) installStaff(g, { ui, client: online }); // BETA ONLINE, STAFF (Roy 31.10): GM / admin roles, the codes online, every job's clothes, the Seraph set (js/online/staff.js; after the jobs' Hero hooks)
 if (isOnline() && skillsV4On()) import('./skillsv4/online.js').then((m) => m.installSkillsV4(g, { ui })).catch((e) => console.warn('skillsv4', e)); // SKILLS V4 batch 0 (Roy 15.11): the new skill system, online only, ON (Roy 16.11; ?skillsv4=0 off for one page: flags.js) (js/skillsv4/online.js)
-if (isOnline() && weapons200On()) import('./weapons200/online.js').then((m) => m.installWeapons200(g, { ui })).catch((e) => console.warn('weapons200', e)); // WEAPONS 200 phase 1 (Roy 16.11): the 200-item catalog's foundation, online only, ON (Roy 16.11; ?weapons200=0 off for one page: flags.js) (js/weapons200/online.js)
+const weapons200Ready = isOnline() && weapons200On() ? import('./weapons200/online.js').then((m) => m.installWeapons200(g, { ui })).catch((e) => console.warn('weapons200', e)) : null; /* (Roy 25.11: startOnline waits for it, so a hero is never read before its weapons are known) */ // WEAPONS 200 phase 1 (Roy 16.11): the 200-item catalog's foundation, online only, ON (Roy 16.11; ?weapons200=0 off for one page: flags.js) (js/weapons200/online.js)
 
 // ---------------- HUD sync ----------------
 let hudKey = '', skKey = '', skAt = 0;
@@ -3106,6 +3106,10 @@ async function startOnline(id) {
   try { data = await P.fetchCharacter(online, id); if (!worldClock.synced) await worldClock.sync(); }
   catch (e) { return back({ msg: M.errorText(e, LANG), kind: 'err', select: id }); }
   const { row, skills } = data, pl = player();
+  // Roy 25.11 (bought clothes gone after leaving): the Hero drops every piece it does not know as it reads a save (rpg.js), so
+  // everything that registers items must be in before the save is made: WEAPONS 200 loads on its own (above), the clothiers'
+  // sets in play.js onlineSave
+  await weapons200Ready;
   const sv = P.onlineSave(row, skills, { hour: homeHour() ?? worldClock.hour(), keys: pl.keys, howSeen: pl.howSeen, wh: T.HALF });
   // a new character (no place saved yet): the online spawn, a hamlet near Elaia (play.js onlineSpawn); a fall wakes it there
   if (!sv.pos) sv.spawn = (gg) => { const at = P.onlineSpawn(gg, T); gg.onlineSpawnAt = at; gg.checkpoint ||= { x: at.x, z: at.z }; return at; };

@@ -31,6 +31,7 @@ export const MAP = [
   [/^js\/online\/(progress|pacing|balance|stats|statswin)\.js$/, ['online_progress', 'online_balance', 'online_stats']],
   [/^js\/online\/(creator|appearance|hairstyles|selectposes|avatars)\.js$/, ['creator_looks', 'creator_preview', 'select_v2', 'select_poses', 'online_looks']],
   [/^js\/online\/tutorial\.js$/, ['online_tutorial']],
+  [/^js\/online\/(play|hallwares|jobshops)\.js$/, ['clothes_keep']], // Roy 25.11: bought clothes stay after leaving and entering
   [/^js\/online\/(cavecycle|bosscaves)\.js$/, ['online_caves', 'online_bosscaves', 'cave_cycles_sql']],
   [/^js\/online\/startisle\//, ['startisle_flow', 'startisle_guide', 'startisle_spawns', 'startisle_isle2', 'startisle_existing', 'voyage_arrive']],
   [/^js\/online\/dungeons\/(pq|root)/, ['pq172', 'pq159_bosses', 'rootbound_run', 'rootbound_corridor']],
@@ -88,7 +89,7 @@ export const MAP = [
 // verified on 20.11 with NODRAW=1: the same PASS / FAIL lines as with the draw (see Documentation/CHANGE_LEDGER.md for the times)
 export const NODRAW_OK = [
   'skill_pct',
-  'hudbar', 'shift_run', 'ult_hidden', 'vitals', 'shop_sell', 'shop_fast', 'sell3x_dock', 'weapon_stats', 'skills_cd', 'inv156_inventory',
+  'clothes_keep', 'hudbar', 'shift_run', 'ult_hidden', 'vitals', 'shop_sell', 'shop_fast', 'sell3x_dock', 'weapon_stats', 'skills_cd', 'inv156_inventory',
   'pq172', 'knockback', 'attack_speed', 'attack_rate', 'dmgstick', 'windows_drag',
 ];
 // tried and NOT draw-free (they lean on how little game time passes between two reads on a slow page): potions (a heal read 3 hp
