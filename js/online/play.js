@@ -20,6 +20,7 @@
 // character was made with), skill ranks and points (Phase F).
 import { WEAPON_ITEM, OUTFIT_DRESS, OUTFIT_ITEM, LEGACY_OUTFIT_ITEM, START, safeAppearance } from './appearance.js';
 import { registerStarterAxe } from './axe.js';
+import { registerHallSets } from './hallwares.js'; // (Roy 25.11: the clothiers' two sets must be known before the hero is read, see onlineSave)
 import { heroOf, makeHero } from './heroes.js';
 import { uploadPortrait } from './portrait.js';
 import { errorText } from './messages.js';
@@ -41,6 +42,12 @@ export async function fetchCharacter(client, id) {
 // the save the game starts from (main.js startGame): the last world, under the server's numbers
 export function onlineSave(row, skills, { hour, keys, howSeen, wh } = {}) {
   registerStarterAxe();
+  // Roy 25.11 ("I bought clothes in ONLINE, put them on, and when I left they were simply deleted"): the rogue's and the mage's
+  // clothiers sell two sets that exist online only (hallwares.js: set_cutpurse_*, set_acolyte_*). They were registered when the
+  // halls' shops are installed (jobshops.js installJobShops, from main.js startGame AFTER the hero is built), and the Hero drops
+  // every piece it does not know as it reads a save (rpg.js: gearOwned filtered by itemOf): a bought piece was gone on the next
+  // entry, worn or not, and the next save wrote the world back without it. Registered here, before the save is made
+  registerHallSets();
   const a = safeAppearance(row.appearance), w = row.world && typeof row.world === 'object' ? row.world : {}, wh0 = w.hero || {};
   const ids = skills.map((s) => s.skill_id).filter(Boolean);
   if (w.flags?.tutDash && !ids.includes('charge')) ids.push('charge'); // the tutorial's Dash (tutorial.js), kept in the world save
