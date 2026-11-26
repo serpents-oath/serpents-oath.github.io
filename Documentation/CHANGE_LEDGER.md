@@ -2721,6 +2721,10 @@ Roy updated to v42 and still had click-to-move: prefs.js saves the WHOLE prefs o
   plates and damage numbers) read 81-327 draws; that is the bench, not the skills. Frame times were not measured.
 - **Verification:** `skills_wa_data` 207 / 0; `skills_wa war` 44 / 0, `skills_wa arc` 47 / 0 (headless, NODRAW, no page error);
   `skills_wa_sql` 32 / 0 and `skillsv4_sql` 27 / 0 on local Postgres; `make-setup --check`, both generators `--check`.
+  The set `tests/pick.mjs` names: skills_catalog 28 / 0, skillsv4_wiring 48 / 0, skillsv4_net 16 / 0, skills_cd 26 / 0, attack_speed
+  17 / 0, vitals 83 / 0, atkqueue 21 / 0, skills190_icons 9 / 0, server_checks 42 / 0, online_mobs 63 / 0, skillsv4_ticks 15 / 0,
+  skills190_data 38 / 0; skills_combat 136 / 7 and skillsv4_roles 2 / 3 (both the same on the base commit); skill_pct 44 / 3 (the
+  stale cap data, the archer at 77, and Dominion of Flying Blades' 50% rule the tool does not know). Not run: skillsv4_b01..b10.
   Not tested: two real players in a party (party blessings, the EXP boons on another client), the live server, play balance,
   Dominion of Flying Blades' 50% target in play, the icons and the dragon looks by eye.
 
