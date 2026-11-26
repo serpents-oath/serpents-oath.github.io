@@ -9,7 +9,9 @@
 //   levels    every terrace's top is ground at its height; a path is planned from the ground below it up to its top (by its
 //             stairs)
 //   towns     village175b (Roy 15.11: "every village a real small town, the MASTER's house in the middle"), in the rebuilt towns
-//             (TOWNS): the master's door within 10 m of the town's middle and the sellers within 16 m of it (on its square),
+//             (TOWNS): master-towns (Roy 25.11: the houses "not stuck in the middle of the town"): the master's door at the
+//             far end of the main street (on the gate road's line, 6 m or more north of the middle, the middle itself free)
+//             and the sellers within 16 m of the middle (on its square),
 //             a ladder (climb.js) whose top is ground at its platform's height and whose foot is reached on foot from the way
 //             in, and the town's trees planted instanced (60 or more)
 //   PORT=9875 node tests/village175.mjs     (JOBS=rogue,mage: only those villages; STATS=1: the new sets' pieces and stats)
@@ -60,6 +62,7 @@ try {
       out.door = !!pl?.ok; out.doorEnd = pl?.ok ? pl.path.at(-1) : { why: pl?.why, ground: [[0, 14], [0, 20], [0, 25], [0, 30], [1.5, 21.5], [3, 21.5], [5, 21.5]].map(([x, z]) => { const w = W(x, z); return [x, z, +g.world.ground(w.x, w.z).toFixed(2)]; }), door: +g.world.ground(d.x, d.z).toFixed(2) };
       // village175b: the town's plan (the house in the middle, the sellers on its square, a ladder, the planted trees)
       out.mid = +Math.hypot(d.x - h.x, d.z - h.z).toFixed(1);
+      { const dx = d.x - h.x, dz = d.z - h.z; out.doorLay = [+(dx * c - dz * s).toFixed(1), +(dx * s + dz * c).toFixed(1)]; out.midFree = !g.world.collide.blocked(h.x, h.z, .45); } // (the door in the town's layout: +z toward the camera, the gate road)
       out.sellMid = Math.max(...keys.map((k) => { const p = P.list.find((q) => q.key === k && q.hall === h); return p ? Math.hypot(p.x - h.x, p.z - h.z) : 99; })).toFixed(1);
       out.ladders = (g.climb?.spots || []).filter((q) => q.id.startsWith('mv_' + job)).map((q) => ({ top: Math.abs(g.world.ground(q.ox, q.oz) - q.y1) < .06, path: !!CP.planPath(probe, gate.x, gate.z, q.fx, q.fz, { MAX_MS: 400, MAX_EXPAND: 40000 })?.ok }));
       { const f = g.world.features.find((q) => q.id === 'jobhall_' + h.id); let n = 0; f?.built?.root?.traverse?.((m) => { if (m.isInstancedMesh && m.parent?.name === 'planted') n += m.count; }); out.trees = n; }
@@ -93,7 +96,7 @@ try {
     ok(`${job}: the master's door is reachable on foot from the way in`, r.door, r.doorEnd);
     ok(`${job}: the village has a raised level`, r.terr.length > 0, r.terr.length);
     if (TOWNS.has(job)) {
-      ok(`${job}: the master's house stands in the town's middle`, r.mid < 10, r.mid);
+      ok(`${job}: the master's house stands at the far end of the main street, the town's middle free`, Math.abs(r.doorLay[0]) < 1.5 && r.doorLay[1] <= -6 && r.midFree, { door: r.doorLay, mid: r.mid, midFree: r.midFree });
       ok(`${job}: the four sellers stand on the town's square`, +r.sellMid < 16, r.sellMid);
       ok(`${job}: a ladder whose top is ground and whose foot is reached from the way in`, r.ladders.length > 0 && r.ladders.every((q) => q.top && q.path), r.ladders);
       ok(`${job}: the town's trees are planted instanced (60+)`, r.trees >= 60, r.trees);
