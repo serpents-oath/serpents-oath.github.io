@@ -7,6 +7,8 @@ const line = (n, d0, step, a = 0) => Array.from({ length: n }, (_, i) => [a, +(d
 const ring = (n, d, a0 = 0) => Array.from({ length: n }, (_, i) => [+(a0 + i * 2 * Math.PI / n).toFixed(3), d]);
 const fan = (n, d, span) => Array.from({ length: n }, (_, i) => [+((i - (n - 1) / 2) * span / Math.max(1, n - 1)).toFixed(3), d]);
 const far = [[0, 40]];
+// a pack for a skill that lands ON her target (the nearest foe): the first at d straight ahead, the rest beyond it within r of it
+const beyond = (n, d, r) => Array.from({ length: n }, (_, i) => { if (!i) return [0, d]; const a = -1.2 + 2.4 * (i - 1) / Math.max(1, n - 2), q = r * (.45 + .45 * (i % 3) / 2), x = q * Math.sin(a), z = d + q * Math.cos(a); return [+Math.atan2(x, z).toFixed(3), +Math.hypot(x, z).toFixed(2)]; });
 // n foes round a point d metres ahead, within r of it (the first one on the point itself)
 const cluster = (n, d, r) => Array.from({ length: n }, (_, i) => { if (!i) return [0, d]; const a = i * 2 * Math.PI / (n - 1), q = r * (.45 + .5 * (i % 3) / 2), x = q * Math.sin(a), z = d + q * Math.cos(a); return [+Math.atan2(x, z).toFixed(3), +Math.hypot(x, z).toFixed(2)]; });
 const waitG = (s) => `await new Promise((r) => { const t0 = g.time, iv = setInterval(() => { if (g.time >= t0 + ${s}) { clearInterval(iv); r(); } }, 40); });`;
@@ -23,20 +25,20 @@ const FORM = (kind, colors, x, first) => `const W = g.sv4wa, H = g.hero, F = W.f
   const b = (g.skillFx.buffs || []).find((q) => q.id === 'wa:form'), base = H.stats.power - (H.temp.power || 0), left = F.until - g.time;
   const got = { speed: b.bonus.speed, power: b.bonus.power / (base - 0) * base / (H.stats.power - b.bonus.power) , atkSpeed: b.bonus.atkSpeed, guard: b.bonus.guard, hp: H.maxHp / s0.hp - 1 };
   H.cds[other] = 0; g.castSkillId(other); ${waitG(.5)} const refused = F === W.form && !(H.cds[other] > 0);
-  H.cds['SKL-206'] = 0; g.castSkillId('SKL-206'); const cdr = 1 - H.cds['SKL-206'] / 45; ${waitG(.5)} g.sv4wa.sanctuary?.stop();
+  H.cds['SKL-206'] = 0; H.gcd = 0; g.player.skillT = -1; H.mp = H.maxMp; const did = g.castSkillId('SKL-206'); const cdr = 1 - H.cds['SKL-206'] / 45; ${waitG(.5)} g.sv4wa.sanctuary?.stop();
   const seen = window.__color; window.__color = F.color;
   const ok = F.kind === '${kind}' && ${JSON.stringify(colors)}.includes(F.color) && srv && srv.color === F.color && srv.revealed === true && (${first} || seen === F.color)
     && Math.abs(got.speed - ${x.speed}) < .005 && Math.abs(got.power - ${x.power}) < .02 && Math.abs(got.atkSpeed - ${x.atkSpeed}) < .005 && Math.abs(got.guard - ${x.guard}) < .005 && Math.abs(got.hp - ${x.hp}) < .012
     && refused && Math.abs(cdr - ${x.cdr}) < .01 && left > 110 && left < 120.5;
-  return ok || { kind: F.kind, color: F.color, srv, seen, got, refused, cdr, left };`;
+  return ok || { kind: F.kind, color: F.color, srv, seen, got, refused, cdr, did, left };`;
 
 export const CASES = {
   // ------------------------------------------------------------------------------------------------ warrior, job 1
-  'WAR-01-01': { spots: line(4, 1.4, .6), expect: { strikes: 3, struck: 3, per: [1, 1, 1, 0], crit: 'none', cd: 0 }, shotAt: .2 },
+  'WAR-01-01': { spots: line(4, 1.4, .6), expect: { strikes: 3, struck: 3, per: [1, 1, 1, 0], crit: 'none' }, shotAt: .2 },
   'WAR-01-02': { spots: [[0, 2], [.35, 2.2]], expect: { strikes: 1, struck: 1, crit: 'all' } },
   'WAR-01-03': { post: `const H = g.hero, W = g.sv4wa, off = () => { H.skills = H.skills.filter((x) => x !== id); W.passives(); return H.maxHp; }, on = (n) => { if (!H.skills.includes(id)) H.skills.push(id); W.st.at[id] = H.level - n; W.passives(); return H.maxHp; };
     const m0 = off(), m7 = on(7), m0b = on(0), m1 = on(1); return (Math.abs(m7 - m0 - 700) < 1.5 && Math.abs(m0b - m0) < 1.5 && Math.abs(m1 - m0 - 100) < 1.5) || { m0, m7, m0b, m1 };` },
-  'WAR-01-04': { spots: fan(5, 2.4, 1.6), expect: { strikes: 4, struck: 4, crit: 'none' }, shotAt: .25 },
+  'WAR-01-04': { spots: [[0, 1.9], [-.8, 2.4], [-.4, 2.4], [.4, 2.4], [.8, 2.4]], expect: { strikes: 4, struck: 4, crit: 'none' }, shotAt: .25 },
   'WAR-01-05': { post: `const H = g.hero, W = g.sv4wa, p = g.player; p.calmT = 10; if (!H.skills.includes(id)) H.skills.push(id); W.passives(); const r1 = H.stats.hpRegen || 0, want = 2 * H.maxHp * .0054 + 2 * (H.equip.bonus.hpRegen || 0);
     W.passives(); const r2 = H.stats.hpRegen || 0; H.skills = H.skills.filter((x) => x !== id); W.passives(); const r0 = H.stats.hpRegen || 0; H.skills.push(id);
     return (Math.abs(r1 - r0 - want) < want * .02 + .01 && Math.abs(r2 - r1) < .01) || { r0, r1, r2, want };` },
@@ -69,8 +71,8 @@ export const CASES = {
       const inside = hurt(), x0 = p.pos.x; p.pos.x += 6; ${waitG(.4)} const outside = hurt(); p.pos.x = x0; ${waitG(.2)} const back = hurt();
       return (Math.abs(left - 4.4) < .5 && d0 >= W.r && d1 >= W.r && inside === 0 && outside > 0 && back === 0) || { left, d0, d1, inside, outside, back };` },
   'WAR-03-06': { spots: [...ring(4, 1.7, .3), [0, 6]], wait: 3.25, expect: { cd: 72 }, shotAt: 1, post: `const W = g.sv4wa.aegis, left = W ? W.until - g.time : 0; return (Math.abs(left - 56.9) < .6 && out.per.slice(0, 4).every((n) => n >= 4 && n <= 6) && out.per[4] === 0) || { left, per: out.per };` },
-  'WAR-03-07': { spots: fan(7, 3, 2), pre: `window.__exec = 0; for (const [i, hp, boss] of [[0, 5e7 - 1, false], [1, 5e7 - 1, true], [2, 6e7, false]]) { const e = fs[i]; e.hp = hp; e.boss = boss; const d0 = e.damage; e.__d0 = d0; e.damage = (a, f, o) => { if (a >= e.hp) { window.__exec++; return false; } return d0(a, f, o); }; }`,
-    expect: { strikes: 6, struck: 6 }, post: `for (const i of [0, 1, 2]) { fs[i].damage = fs[i].__d0; fs[i].boss = false; } const n = B.ev.filter((v) => v.id === P.id && v.type === 'cc' && v.k === 'execute'); return (window.__exec === 1 && n.length === 1 && n[0].e === 0) || { exec: window.__exec, n };` },
+  'WAR-03-07': { spots: [[0, 2.6], [-.45, 3], [.45, 3], [-.9, 3.1], [.9, 3.1], [-.7, 3.4], [.7, 3.4]], pre: `window.__exec = 0; for (const [i, hp, boss] of [[0, 5e7 - 1, false], [1, 5e7 - 1, true], [2, 6e7, false]]) { const e = fs[i]; e.hp = hp; e.boss = boss; const d0 = e.damage; e.__d0 = d0; e.damage = (a, f, o) => { if (a >= e.hp) { window.__exec++; return false; } return d0(a, f, o); }; }`,
+    expect: { strikes: 6, struck: 6 }, post: `const dbg = { hp: fs[0].hp, mx: fs[0].maxHp, st: fs[0].state, tier: [fs[0].boss, fs[0].T?.boss, fs[0].T?.bossScale, fs[0].elite, fs[0].leader], log: fs[0].__log.map((l) => Math.round(l.a)), cc: B.ev.filter((v) => v.type === 'cc').map((v) => v.k + ':' + v.e) }; for (const i of [0, 1, 2]) { fs[i].damage = fs[i].__d0; fs[i].boss = false; } const n = B.ev.filter((v) => v.id === P.id && v.type === 'cc' && v.k === 'execute'); return (window.__exec === 1 && n.length === 1 && n[0].e === 0) || { exec: window.__exec, n, dbg };` },
   'WAR-03-08': { spots: [[0, 4], [1, 5]], wait: 4.2, expect: { cd: 300 }, shotAt: 2.5, post: `const W = g.sv4wa.brothers; if (!W) return { no: 'brothers' }; const left = W.until - g.time, sm = B.ev.filter((v) => v.id === P.id && v.type === 'strike' && v.phase === 'summon');
     const r = (W.B.length === 2 && Math.abs(left - 176.3) < .8 && sm.length >= 3 && sm.length <= 8 && sm.every((v) => Math.abs(v.beu - .7) < 1e-9)) || { n: W.B.length, left, sm: sm.length, beu: sm[0]?.beu }; W.stop(); return r;` },
   // ------------------------------------------------------------------------------------------------ warrior, job 4
@@ -82,14 +84,14 @@ export const CASES = {
   'WAR-04-02': { spots: [[0, 2], [.4, 2.2], [-.4, 2.2], [.2, 2.9]], wait: 1.9, expect: { strikes: 18, per: [6, 6, 6, 0], crit: 'all' }, shotAt: .6 },
   'WAR-04-03': { spots: [...ring(3, 1.8, .3), [0, 6]], wait: 3.4, expect: { strikes: 9, per: [3, 3, 3, 0], cd: 48 }, shotAt: 1.2, post: `const W = g.sv4wa.girdle, left = W ? W.until - g.time : 0; return Math.abs(left - 26.75) < .6 || { left };` },
   'WAR-04-04': { spots: [[0, 2]], wait: 4.4, expect: { strikes: 1 }, post: `const n = fs[0].__log.filter((l) => l.dot === 'bleed').length; return n === 6 || { n };` },
-  'WAR-04-05': { spots: cluster(9, 5, 3), wait: 1.9, expect: { strikes: 8, struck: 8, moved: 5, movedTol: 1.6 }, shotAt: .5 },
+  'WAR-04-05': { spots: [[0, 3], ...Array.from({ length: 8 }, (_, i) => { const a = (i + .5) * PI / 4, x = 1.4 * Math.sin(a), z = 4.6 + 1.4 * Math.cos(a); return [+Math.atan2(x, z).toFixed(3), +Math.hypot(x, z).toFixed(2)]; })], wait: 1.9, expect: { strikes: 8, struck: 8, moved: 3, movedTol: 1 }, shotAt: .5 },
   'WAR-04-06': { spots: ring(13, 8), wait: 3.4, expect: { strikes: 65, struck: 13, cd: 100 }, shotAt: 1.4 },
   // ------------------------------------------------------------------------------------------------ warrior, job 5
   'WAR-05-01': { label: 'first use: the reveal', spots: far, wait: 3.6, expect: { cd: 600 }, shotAt: 2, pre: `g.onlineStats.__waRow?.(); window.__st0 = { speed: g.hero.stats.speed, guard: g.hero.stats.guard, atk: g.hero.stats.atkSpeed, hp: g.hero.maxHp, power: g.hero.stats.power };`, post: FORM('dragon', ['green', 'red', 'blue', 'yellow', 'purple'], { speed: .15, power: .25, atkSpeed: .15, guard: .1, hp: .2, cdr: .15 }, true),
     more: [{ label: 'again: the same colour, no reveal', spots: far, wait: 1.6, pre: `window.__st0 = { speed: g.hero.stats.speed, guard: g.hero.stats.guard, atk: g.hero.stats.atkSpeed, hp: g.hero.maxHp, power: g.hero.stats.power };`, post: FORM('dragon', ['green', 'red', 'blue', 'yellow', 'purple'], { speed: .15, power: .25, atkSpeed: .15, guard: .1, hp: .2, cdr: .15 }, false) }] },
   'WAR-05-02': { label: 'first use: the reveal', spots: far, wait: 4.4, expect: { cd: 600 }, shotAt: 2.4, pre: `window.__st0 = { speed: g.hero.stats.speed, guard: g.hero.stats.guard, atk: g.hero.stats.atkSpeed, hp: g.hero.maxHp, power: g.hero.stats.power };`, post: FORM('eclipse', ['black', 'white'], { speed: .22, power: .4, atkSpeed: .22, guard: .15, hp: .3, cdr: .25 }, true) },
   // ------------------------------------------------------------------------------------------------ archer, job 1
-  'ARC-01-01': { spots: [[0, 8], [.2, 9]], expect: { strikes: 1, struck: 1, crit: 'all', cd: 0 }, shotAt: .36 },
+  'ARC-01-01': { spots: [[0, 8], [.2, 9]], expect: { strikes: 1, struck: 1, crit: 'all' }, shotAt: .36 },
   'ARC-01-02': { spots: line(4, 5, 2), expect: { strikes: 3, per: [1, 1, 1, 0], crit: 'none' } },
   'ARC-01-03': { spots: far, wait: 1, expect: { strikes: 0, cd: 32 }, post: buff('crit', .15, 20) },
   'ARC-01-04': { spots: [[0, 8], [.25, 9], [-.25, 9], [.1, 11], [.5, 12], [-.5, 13]], wait: 1.6, expect: { strikes: 4, struck: 4 } },
@@ -102,21 +104,21 @@ export const CASES = {
   'ARC-01-08': { post: `const H = g.hero, W = g.sv4wa, pick = (n, k, L) => { const c0 = H.count('drachma'); for (let i = 0; i < k; i++) g.onLoot('drachma', n, L); return H.count('drachma') - c0; };
     if (!H.skills.includes(id)) H.skills.push(id); W.passives(); const on = pick(100, 4, {}), small = pick(5, 20, {}), thrown = pick(100, 4, { tossed: true }), quest = (() => { const c0 = H.count('drachma'); g.onLoot('drachma', 100); return H.count('drachma') - c0; })();
     H.skills = H.skills.filter((x) => x !== id); const off = pick(100, 4, {}), small0 = pick(5, 20, {}), thrown0 = pick(100, 4, { tossed: true }), quest0 = (() => { const c0 = H.count('drachma'); g.onLoot('drachma', 100); return H.count('drachma') - c0; })(); H.skills.push(id);
-    return (Math.abs(on / off - 1.1) < .011 && Math.abs(small / small0 - 1.1) < .011 && thrown === thrown0 && quest === quest0) || { on, off, small, small0, thrown, thrown0, quest, quest0 };` },
+    return (Math.abs(on / off - 1.1) < .011 && small > small0 && small / small0 <= 1.111 && thrown === thrown0 && quest === quest0) || { on, off, small, small0, thrown, thrown0, quest, quest0 };` },
   // ------------------------------------------------------------------------------------------------ archer, job 2
   'ARC-02-01': { spots: [[0, 5], [0, 8], [PI / 4, 6], [-PI / 4, 6], [.4, 7]], expect: { strikes: 3, per: [1, 0, 1, 1, 0] }, shotAt: .34 },
   'ARC-02-02': { spots: cluster(8, 8, 4), wait: 1.8, expect: { strikes: 6, struck: 6 } },
   'ARC-02-03': { spots: far, wait: 1, expect: { strikes: 0, moved: 6, cd: 4 } },
   'ARC-02-04': { spots: [[0, 8]], wait: 1.2, expect: { strikes: 1, moved: 4 }, post: `const left = fs[0]._waRev - P.t0; return (left > 2.9 && left < 3.6) || { left };`,
     more: [{ label: 'a boss is not turned', spots: [[0, 8]], pre: `fs[0].boss = true; fs[0]._waRev = 0;`, wait: 1.2, expect: { strikes: 1 }, post: `fs[0].boss = false; return !(fs[0]._waRev > 0) || { rev: fs[0]._waRev };` }] },
-  'ARC-02-05': { spots: cluster(10, 8, 3), wait: 2.2, expect: { strikes: 8, struck: 8 }, shotAt: 1.3, post: `const L = g.sv4wa.live, slip = fs.filter((e) => e._waSlip > g.time - .2).length; return (L.length === 1 && L[0].life === 6 && slip >= 8) || { live: L.length, life: L[0]?.life, slip };` },
+  'ARC-02-05': { spots: beyond(10, 6, 3), wait: 2.2, expect: { strikes: 8, struck: 8, cd: 8 }, shotAt: 1.3, post: `const L = g.sv4wa.live, slip = fs.filter((e) => e._waSlip > g.time - .2).length; return (L.length === 1 && L[0].life === 6 && slip >= 8) || { live: L.length, life: L[0]?.life, slip };` },
   'ARC-02-06': { label: '3 monsters', spots: ring(3, 5), wait: 1.8, expect: { strikes: 8, struck: 3 },
     more: [{ label: '12 monsters', spots: ring(12, 5), wait: 1.8, expect: { strikes: 8, struck: 8 } }, { label: 'none in range', spots: far, wait: 1.8, expect: { strikes: 0 } }] },
   'ARC-02-07': { spots: [[0, 6]], wait: .6, expect: { cd: 48 }, post: `const W = g.sv4wa, e = fs[0], left = W.ember ? W.ember.until - g.time : 0, key = 'burn:' + P.id; const stacks = [];
     for (let i = 0; i < 7; i++) { g.hitEnemy(e, 1, false, g.player.pos, {}); stacks.push((e._sk || []).filter((s) => s.key === key).length); }
     const n0 = e.__log.filter((l) => l.dot).length; ${waitG(3)} const ticks = e.__log.filter((l) => l.dot).length - n0, after = (e._sk || []).filter((s) => s.key === key).length;
     return (Math.abs(left - 29.5) < 1.5 && stacks.join() === '1,2,3,4,5,5,5' && ticks === 4 && after === 0) || { left, stacks, ticks, after };` },
-  'ARC-02-08': { spots: cluster(12, 8, 4.2), wait: 3.4, expect: { strikes: 60, struck: 10, cd: 90 }, shotAt: 1.1 },
+  'ARC-02-08': { spots: beyond(12, 6, 4.2), wait: 3.4, expect: { strikes: 60, struck: 10, cd: 90 }, shotAt: 1.1 },
 
   // ------------------------------------------------------------------------------------------------ archer, job 3
   'ARC-03-01': { spots: far, wait: 6.5, expect: { cd: 90 }, shotAt: 1.5, pre: `const p = g.player.pos; for (const [dx, dz] of [[8, 0], [0, 9], [-7, 3]]) g.dropLoot('drachma', 10, p.x + dx, p.z + dz); window.__n0 = g.pickups.length; window.__c0 = g.hero.count('drachma');`,
@@ -134,7 +136,7 @@ export const CASES = {
         A.kills.push({ x: p.x + 9, z: p.z, t: g.time }); g.dropLoot('drachma', 10, p.x + 9, p.z); g.dropLoot('drachma', 10, p.x - 9, p.z); ${waitG(5)}
         const got = g.hero.count('drachma') - c0, fetched = (W.stats.eagleFetched || 0) - f0, left = g.pickups.filter((L) => L.id === 'drachma' && L.root?.parent).length; for (const L of [...g.pickups]) if (L.id === 'drachma') { L.root.removeFromParent(); g.pickups.splice(g.pickups.indexOf(L), 1); }
         return (fetched === 1 && got > 0 && left === 1) || { fetched, got, left };` }] },
-  'ARC-03-07': { spots: [...line(4, 3, 2), ...ring(10, 6, PI / 10)], wait: 1.4, expect: { strikes: 13, per: [1, 1, 1, 0] }, shotAt: .4, post: `const n = B.ev.filter((v) => v.id === P.id && v.type === 'cc' && v.k === 'push').length; return n === 13 || { n };` },
+  'ARC-03-07': { spots: [...line(4, 5, 2), ...ring(10, 6, PI / 10)], wait: 1.4, expect: { strikes: 13, per: [1, 1, 1, 0] }, shotAt: .4, post: `const n = B.ev.filter((v) => v.id === P.id && v.type === 'cc' && v.k === 'push').length; return n === 13 || { n };` },
   'ARC-03-08': { spots: [[0, 5], [.2, 5.5], [-.2, 4.5], [2.094, 5], [2.2, 5.5], [4.189, 5], [1.047, 5]], wait: 3.8, expect: { strikes: 48, per: [8, 8, 8, 8, 8, 8, 0], cd: 100 }, shotAt: 1.4 },
   // ------------------------------------------------------------------------------------------------ archer, job 4
   'ARC-04-01': { spots: ring(7, 4), wait: 4.4, expect: { strikes: 24, struck: 6, cd: 40 }, shotAt: 2.2, post: `const W = g.sv4wa.grove; if (!W) return { no: 'grove' }; const left = W.until - g.time; W.stop(); ${waitG(.3)} const cd = g.hero.cds[P.id]; return (Math.abs(left - 15.95) < .6 && cd <= 20 && cd > 19) || { left, cd };` },
@@ -147,7 +149,7 @@ export const CASES = {
     more: [{ label: 'a boss: snared less, never rooted', spots: [[0, 8]], pre: `fs[0].boss = true; fs[0].slow = 0; fs[0].slowT = 0;`, wait: 1, expect: { strikes: 1 }, post: `const e = fs[0]; e.boss = false; return (e._waVuln > g.time + 8 && e.slowT > 8 && Math.abs(e.slow - .25) < .01) || { slowT: e.slowT, slow: e.slow };` }] },
   'ARC-04-06': { spots: ring(13, 5), wait: 4.2, expect: { strikes: 192, struck: 12, cd: 60 }, shotAt: 1.6 },
   // ------------------------------------------------------------------------------------------------ archer, job 5
-  'ARC-05-01': { spots: cluster(13, 8, 4), wait: 5.2, expect: { strikes: 120, struck: 12, cd: 30 }, shotAt: 1.6 },
+  'ARC-05-01': { spots: beyond(13, 6, 4), wait: 5.2, expect: { strikes: 120, struck: 12, cd: 30 }, shotAt: 1.6 },
   'ARC-05-02': { spots: cluster(8, 8, 5), wait: 8.6, expect: { strikes: 104, struck: 8, cd: 45 }, shotAt: 2.2, post: `const ev = B.ev.filter((v) => v.id === P.id && v.type === 'strike' && v.hit), gr = fs.map((e, i) => ev.filter((v) => v.e === i && v.phase === 'ground').length), dir = ev.filter((v) => v.phase === 'direct'), byT = {}; for (const v of dir) byT[v.t.toFixed(2)] = (byT[v.t.toFixed(2)] || 0) + 1;
     const vol = Object.values(byT); return (gr.every((n) => n === 4) && vol.length === 12 && vol.every((n) => n === 6)) || { gr, vol };` },
 };

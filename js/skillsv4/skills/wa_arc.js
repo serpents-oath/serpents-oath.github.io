@@ -183,7 +183,7 @@ export default {
               if (flat(d, p.pos) < 1.25) { d.L.pos.x = p.pos.x; d.L.pos.z = p.pos.z; d.L._waBy = null; d.L = null; d.has = false; }
               else { d.L.pos.x = d.x; d.L.pos.z = d.z; d.L.pos.y = gy(g, d.x, d.z, p.pos.y) + .5; } }
             const y = gy(g, d.x, d.z, p.pos.y); d.obj.position.set(d.x, y + .5 + Math.abs(Math.sin(s2.t * 9 + d.side)) * (dist > .1 ? .1 : 0), d.z);
-            const cam = g.camera || g.cam?.camera; if (cam?.quaternion) d.obj.quaternion.copy(cam.quaternion);
+            const cam = g.skillFx?.camera; if (cam?.quaternion) d.obj.quaternion.copy(cam.quaternion);
             fade(d.obj, Math.min(1, s2.t / .3) * Math.min(1, (x.dur - s2.t) / .6));
           }
         }, () => { for (const d of D) if (d.L) d.L._waBy = null; for (const en of ents) en.kill(); if (W.dwarves?.st === st) W.dwarves = null; });
@@ -234,7 +234,7 @@ export default {
           }
           const dx = tx - A.x, dy = ty - A.y, dz = tz - A.z, d = Math.hypot(dx, dy, dz);
           if (d > 40) { A.x = tx; A.y = ty; A.z = tz; } else if (d > .01) { const stp = Math.min(d, (A.dive || A.L ? x.speed : x.speed * .5) * dt); A.x += dx / d * stp; A.y += dy / d * stp; A.z += dz / d * stp; }
-          obj.position.set(A.x, A.y, A.z); const cam = g.camera || g.cam?.camera; if (cam?.quaternion) obj.quaternion.copy(cam.quaternion); obj.scale.setScalar(1 + Math.sin(s2.t * 10) * .06);
+          obj.position.set(A.x, A.y, A.z); const cam = g.skillFx?.camera; if (cam?.quaternion) obj.quaternion.copy(cam.quaternion); obj.scale.setScalar(1 + Math.sin(s2.t * 10) * .06);
           fade(obj, Math.min(1, s2.t / .4) * Math.min(1, (x.dur - s2.t) / .8));
           if (A.dive && (s2.b = (s2.b || 0) + dt) > .04) { s2.b = 0; mote(g, A.x, A.y, A.z, '#fff0c8', .3, .16, 1, 1); }
         }, () => { off(); ent.kill(); if (A.L) A.L._waBy = null; if (W.eagle?.st === st) W.eagle = null; });

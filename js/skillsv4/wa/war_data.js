@@ -71,7 +71,7 @@ export const WAR = [
     x: { bossBlock: .3 }, // 30% to BLOCK a boss's blow: one roll a blow; what a block stops is the guard's own rule (entities.js: the shield's block share, NO_SHIELD without one)
     e: { tgt: 'self', anim: 'aegis', dur: .1, el: 'earth', tags: ['passive'], cost: 0,
       desc: N('פסיבי: 30% סיכוי לחסום מכה של בוס.', 'Passive: a 30% chance to block a boss\'s blow.', 'Pasiva: 30 % de probabilidad de bloquear el golpe de un jefe.') } },
-  { spec: 'WAR-02-07', id: 'SKL-202', lvl: 70, tier: 2, cat: 'CONTROL', types: ['active', 'control'], power: 'expert', name: N('משיכת המזל', "Fortune's Pull", 'Tirón de la fortuna'),
+  { spec: 'WAR-02-07', cdFixed: 12, id: 'SKL-202', lvl: 70, tier: 2, cat: 'CONTROL', types: ['active', 'control'], power: 'expert', name: N('משיכת המזל', "Fortune's Pull", 'Tirón de la fortuna'),
     x: { chance: .5, min: 2, max: 6, r: 9, to: 2.5, amt: 9 }, // 50%, 2-6 monsters: Roy's. TBD the count uniform over 2..6; the nearest within 9 m; gathered 2.5 m ahead of her; a boss is never pulled
     e: { tgt: 'self', radius: 9, anim: 'throw', dur: .9, el: 'light', tags: ['control', 'pull'], cost: 28, cd: 12, hits: [], // TBD cd 12 written (a control with no damage keeps its cooldown)
       desc: N('מטבע מושלך באוויר: 50% סיכוי ש-2 עד 6 מפלצות קרובות יימשכו יחד לנקודה אחת. אפשר גם להיכשל.', 'A coin is flipped: a 50% chance that 2 to 6 nearby monsters are pulled together to one point. It can fail.', 'Se lanza una moneda: 50 % de que entre 2 y 6 monstruos cercanos sean atraídos a un punto. Puede fallar.') } },

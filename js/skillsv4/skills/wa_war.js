@@ -90,7 +90,8 @@ export default {
   // ---- WAR-02-04 Lion's Leap: an 8 m jump toward the aim, movement only
   'SKL-009': { e: E('WAR-02-04'),
     run(c) { const p = c.p; play('wa_wind', .7); fixedAim(c, E('WAR-02-04').move);
-      runStd(c, { dashStep: (c2, pos) => mote(c.g, pos.x, pos.y + .9, pos.z, GOLD, .5, .3, 1, .9), land: (c2, pos) => { glowRing(c, pos, { color: EARTH, r: 2, life: .35 }); glowSmoke(c, pos, { n: 5, r: .9 }); play('wa_thud', .7); } }); } },
+      runStd(c, { dashStep: (c2, pos) => mote(c.g, pos.x, pos.y + .9, pos.z, GOLD, .5, .3, 1, .9), land: (c2, pos) => { { const A = c.point, rx = A ? A.x - p.pos.x : 0, rz = A ? A.z - p.pos.z : 0, rd = Math.hypot(rx, rz); if (rd > .01 && rd < 2) p.moveBy(rx, rz); } // (the leap's last frame: she lands on the 8 m mark itself, walls allowing)
+        glowRing(c, pos, { color: EARTH, r: 2, life: .35 }); glowSmoke(c, pos, { n: 5, r: .9 }); play('wa_thud', .7); } }); } },
   // ---- WAR-02-05 Cyclone of Steel: a continuous spin; the blade strikes what it passes through, 4 times a monster at most
   'SKL-012': { e: E('WAR-02-05'), run(c) { spin(c, 'WAR-02-05', STEEL, null); } },
   // ---- WAR-02-07 Fortune's Pull: a coin; 50% that 2 to 6 nearby monsters are pulled together to one point
@@ -216,7 +217,7 @@ export default {
             if (T2 && b.cd <= 0 && Math.hypot(T2.pos.x - b.x, T2.pos.z - b.z) <= x.reach + hitR(T2)) { b.cd = x.every; b.swing = .25; b.pos = b.pos || { x: 0, y: 0, z: 0 }; b.pos.x = b.x; b.pos.y = p.pos.y; b.pos.z = b.z;
               if (G.core.strike(G, T2, x.beu * x.share, { phase: 'summon', from: b.pos, knock: .2 })) { glowDot(g, mid(T2), { color: '#fff0c8', size: 1.2, life: .2, flare: true }); play('wa_hit', .45); } }
             const y = gy(g, b.x, b.z, p.pos.y); b.obj.position.set(b.x, y + 1.02 + Math.sin(s2.t * 3 + b.side) * .04 + (b.swing > 0 ? .12 : 0), b.z);
-            const cam = g.camera || g.cam?.camera; if (cam?.quaternion) b.obj.quaternion.copy(cam.quaternion);
+            const cam = g.skillFx?.camera; if (cam?.quaternion) b.obj.quaternion.copy(cam.quaternion);
             fade(b.obj, Math.min(1, s2.t / .4) * Math.min(1, (x.dur - s2.t) / .8));
             if ((b.m = (b.m || 0) + dt) > .16) { b.m = 0; mote(g, b.x, y + .15, b.z, GOLD, .5, .3, 7, .5); }
           }
@@ -340,9 +341,10 @@ function dragon(c, spec, kind) {
       if (T < reveal) { // the reveal: the colour pours up round her (the first time: longer, taller, with rays)
         if ((s2.b = (s2.b || 0) + dt) > .05) { s2.b = 0; const k = T / reveal, n = r.first ? 10 : 6; ringMotes(g, P, 2.4 * (1 - k) + .5, n, lit, .46, .4, .2 + k * 3.2, T * 7, 1, 1.4); column(g, P, 1 + k * (r.first ? 6 : 3), 4, r.color === 'black' ? '#1a1028' : hex, .6, .25, r.color === 'black' ? 3 : 1, 1.3);
           if (r.first && Math.random() < .5) mote(g, P.x, P.y + 1.4, P.z, lit, .26, .4, 2, 1.6, (Math.random() - .5) * 22, 6 + Math.random() * 8, (Math.random() - .5) * 22, .16); }
-        if (!s2.done && T + dt >= reveal) { s2.done = true; glowBurst(g, { x: P.x, y: P.y + 1.2, z: P.z }, { color: lit, size: big ? 4.2 : 3.2, r: big ? 6 : 4.5, n: 30, rays: 10 }); g.shake?.(.3); if (r.first) W.form_(kind, true); }
         return;
       }
+      // the reveal's end, once, at whatever frame passes it (never missed by an uneven frame): only now is the colour hers to see again
+      if (!s2.done) { s2.done = true; glowBurst(g, { x: P.x, y: P.y + 1.2, z: P.z }, { color: lit, size: big ? 4.2 : 3.2, r: big ? 6 : 4.5, n: 30, rays: 10 }); g.shake?.(.3); if (r.first) W.form_(kind, true); }
       if ((s2.b = (s2.b || 0) + dt) > .07) { s2.b = 0; // the form: two wings of light behind her shoulders, a horned crown, embers
         const bx = -Math.sin(f), bz = -Math.cos(f), rx = Math.cos(f), rz = -Math.sin(f), flap = Math.sin(T * 5) * .25;
         for (const sd of [-1, 1]) for (let i = 1; i <= (big ? 5 : 4); i++) { const u = i * .42, y = 1.5 + Math.sin(i * .7 + flap) * .55 + i * .08; mote(g, P.x + bx * (.25 + i * .08) + rx * sd * u, P.y + y, P.z + bz * (.25 + i * .08) + rz * sd * u, i % 2 || r.color !== 'black' ? lit : '#1a1028', .5 - i * .05, .16, r.color === 'black' && !(i % 2) ? 3 : 1, 1.2); }

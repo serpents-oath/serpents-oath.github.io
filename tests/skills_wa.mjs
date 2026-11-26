@@ -16,6 +16,7 @@ import fs from 'node:fs';
 const argv = process.argv.slice(2), jobs = ['war', 'arc'].filter((j) => argv.includes(j)), secs = ['ui', 'locks', 'cast', 'passives'].filter((s) => argv.includes(s)), onlyIds = argv.filter((a) => /^(SKL-|WAR-|ARC-)/.test(a)).map((a) => ID_OF[a] || a);
 const want = (s) => !secs.length || secs.includes(s), wantJob = (j) => !jobs.length || jobs.includes(j);
 const PORT = +(process.env.PORT || 8881), SHOTS = process.env.SHOTS || null;
+const DRAWS = [];
 const gwait = async (page, secs) => { const t0 = await page.evaluate(() => __g.time); await page.waitForFunction((t) => __g.time >= t, t0 + secs, { timeout: 300000, polling: 50 }).catch(() => {}); };
 const BENCH = `window.__B = (() => {
   const g = __g;
@@ -29,7 +30,7 @@ const BENCH = `window.__B = (() => {
     const p = g.player;
     pool.forEach((e, i) => { const sp = spots[i], a = p.facing + (sp ? sp[0] : 0), d = sp ? sp[1] : 60 + i * 4;
       e._pin = { x: p.pos.x + Math.sin(a) * d, z: p.pos.z + Math.cos(a) * d }; e.pos.x = e._pin.x; e.pos.z = e._pin.z; e._sk = null; e._skq = null; e._skDR = null; e.marked = 0; e.slow = 0; e.slowT = 0; e.stunT = 0;
-      e.hp = e.maxHp; e.dead = false; e.__log.length = 0; e._waVuln = 0; e._waBlind = 0; e._waRev = 0; e.facing = a + Math.PI; if (e.rig?.root) e.rig.root.visible = true; });
+      e.hp = e.maxHp; e.dead = false; if (e.state !== 'spawn') { e.state = 'stagger'; e.t = 1e9; } e.__log.length = 0; e._waVuln = 0; e._waBlind = 0; e._waRev = 0; e.facing = a + Math.PI; if (e.rig?.root) e.rig.root.visible = true; });
     return pool.slice(0, spots.length);
   };
   // spawn the pool once and let the rise-in finish (a foe held in 'stagger' while still in 'spawn' stays scaled to nothing)
@@ -40,11 +41,11 @@ const BENCH = `window.__B = (() => {
   const wear = async (weapon, off) => { const C = await import('/js/catalog.js'), H = g.hero, p = g.player; for (const id of [weapon, off].filter(Boolean)) C.resolve(id);
     if (!H.weapons.includes(weapon)) H.weapons.push(weapon); H.gear.shield = null; H.stowedShield = null; p.equip(weapon);
     if (off) { if (!H.gearOwned.includes(off)) H.gearOwned.push(off); H.wear(off); } p.wearGear(); };
-  const ready = () => { const H = g.hero, p = g.player; for (const c of g.skillCore?.casts || []) c.cancel?.('bench'); H.cds = {}; H.gcd = 0; H.mp = H.maxMp; p.skillT = -1; p.cancelAttack?.(); g.critBonus = -5; p.inv = 0; g.godmode = true; H.hp = H.maxHp; g.sv4wa?.endAll?.(); for (const b of g.skillFx?.buffs || []) b.until = 0; ev.length = 0; };
+  const ready = () => { const H = g.hero, p = g.player; for (const c of g.skillCore?.casts || []) c.cancel?.('bench'); H.cds = {}; H.gcd = 0; H.mp = H.maxMp; p.skillT = -1; p.cancelAttack?.(); g.critBonus = -5; if (g.skillFx) g.skillFx.prophecy = { until: Infinity, crit: -5 }; p.inv = 0; g.godmode = true; H.hp = H.maxHp; g.sv4wa?.endAll?.(); for (const b of g.skillFx?.buffs || []) b.until = 0; ev.length = 0; };
   // the GL draws the live kit pieces add (shown vs hidden, the same phase of the renderer's two-frame cycle)
   const draws = () => { const R = g.R, info = R.renderer.info, cnt = () => { info.autoReset = false; info.reset(); R.render(g.scene); const n = info.render.calls; info.autoReset = true; return n; };
     const gp = g.scene.getObjectByName('glowp'), objs = g.skillCore.kit.live.map((e) => e.obj).filter((o) => o && o.visible).concat(gp?.visible ? [gp] : []), hide = (v) => objs.forEach((o) => { o.visible = !v; });
-    const s1 = cnt(); hide(true); const h1 = cnt(), h2 = cnt(); hide(false); const s2 = cnt(); return Math.max(s1 - h2, s2 - h1); };
+    const s1 = cnt(); hide(true); const h1 = cnt(), h2 = cnt(); hide(false); const s2 = cnt(); return { add: Math.max(s1 - h2, s2 - h1), view: Math.max(s1, s2) }; };
   rec(); return { foes, spawn, move, wear, ready, draws, pool, ev };
 })();`;
 
@@ -58,8 +59,13 @@ async function hero(page, job, L, own = true) {
     if (job === 'archer') { const b = g.jobArms.baseAtLevel('bow', L), bow = C.makeId(b, L, 0), arrows = g.jobArms.namedId('arc_bronze_arrows'); await window.__B.wear(bow, arrows); }
     else { const b = g.jobArms.baseAtLevel('sword', L) || g.jobArms.baseAtLevel('blade', L), w = C.makeId(b, L, 0); await window.__B.wear(w, null); }
     g.jobs.refresh();
-    if (own) for (const r of REWORK) if (r.job === job && r.lvl <= L && !H.skills.includes(r.id)) H.skills.push(r.id);
-    return { tier: g.jobs.tier, active: g.jobs.active, weapon: H.weapon, ranged: !!H.W.ranged, reach: H.W.reach };
+    // (her job was changed under the page: online.js sees it within a second and puts that job's kit on; she learns after that)
+    { const t0 = g.time; await new Promise((res) => { const iv = setInterval(() => { if (g.time - t0 > 2.2) { clearInterval(iv); res(); } }, 50); }); }
+    // she buys each at the trainer's rule (online.js learn -> the stand-in's learn_v4_skill): the kit, the bar and the server's list
+    const learnt = [], refused = [];
+    if (own) { H.addItem('drachma', 5e8);
+      for (const r of REWORK) if (r.job === job && r.lvl <= L && !H.skills.includes(r.id)) { const x = await g.sv4.learn(r.id); (x?.ok ? learnt : refused).push(r.spec + (x?.ok ? '' : ':' + x?.code)); } }
+    return { tier: g.jobs.tier, active: g.jobs.active, weapon: H.weapon, ranged: !!H.W.ranged, reach: H.W.reach, learnt: learnt.length, refused, owns: REWORK.filter((r) => r.job === job && H.skills.includes(r.id)).length };
   }, [job, L, own]);
 }
 
@@ -71,7 +77,7 @@ try {
     await page.waitForFunction(() => !!__g.sv4 && !!__g.sv4wa, null, { timeout: 60000 });
     await quiet(page); await page.addScriptTag({ content: BENCH });
     const a = await hero(page, job, 250);
-    ok(`${job}: job 5 at 250 with the path's weapon (the stand-in server)`, a.tier === 5 && a.active === job && (job === 'archer') === a.ranged, a);
+    ok(`${job}: job 5 at 250 with the path's weapon (the stand-in server), her 32 learnt at the trainer's rule`, a.tier === 5 && a.active === job && (job === 'archer') === a.ranged && a.owns === 32 && !a.refused.length, a);
     await page.waitForFunction((j) => __g.sv4.V.applied === j, job, { timeout: 30000 }).catch(() => {});
     await page.evaluate(async () => { const T = await import('/js/terrain.js'), r = T.roads.find((r) => r.hall === 'marathon'), q = r.pts[Math.floor(r.pts.length / 2)]; await __g.teleport(q[0], q[1]); }); // (out of Elaia: no skills in a town's peace)
     await gwait(page, 1); await page.evaluate(() => window.__B.spawn());
@@ -119,10 +125,12 @@ try {
           const pos0 = { x: p.pos.x, z: p.pos.z, f: p.facing }, t0 = g.time, mp0 = H.mp;
           const cast = g.castSkillId(id);
           window.__pr = { fs, pos0, t0, id };
-          return { cast, cd: +(H.cds[id] || 0).toFixed(2), mp: Math.round(mp0 - H.mp) };
+          let why; if (!cast) { const S = (await import('/js/weapons.js')).SKILLS[id]; why = { lock: g.jobs?.skillLock?.(id) || null, peace: !!g.townPeace, peaceOk: !!S?.peaceOk, unarmed: !!p.rig?.unarmed, mounted: !!p.mounted, swim: !!p.swimming, ladder: !!p.ladder, owns: H.skills.includes(id), reg: !!S, cd: H.cds[id] || 0, gcd: H.gcd || 0, mp: H.mp, mana: S?.mana, roll: p.roll, drink: p.drinkT, skillT: p.skillT, dead: !!p.dead, recast: !!g.skillFx?.recasts?.[id], state: g.state, lvl: H.level, needs: S?.needs || null, style: H.W?.style }; }
+          return { cast, cd: +(H.cds[id] || 0).toFixed(2), mp: Math.round(mp0 - H.mp), why };
         }, [row.id, C]);
         if (SHOTS && C.shotAt != null) { await gwait(page, C.shotAt); await page.screenshot({ path: `${SHOTS}/${row.spec}.png` }).catch(() => {}); }
-        await gwait(page, C.wait ?? 1.6);
+        if (SHOTS && C.shotAt != null && process.env.NODRAW !== '1') DRAWS.push([row.spec, await page.evaluate(() => window.__B.draws()).catch(() => null)]); // (the draws its live pieces add, mid-cast)
+        await gwait(page, Math.max(0, (C.wait ?? 1.6) - (SHOTS && C.shotAt != null ? C.shotAt : 0))); // (the same moment of the cast with or without a picture)
         const a = await page.evaluate(async ([id, C]) => {
           const g = __g, H = g.hero, p = g.player, B = window.__B, P = window.__pr, fs = P.fs;
           const mineEv = B.ev.filter((v) => v.id === id), strikes = mineEv.filter((v) => v.type === 'strike' && v.hit), dots = mineEv.filter((v) => v.type === 'dotTick');
@@ -159,4 +167,5 @@ try {
     await ctx.close();
   }
 } finally { await browser.close(); srv.close(); }
+if (DRAWS.length) ok(`draw calls mid-cast (SHOTS run): no sampled skill adds more than 30 to the view`, DRAWS.every(([, d]) => d && d.add <= 30), DRAWS.map(([k, d]) => `${k} +${d?.add} (view ${d?.view})`).join(', '));
 tally();

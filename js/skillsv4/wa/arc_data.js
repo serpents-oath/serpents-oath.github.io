@@ -62,7 +62,7 @@ export const ARC = [
     e: { tgt: 'mark', range: 18, cap: 1, los: true, anim: 'bowshot', dur: .6, el: 'wind', tags: ['physical', 'arrow', 'single', 'movement'], cost: 26,
       hits: [{ at: .26, beu: 1.8 }], budget: 1.8,
       desc: N('קפיצה לאחור תוך ירי חץ. המפלצת שנפגעה נעה בכיוון ההפוך מזה שרצתה למשך 3 שניות.', 'A jump backward while firing an arrow. The monster hit moves the opposite way to the one it intends for 3 s.', 'Un salto atrás mientras disparas. El monstruo alcanzado se mueve en sentido contrario al que pretende durante 3 s.') } },
-  { spec: 'ARC-02-05', id: 'SKL-224', lvl: 55, tier: 2, cat: 'CONTROL', types: ['active', 'ground'], power: 'advanced', name: N('חץ נפילת הכפור', 'Frostfall Arrow', 'Flecha de escarcha'),
+  { spec: 'ARC-02-05', cdFixed: 8, id: 'SKL-224', lvl: 55, tier: 2, cat: 'CONTROL', types: ['active', 'ground'], power: 'advanced', name: N('חץ נפילת הכפור', 'Frostfall Arrow', 'Flecha de escarcha'),
     x: { r: 3.5, dur: 6, slide: .9, grip: .45, fall: .7 }, // TBD a 3.5 m sheet of ice for 6 s; a monster on it keeps 90% of its last motion a second and only 45% of its own steps bite (it slips, never frozen in place); a boss does not slip
     e: { tgt: 'point', range: 14, radius: 3.5, cap: 8, los: false, anim: 'bowshot', dur: .7, el: 'ice', tags: ['arrow', 'aoe', 'control'], cost: 34, cd: 8,
       hits: [{ at: .95, beu: 1.2 }], budget: 1.2, // TBD the landing: 1.2 BEU on at most 8
@@ -128,7 +128,7 @@ export const ARC = [
     x: { exp: .1, dur: 300, r: 14 }, // +10% EXP for 300 s, cooldown 2400 s: Roy's. With Trailblazer's Boon: the stronger one only (10%), each keeps its own cooldown
     e: { tgt: 'self', anim: 'rise', dur: .7, el: 'light', tags: ['buff', 'party'], cost: 44, hits: [] }, cdFixed: 2400,
     desc: N('חיזוק לפארטי: 10% יותר EXP למשך 5 דקות. לא מצטבר עם ברכת פורץ הדרך.', 'A party buff: 10% more EXP for 5 minutes. Does not stack with Trailblazer\'s Boon.', 'Mejora de grupo: 10 % más de EXP durante 5 minutos. No se acumula con Don del explorador.') },
-  { spec: 'ARC-04-04', id: 'SKL-237', lvl: 175, tier: 4, cat: 'CONTROL', types: ['active', 'control'], power: 'advanced_plus', name: N('שלוש סופות', 'Three Tempests', 'Tres tempestades'),
+  { spec: 'ARC-04-04', cdFixed: 12, id: 'SKL-237', lvl: 175, tier: 4, cat: 'CONTROL', types: ['active', 'control'], power: 'advanced_plus', name: N('שלוש סופות', 'Three Tempests', 'Tres tempestades'),
     x: { n: 3, travel: 7, r: 3, dur: 4, every: 1, beu: .5, pull: 1.6, lift: 6, cap: 8 }, // exactly 3 arrows in random directions: Roy's. TBD each flies 7 m and turns into a 3 m whirlwind for 4 s: a tick a second (4 ticks, .5 BEU), monsters drawn 1.6 m a tick to its eye (a boss is not moved) and tossed up; the height is a picture only (hits are judged on the ground plane)
     e: { tgt: 'self', radius: 3, cap: 8, los: false, anim: 'bowshot', dur: .7, el: 'wind', tags: ['arrow', 'aoe', 'control'], cost: 46, cd: 12,
       hits: [{ at: .9, beu: .5, n: 4, every: 1 }], budget: 2,
