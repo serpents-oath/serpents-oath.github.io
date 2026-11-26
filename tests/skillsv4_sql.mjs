@@ -10,6 +10,7 @@
 //     TIER_LOW by her standing in the skill's profession (Roy r37: another profession's skill is sold), PATH_INVALID, LEVEL_LOW, SKILL_KNOWN, NO_DRACHMA) and priceV4's price
 //   * the migration runs twice (it can be pasted again)
 //   PG_USER=pgsv4 PG_PORT=9795 node tests/skillsv4_sql.mjs
+import '../tools/skillsv4_pre_wa.mjs'; // (Roy 25.11: batch 0 as it was; the warrior & archer rework on top of it is tests/skills_wa_sql.mjs)
 import { startPg, pgAvailable } from './sql/pg.mjs';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -27,7 +28,7 @@ const mig = readFileSync(MIG, 'utf8');
 ok('setup.sql carries it (appended by hand; later migrations follow it)', readFileSync(new URL('../server/supabase/setup.sql', import.meta.url), 'utf8').includes(mig.trimEnd()));
 if (!pgAvailable()) { ok('sql: (skipped: no local Postgres server binaries or not root)', true); end(); }
 
-const pg = await startPg({ db: 'skills_v4' });
+const pg = await startPg({ db: 'skills_v4', upTo: '20261231100000' }); // (everything before 20270101100000_skills_war_arc.sql)
 ok('every migration applies, 20261218100000_skills_v4.sql among them (later ones follow it)', pg.files.includes('20261218100000_skills_v4.sql'), pg.files.slice(-2));
 pg.migrate('20261218100000_skills_v4.sql');
 ok('the migration runs a second time (it can be pasted again)', true);
