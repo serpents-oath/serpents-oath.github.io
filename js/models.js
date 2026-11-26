@@ -1575,6 +1575,16 @@ const _rbs = [];
 // joins, two arrays and an iterator per robed person per frame): the key is made again only when one of its 18 rotations
 // changed at all (the same numbers give the same string), and the legs are walked without arrays. Same key, same robes.
 export const FIT_CHECK = { on: false, n: 0, bad: 0 }; // (tests/perf166.mjs: every key also made the old way and compared)
+// master-towns (Roy 25.11: "there are still FPS drops in the MASTERS' towns"): a robed person standing still breathes (the hip
+// and the chest turn a hair every frame), so the pose key above changed on every animated frame and the robe's vertices were
+// written again with radii a few hundredths of a millimetre off the last ones; each write is a new version of the geometry, which
+// rigbatch.js copies into the rig's merged mesh and sends to the card again (RigBatch.patch: 27 a frame and 2.4 ms of a
+// 30 ms frame of script on the warrior town's square in the sandbox; 4.7 a frame and 0.4 ms with this). Now a robe is written only when one of its fitted
+// radii is ROBE_STILL.tol (m) or more off what was last WRITTEN (not last frame's: the error never adds up), so a walking,
+// fighting or sitting-down robe is fitted exactly as before and a standing one holds. ?robestill=0: as before.
+export const ROBE_STILL = { on: !(typeof location !== 'undefined' && /[?&]robestill=0\b/.test(location.search)), tol: .0015, held: 0, wrote: 0, rigs: null };
+// (tests: the robes of every rig seen while ROBE_STILL.rigs is a Set, written again exactly for the pose they stand in)
+export function robesExact() { const on = ROBE_STILL.on; ROBE_STILL.on = false; try { for (const r of ROBE_STILL.rigs || []) { for (const C of r.robes || []) C.key = null; fitRobes(r, 0); } } finally { ROBE_STILL.on = on; } }
 const FR_N = [], fitKey = (r) => {
   const N = FR_N; N[0] = r.legL; N[1] = r.legR; N[2] = r.kneeL; N[3] = r.kneeR; N[4] = r.torso; N[5] = r.hip;
   let raw = r._frRaw, same = !!raw;
@@ -1586,6 +1596,7 @@ const FR_N = [], fitKey = (r) => {
 };
 function fitRobes(r, dt) {
   if (!r.legL || !r.kneeL) return;
+  if (ROBE_STILL.rigs) ROBE_STILL.rigs.add(r);
   let key = '';
   if (OPT166.on) { key = fitKey(r); if (FIT_CHECK.on) { let k0 = ''; for (const o of [r.legL, r.legR, r.kneeL, r.kneeR, r.torso, r.hip]) k0 += o.rotation.x.toFixed(3) + o.rotation.z.toFixed(3) + o.rotation.y.toFixed(2); FIT_CHECK.n++; if (k0 !== key) FIT_CHECK.bad++; } }
   else for (const o of [r.legL, r.legR, r.kneeL, r.kneeR, r.torso, r.hip]) key += o.rotation.x.toFixed(3) + o.rotation.z.toFixed(3) + o.rotation.y.toFixed(2);
@@ -1632,6 +1643,12 @@ function fitRobes(r, dt) {
     let moving = false;
     for (let k = 0; k < R.length; k++) { const t = T[k]; if (!R[k] || t >= R[k]) R[k] = t; else { R[k] += (t - R[k]) * fall; if (R[k] - t > .002) moving = true; } }
     C.moving = moving;
+    if (ROBE_STILL.on) { // (master-towns: the radii as last written; nothing rewritten while none is ROBE_STILL.tol off them)
+      let W = C.W, d = W ? 0 : 1; if (!W) W = C.W = new Float32Array(R.length);
+      if (!d) for (let k = 0; k < R.length; k++) { const e = R[k] - W[k]; if (e > ROBE_STILL.tol || e < -ROBE_STILL.tol) { d = 1; break; } }
+      if (!d) { ROBE_STILL.held++; continue; }
+      W.set(R); ROBE_STILL.wrote++;
+    }
     const p = m.geometry.attributes.position, A = p.array;
     for (let i = 0; i < p.count; i++) {
       const c = C.col[i]; if (c < 0) continue;

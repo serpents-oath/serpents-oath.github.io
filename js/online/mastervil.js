@@ -544,6 +544,11 @@ function duelArena(g, job, path) {
 }
 // one master's village: the land, the build swapped in, the hall's people placed, the way to the master's own map
 // the house's ground (its door's threshold [x, z, ry]: 3 m in front of it back to its back wall, a metre round): no tree there
+// master-towns: Hecate's temple's ground ([x, z, ry, sc]: its stepped base, a metre round): none of the town's dress under it
+function templeFoot([tx, tz, ry, sc = 1]) {
+  const c = Math.cos(ry), s = Math.sin(ry);
+  return (lx, lz) => { const dx = lx - tx, dz = lz - tz, u = dx * c - dz * s, v = dx * s + dz * c; return Math.abs(u) < 6.25 * sc + 1 && Math.abs(v) < 4.75 * sc + 1; };
+}
 function houseFoot([hx, hz, ry, hs = 1]) {
   const c = Math.cos(ry), s = Math.sin(ry);
   return (lx, lz) => { const dx = lx - hx, dz = lz - hz, u = dx * c - dz * s, v = dx * s + dz * c; return Math.abs(u) < 8.5 * hs && v < 4 * hs && v > -13.5 * hs; };
@@ -574,6 +579,9 @@ function village(g, JP, job) {
   if (!h.sunk) T.addFlat(h.x, h.z, C.pad, 14, h.y);
   // Roy 11.11: the master's house stands on level ground of its own, at the village's height, past the pad's edge if it must
   if (C.house && !C.houseOnPodium) { const [hx, hz, ry] = C.house, lx = hx - Math.sin(ry) * 5.5, lz = hz - Math.cos(ry) * 5.5; const cv = Math.cos(VIEW), sv = Math.sin(VIEW), wx = h.x + lx * cv + lz * sv, wz = h.z - lx * sv + lz * cv; T.addFlat(wx, wz, 8, 3, h.y + (h.sunk || 0)); g.world.chunks.reserve(wx, wz, 14); g.claims.push({ x: wx, z: wz, r: 15 }); } // (village175b: a house on its podium in the town's middle stands on the town's own ground)
+  // master-towns (Roy 25.11): a house moved out of the middle onto ground that is the land's own (the rogue's, on the pit's rim: it
+  // falls 30 cm across the house) stands on a level patch at the land's height under its middle (C.houseFlat: [radius, fall] m)
+  if (C.house && C.houseOnPodium && C.houseFlat) { const [hx, hz, ry, hs = 1] = C.house, lx = hx - Math.sin(ry) * 7.2 * hs, lz = hz - Math.cos(ry) * 7.2 * hs; const cv = Math.cos(VIEW), sv = Math.sin(VIEW), wx = h.x + lx * cv + lz * sv, wz = h.z - lx * sv + lz * cv; T.addFlat(wx, wz, C.houseFlat[0], C.houseFlat[1], T.heightAt(wx, wz)); }
   g.world.chunks.reserve(h.x, h.z, C.clear); g.claims.push({ x: h.x, z: h.z, r: C.clear + 6 });
   // the hall's own build swapped for the concept's
   const f = g.world.features.find((q) => q.id === 'jobhall_' + h.id);
@@ -587,7 +595,7 @@ function village(g, JP, job) {
   // village175 (Roy 14.11: "an interesting combination of levels"): the village's terraces, walkable decks laid now, before its land streams
   const TR = (C.terraces || []).map((S0) => addTerraceDecks(h, { ...S0 }));
   if (C.ladders) (g._mvLadders ||= []).push(() => addLadders(g, h, C.ladders, job)); // village175b
-  const build = () => { const K = kit(g, h); K.dummyAt = C.dummy; const hf = C.house && houseFoot(C.house); if (hf || TR.length) K.off = (lx, lz) => !!hf?.(lx, lz) || onLevels(TR, lx, lz); C.build(K, h); D.dress?.(K, h); IN?.build(K); if (D.surround !== false) surround(K, C, D); const TD = trainDummy(g, K, h, job); for (const S of TR) buildTerrace(K, S); C.more?.(K, h); /* (village175: last, so the village's dice stay as they were) */ return withDummy(g, K.done({ shade: D.shade, lean: D.lean }), TD); };
+  const build = () => { const K = kit(g, h); K.dummyAt = C.dummy; const hf = C.house ? houseFoot(C.house) : C.temple && templeFoot(C.temple); if (hf || TR.length) K.off = (lx, lz) => !!hf?.(lx, lz) || onLevels(TR, lx, lz); C.build(K, h); D.dress?.(K, h); IN?.build(K); if (D.surround !== false) surround(K, C, D); const TD = trainDummy(g, K, h, job); for (const S of TR) buildTerrace(K, S); C.more?.(K, h); /* (village175: last, so the village's dice stay as they were) */ return withDummy(g, K.done({ shade: D.shade, lean: D.lean }), TD); };
   if (f) { if (f.built) g.world.unbuild(f); f.build = build; f.r = Math.max(f.r, 260); }
   grades(g).push(GD);
   // the hall's people: the master keeps their own map (hidden here); the others stand where the village says, the rest stay away

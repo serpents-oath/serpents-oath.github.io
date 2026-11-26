@@ -13,6 +13,13 @@
 //                 built part's colour (shade), the planted trees' colour (tint), motes
 //   performance   (Documentation/PERFORMANCE_RULES.md) everything static is baked (mastervil.js kit done: props.js bake), the
 //                 trees instanced (one draw a kind), all fires one batch (mastervil.js fireBatch), few figures
+// master-towns (Roy 25.11: "their houses need to be integrated in a better way and not be put stuck in the middle of the
+// town"): the master's house no longer stands in the town's middle. In each town it closes the far end of the main street,
+// in line with the buildings there, its door to the square: the warrior's against the north wall between the barracks, the
+// archer's at the back of the hollow, 4 m north, under the edge of the two giant trees' crowns, the rogue's
+// up on the rim at the head of the north stair between the townhouses, Hecate's temple before the mage's north houses. The
+// square in the middle is open. Only C.house / C.temple, the house's own podium and the ground under it moved (and three
+// small props out of its way: the archer's two bush clumps behind the old podium, the mage's crystal and owl idol).
 // Layout coordinates as mastervil.js: +x screen right, +z toward the camera.
 import * as THREE from '../three.module.min.js';
 import * as PR from '../props.js';
@@ -33,8 +40,8 @@ const booths = (L) => ({ people: Object.fromEntries(L.map(([, k, x, z, fx, fz]) 
 const landing = (r, a, o = {}) => { const [x, z] = polar(r, a); return { x, z, w: o.w || 5.2, d: o.d || 2.6, ry: Math.atan2(x, z), h: o.h ?? .35, stairs: [{ side: 'n', at: 0, w: o.sw || 3.2, len: o.len || 7.6 }, { side: 's', at: 0, w: o.sw || 3.2, len: o.out || 1.2 }], c: o.c, noTop: true }; };
 
 // ================================================================== the rogue: the Night Market of Autolycus
-// Identity: a sunken thieves' quarter at night under violet skies. The old den's pit is the market square, the master's house
-// in its middle on a dark podium, Nyx's black statue before it; the four sellers' booths round the pit floor; a retaining
+// Identity: a sunken thieves' quarter at night under violet skies. The old den's pit is the market square (open: Nyx's
+// black statue on it), the master's house up on the rim at the head of the north stair (master-towns); the four sellers' booths round the pit floor; a retaining
 // wall rings the floor, four stairs climb it to the rim, where the dark townhouses stand shoulder to shoulder, lantern lines
 // strung between them; a rough wall with a torch-lit gate outside them, and a black forest beyond it. Everything is dark
 // (shade, tint, ground, light and fog): the lanterns, the violet fires and the booths' wares carry the colour.
@@ -44,10 +51,9 @@ const ROGUE_BOOTHS = booths([['weaponsmith', 'sinon', -8.6, 4.4, 0, 6.5], ['armo
 const RIM_DUSK = new THREE.Color('#231d30'), HSL = {};
 export const ROGUE_TOWN = {
   C: { he: 'שוק הלילה של אוטוליקוס', en: 'The Night Market of Autolycus', pad: 15, clear: 46,
-    house: [0, 1, 0, .7], houseOnPodium: true,
+    house: [0, -25.4, 0, .7], houseOnPodium: true, houseFlat: [6.5, 3], // (master-towns: on the rim, at the head of the north stair, between the townhouses; it stands on the rim's own ground)
     houseStyle: { wall: '#4e4656', wall2: '#3e3848', base: '#2e2a30', roof: '#2a1e34', roof2: '#1e1628', col: '#5a5262', glow: '#d0a0ff' },
     terraces: [
-      { x: 0, z: -3, w: 12, d: 11, h: .6, stairs: [{ side: 's', at: 0, w: 4, len: 1.4 }], c: ['#3e3848', '#342f3c', '#4a4454'], top: DK },
       ...ROGUE_STREETS.map((a) => landing(20.9, a, { c: ['#4a4454', '#3e3848', '#5a5464'], top: DK })),
     ],
     people: ROGUE_BOOTHS.people,
@@ -134,9 +140,9 @@ const STILTS = [{ x: -21.6, z: -12, w: 7.4, d: 6, h: 2.4, stairs: [{ side: 'e', 
 const POOL = [-11.5, 20.5, 3.4];
 export const ARCHER_TOWN = {
   C: { he: 'החורשה הירוקה של אטלנטה', en: 'The Green Hollow of Atalanta', pad: 30, clear: 48,
-    house: [0, -4, 0, .75], houseOnPodium: true,
+    house: [0, -8, 0, .75], houseOnPodium: true, // (master-towns: at the back of the hollow, 4 m north of where it stood: further and the giant trees' crowns hide its roof)
     houseStyle: { wall: '#a48a62', wall2: '#7a6040', base: '#6a7a5a', roof: '#3f6b3a', roof2: '#2f5a2a' },
-    terraces: [{ x: 0, z: -8.45, w: 12, d: 12.1, h: 1, stairs: [{ side: 's', at: 0, w: 4.2, len: 2.4 }], c: MOSS, top: ['#8a8a6a', '#7a7a5a', '#96967a'] }, ...STILTS],
+    terraces: [{ x: 0, z: -12.45, w: 12, d: 12.1, h: 1, stairs: [{ side: 's', at: 0, w: 4.2, len: 2.4 }], c: MOSS, top: ['#8a8a6a', '#7a7a5a', '#96967a'] }, ...STILTS],
     people: ARCHER_BOOTHS.people,
     folk: [[4.6, 13.2, PI, 11], [-13, 7.8, 1.2, 23], [13, 8, -1.6, 37]],
     dummy: [-4.6, .6, PI / 2],
@@ -176,7 +182,7 @@ export const ARCHER_TOWN = {
     mood: { sun: 1, hemi: 1.06, sky: '#a8e0a8', sunC: '#fff0c0', skyK: .32, fog: '#8cc49a', fogK: .42, night: 0 },
     grade: { sat: .16, con: .05, expo: .03 },
     ground: [['c', 0, 0, 64, 'FOREST', 6], ['c', 0, 0, 31, 'GARDEN', 3], ['c', 0, 6.5, 8.5, 'HEROES', 1.4],
-      ['p', [[0, 13], [0, 40]], 3.2, 'HEROES', .6], ['p', [[-9, 6.5], [-26, 5]], 2.6, 'HEROES', .6], ['p', [[9, 6.5], [19, 5.8]], 2.6, 'HEROES', .6], ['p', [[-6, -2], [-12, -12], [-15, -17]], 2, 'HEROES', .6], ['p', [[6, -2], [14, -10], [19, -18]], 2, 'HEROES', .6],
+      ['p', [[0, 13], [0, 40]], 3.2, 'HEROES', .6], ['p', [[0, -2], [0, -4.5]], 3.2, 'HEROES', .6], ['p', [[-9, 6.5], [-26, 5]], 2.6, 'HEROES', .6], ['p', [[9, 6.5], [19, 5.8]], 2.6, 'HEROES', .6], ['p', [[-6, -2], [-12, -12], [-15, -17]], 2, 'HEROES', .6], ['p', [[6, -2], [14, -10], [19, -18]], 2, 'HEROES', .6],
       ['c', POOL[0], POOL[1], 6.5, 'MARSH', 1.6], ['r', 23, 5.8, 10, 14, 0, 'MEADOW', 1], ['c', -17, -21, 6, 'ROCK', 1.4]],
     dress(K) {
       const R = K.R, pick = K.pick;
@@ -204,7 +210,7 @@ export const ARCHER_TOWN = {
       for (let i = 0; i < 18; i++) { const [x, z] = polar(30.4, PI / 2 + .3 + i / 18 * (TAU - .6)); T0.push(['vine', x, z, 1, -Math.atan2(x, z)]); }
       K.trees(T0);
       K.tufts(0, 0, 10, 30, 260, { flowers: .14, c: ['#4f8a3e', '#5f9a46', '#3f7a36', '#6fa650'], fc: ['#e04848', '#f2e6c4', '#e8a33a', '#e05a9a'] });
-      K.bushes(-6, -16, 2.4, 5, ['#3f7a36', '#4f8a3e', '#5f9a46']); K.bushes(7, -15, 2.4, 5, ['#3f7a36', '#4f8a3e']); K.bushes(-26, 2, 2, 4); K.bushes(26, 7, 2, 4);
+      K.bushes(-9.5, -17, 2.4, 5, ['#3f7a36', '#4f8a3e', '#5f9a46']); K.bushes(10, -16, 2.4, 5, ['#3f7a36', '#4f8a3e']); /* (master-towns: from (-6, -16) and (7, -15), where the house's podium stands now: 3.5 m and 3 m out to its sides) */ K.bushes(-26, 2, 2, 4); K.bushes(26, 7, 2, 4);
       // the air: fireflies over the square and the pool, leaves falling from the canopy, a low warm mist
       K.motes('fly', 0, 4, 22, 60, { y0: .5, y1: 4.5, color: '#e8ff8a' }); K.motes('leaf', 0, 0, 30, 50, { y0: .2, y1: 10, color: '#8ab040' }); K.motes('mist', POOL[0], POOL[1], 6, 16, { y0: .1, y1: 1, color: '#e0f0e8', op: .14 });
     } },
@@ -213,7 +219,7 @@ const PAL_THATCH = '#c9ab6e';
 
 // ================================================================== the warrior: the Bronze Drill-Town of Kallimachos
 // Identity: a Spartan garrison town in pale stone and bronze under a hot sun. A square curtain of walls with four towers and
-// a pylon gate (red banners, braziers on the gate road), the master's house in the middle on a stone podium, the drill court of
+// a pylon gate (red banners, braziers on the gate road), the master's house on a stone podium against the north wall between the barracks (master-towns), the drill court of
 // beaten sand before it where a line of hoplites trains, the four sellers' booths round the court, the raised palaestra with
 // Athena's statue, dummies and racks on the west, a fountain court under a stoa on the east, barrack houses with red roofs
 // round the walls, olives and cypresses; dust and embers in a golden light.
@@ -221,8 +227,8 @@ const WAR_BOOTHS = booths([['weaponsmith', 'lykos', -9.2, 3, 0, 7.5], ['armourer
 const WST = ['#c4bba6', '#b0a68e', '#d6cdb8'], WRED = '#9e1b1b', WBRZ = '#b07a3a', WTOWERS = [-PI / 4, -3 * PI / 4, PI / 4, 3 * PI / 4];
 export const WARRIOR_TOWN = {
   C: { he: 'עיר התרגול של קאלימכוס', en: "Kallimachos' Bronze Drill-Town", pad: 34, clear: 50,
-    house: [0, -4, 0, .72], houseOnPodium: true,
-    terraces: [{ x: 0, z: -8.3, w: 12, d: 11.8, h: 1.2, stairs: [{ side: 's', at: 0, w: 4.6, len: 2.6 }], c: WST },
+    house: [0, -9.3, 0, .72], houseOnPodium: true, // (master-towns: against the north wall, between the barracks; a 1.5 m alley behind its podium)
+    terraces: [{ x: 0, z: -13.6, w: 12, d: 11.8, h: 1.2, stairs: [{ side: 's', at: 0, w: 4.6, len: 2.6 }], c: WST },
       { x: -19.5, z: -8, w: 9, d: 11, h: 1.6, stairs: [{ side: 'e', at: 2.5, w: 3.4, len: 4.2 }], c: WST }],
     people: WAR_BOOTHS.people,
     folk: [[4.6, 15, PI, 11], [-14, 8.2, 1.2, 23], [14, 8.2, -1.6, 37]],
@@ -252,8 +258,8 @@ export const WARRIOR_TOWN = {
   D: { wallR: 30, surround: false, vary: ['OLIVE', 'HEROES', 'ROCK'],
     mood: { sun: 1.04, hemi: 1, sky: '#f0dcb8', sunC: '#ffdcb0', skyK: .22, fog: '#e2c8a0', fogK: .25, night: 0 },
     grade: { sat: .07, con: .1, expo: .02 },
-    ground: [['c', 0, 0, 62, 'OLIVE', 6], ['c', 0, 0, 30, 'HEROES', 2], ['r', 0, 8, 17, 15, 0, 'BEACH', 1], ['r', 0, -8.3, 15, 15, 0, 'ROCK', 1], ['r', -19.5, -8, 12, 14, 0, 'ROCK', 1],
-      ['p', [[0, 15], [0, 40]], 3.6, 'ROAD', .6], ['p', [[-9, 7.5], [-30, 7.5]], 2.8, 'ROAD', .6], ['p', [[9, 7.5], [30, 7.5]], 2.8, 'ROAD', .6], ['c', 14.5, -7, 6, 'GARDEN', 1.2]],
+    ground: [['c', 0, 0, 62, 'OLIVE', 6], ['c', 0, 0, 30, 'HEROES', 2], ['r', 0, 8, 17, 15, 0, 'BEACH', 1], ['r', 0, -13.6, 15, 15, 0, 'ROCK', 1], ['r', -19.5, -8, 12, 14, 0, 'ROCK', 1],
+      ['p', [[0, 15], [0, 40]], 3.6, 'ROAD', .6], ['p', [[0, .5], [0, -5.2]], 3.6, 'ROAD', .6], ['p', [[-9, 7.5], [-30, 7.5]], 2.8, 'ROAD', .6], ['p', [[9, 7.5], [30, 7.5]], 2.8, 'ROAD', .6], ['c', 14.5, -7, 6, 'GARDEN', 1.2]],
     dress(K) {
       const R = K.R, pick = K.pick;
       // the walls between the towers, the gate open on the road
@@ -288,7 +294,7 @@ const MAG_ROADS = [PI / 2, PI / 2 + TAU / 3, PI / 2 - TAU / 3], BLUE = ['#2a6aff
 const crystal = (K, x, z, sc = 1, col = '#8ad8ff') => { const q = K.grp(x, z, K.R() * TAU); for (let i = 0; i < 5; i++) { const a = i / 5 * TAU, l = (1 + K.R()) * sc, c = cone(q, .16 * sc, l, i % 2 ? col : '#c8a8ff', Math.cos(a) * .25 * sc, l / 2, Math.sin(a) * .25 * sc, 5, { basic: true }); c.rotation.z = Math.cos(a) * .3; c.rotation.x = -Math.sin(a) * .3; } return q; };
 export const MAGE_TOWN = {
   C: { he: 'פרשת הדרכים המכוכבת של קירקה', en: 'The Starlit Crossroads of Circe', pad: 30, clear: 46,
-    temple: [0, -5.5, 0, .85],
+    temple: [0, -11.5, 0, .85], // (master-towns: 6 m north, before the north houses; the moon court and the ways to it open)
     folk: [[3.6, 17, PI, 11], [-13, 2.4, 1.2, 23], [13, 2.4, -1.6, 37]],
     terraces: [{ x: -19.5, z: -8, w: 9, d: 10, h: 1.6, stairs: [{ side: 'e', at: 2, w: 3.4, len: 4.2 }], c: ['#5a5664', '#4a4756', '#6a6474'], top: ['#8f8a96', '#7a7684', '#9a95a2', '#8a8494'] }],
     people: { ...MAGE_BOOTHS.people, iaso: [18.5, 4.4, -PI / 2] },
@@ -320,16 +326,16 @@ export const MAGE_TOWN = {
     grade: { sat: -.02, con: .1, expo: -.06 },
     shade: (c) => { c.getHSL(HSL); const leaf = HSL.h > .14 && HSL.h < .5 && HSL.s > .12; c.setHSL(leaf ? HSL.h + .03 : HSL.h, HSL.s * (leaf ? .7 : .85), HSL.l * (leaf ? .58 : .8)); c.lerp(MDUSK, .1); },
     ground: [['c', 0, 0, 62, 'DARK', 6], ['c', 0, 0, 28, 'SCRUB', 2], ['c', 0, 9, 7.2, 'ROCK', .3], ...MAG_ROADS.map((a) => ['p', [[Math.cos(a) * 6.5, 9 + Math.sin(a) * 6.5], [Math.cos(a) * 36, 9 + Math.sin(a) * 36]], 3.4, 'ROCK', .3]),
-      ['c', 0, -5.5, 9, 'ROCK', 1], ['c', 15, -15, 5, 'ROCK', 1], ['c', -19.5, -8, 8, 'ROCK', 1], ['c', 20, 6, 6, 'GARDEN', 1.2]],
+      ['c', 0, -11.5, 9, 'ROCK', 1], ['p', [[0, 2.1], [0, -7]], 3.4, 'ROCK', .3], ['c', 15, -15, 5, 'ROCK', 1], ['c', -19.5, -8, 8, 'ROCK', 1], ['c', 20, 6, 6, 'GARDEN', 1.2]],
     dress(K) {
       const R = K.R, pick = K.pick;
       // the low marble wall round the town, open where the three roads leave it; blue fire braziers on the gates
       { const pts = Array.from({ length: 73 }, (_, i) => polar(28, i / 72 * TAU)).map(([x, z]) => [x, z + 2]).filter(([x, z]) => !MAG_ROADS.some((a) => near(Math.atan2(z - 9, x), a, .14))); K.lowWall(pts, .8, { c: ['#cfc8d8', '#bdb6c8', '#d8d2e0'], gaps: pts.map((p, i) => i).filter((i) => i < pts.length - 1 && Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]) > 3) }); }
       for (const a of MAG_ROADS) for (const s0 of [-1, 1]) { const b = a + s0 * .2, x = Math.cos(b) * 26, z = 9 + Math.sin(b) * 26; K.brazier(x, z, BLUE, '#6aa8ff', 1.3); }
       // crystals along the ways, blue fires on the tallest
-      for (const [x, z, sc] of [[-11, 9, 1], [11, 9, 1.1], [-6, -12, .9], [8, -9, 1], [-17, 15, .9], [16, -2, .8], [-3, 21, .8], [24, 12, .9]]) { crystal(K, x, z, sc, pick(['#8ad8ff', '#b88aff'])); }
+      for (const [x, z, sc] of [[-11, 9, 1], [11, 9, 1.1], [-8, -12, .9], [8, -9, 1], [-17, 15, .9], [16, -2, .8], [-3, 21, .8], [24, 12, .9]]) { crystal(K, x, z, sc, pick(['#8ad8ff', '#b88aff'])); }
       for (const [x, z] of [[-11, 9], [11, 9], [8, -9]]) K.fire(K.grp(x, z, 0, { dyn: true }), 0, 2.2, 0, .9, BLUE, '#7ab8ff', { smoke: false });
-      K.put(PR.makeOwlIdol(), -6, -12.5, PI / 4, 1, { noCol: true }); K.put(PR.makeWell(), -16, 3, .5, 1, { noCol: true });
+      K.put(PR.makeOwlIdol(), -8, -12.5, PI / 4, 1, { noCol: true }); /* (master-towns: it and the crystal by it 2 m west, off the temple's new west wall) */ K.put(PR.makeWell(), -16, 3, .5, 1, { noCol: true });
       { const sv = K.grp(-12.6, 13, PI / 2); box(sv, 3, 2.4, .6, '#5e3d22', 0, 1.2, 0); for (let r = 0; r < 4; r++) for (let k = 0; k < 7; k++) cyl(sv, .08, .5, k % 2 ? '#e7ddc4' : '#d8c8a0', -1.2 + k * .4, .5 + r * .55, .12, 6).rotation.z = PI / 2; }
       K.offerings(0, 10.6, 0, .9); K.amphorae(-12, 1, 4); K.crates(12.4, 1, 3); K.sacks(12.6, 16.6, 3);
       for (let i = 0; i < 12; i++) { const a = i / 12 * TAU, q = K.grp(Math.cos(a) * 1.9, 9 + Math.sin(a) * 1.9, -a); tcyl(q, .05, .05, .2, '#efe8d6', 0, .1, 0, 5); }
