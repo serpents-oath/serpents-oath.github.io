@@ -5123,6 +5123,59 @@ function seatWeapon(rig, w, x, y, ang) {
   w.quaternion.setFromRotationMatrix(_bm.makeBasis(_bx, _by, _bz));
   rig.torso.add(w); w.position.set(x, y, z0 - half - .008);
 }
+// thief-hip (Roy 25.11: "for the rogue, whenever he is in a town or swimming, or anywhere the weapon is supposed to be on
+// the back, then instead of on the back the weapon or weapons should be on his waist / hips"): a dagger (the item's own
+// style 'dagger': the rogue's weapon, one or a pair) is not slung on the back but worn at the hip, behind the hanging arm:
+// hilt at the belt, blade down and back along the thigh, its flat on what she wears there. Two daggers: one on each hip,
+// each on its hand's side; one dagger: on the left hip (HIP_CARRY.one; the charm hangs at the right one). It rides on the
+// hip bone (the legs' root), so nothing of the back's seating (the shield's rays, the cape's lid) sees it. Every other
+// weapon goes on the back as before. Seated once when it is put away, like the back sling: nothing per frame.
+// az: where round the waist (0 = front, PI/2 = her side, PI = back), tilt: the blade's lean back from straight down,
+// y: the grip's height in hip space. ?hipcarry=0: the back sling, as before (to compare).
+export const HIP_CARRY = { on: !(typeof location !== 'undefined' && /[?&]hipcarry=0\b/.test(location.search)), az: 2.2, tilt: .45, y: .03, one: -1 };
+const hipCarried = (rig) => HIP_CARRY.on && !!rig.hip && !!rig.legL && rig.weaponR?.userData?.style === 'dagger';
+const _hq = [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()], _hx = [], _hn = new THREE.Vector3(), _hd = new THREE.Vector3(), _ht = new THREE.Vector3();
+// what a piece at the hip lies on: the hip and all it carries, never the arms (they swing), a cape, the pieces in `skip` or what is hidden
+function hipMeshes(rig, skip) {
+  const out = [], no = new Set([rig.armL, rig.armR, ...skip].filter(Boolean));
+  const walk = (o) => { if (no.has(o) || o.visible === false || o.userData.capeCloth || o.userData.capeHinge) return; if (o.isMesh && !o.userData.outline) out.push(o); for (const c of o.children) walk(c); };
+  walk(rig.hip); return out;
+}
+// side: +1 the right hip (hip +x, her weapon hand's), -1 the left
+function seatHip(rig, w, side) {
+  const H = rig.hip, C = HIP_CARRY, ud = w.userData || {}, tip = ud.tip ?? .4, butt = ud.butt ?? -.15, bb = ownBox(w), half = Math.min(.05, Math.max(.015, -bb.min.y, bb.max.y));
+  // measured as she stands at rest, whatever she is doing now (she is often mid-stride when she walks into a town): the legs
+  // straight down, the torso square on the hips, every skirt panel hanging as it does at rest; then all of it put back
+  const bones = [rig.torso, rig.legL, rig.legR, rig.kneeL, rig.kneeR], P = rig.dress?.userData?.panels;
+  let nx = 0;
+  for (let i = 0; i < bones.length; i++) if (bones[i]) { _hq[i].copy(bones[i].quaternion); bones[i].quaternion.identity(); }
+  for (const list of [rig.flaps, rig.gearFlaps]) if (list) for (const f of list) { _hx[nx++] = f.pv.rotation.x; if (!f.cape) f.pv.rotation.x = (f.sgn ?? -1) * f.tilt; }
+  if (P) for (const p of P) { _hx[nx++] = p.top.rotation.x; _hx[nx++] = p.low.rotation.x; p.top.rotation.x = -DRESS.t1; p.low.rotation.x = DRESS.t1 - DRESS.t2; }
+  rig.root.updateMatrixWorld(true);
+  const ms = hipMeshes(rig, [rig.weaponR, rig.weaponL, rig.shield, ...(rig.wings || [])]);
+  // n: out from her waist at az; d: the blade's line on the plane across n, down and leaning back
+  const n = _hn.set(side * Math.sin(C.az), 0, Math.cos(C.az)), d = _hd.set(side * Math.cos(C.az) * Math.sin(C.tilt), -Math.cos(C.tilt), -Math.sin(C.az) * Math.sin(C.tilt)), pts = [];
+  _rd.copy(n).negate().transformDirection(H.matrixWorld);
+  for (let u = butt; u <= tip + 1e-6; u += Math.max(.04, (tip - butt) / 12)) {
+    _ro.set(0, C.y, 0).addScaledVector(d, u).addScaledVector(n, 1.2).applyMatrix4(H.matrixWorld); _rc.set(_ro, _rd);
+    const h = _rc.intersectObjects(ms, false)[0]; if (!h) continue;
+    const o = H.worldToLocal(_ht.copy(h.point)).sub(_brv.set(0, C.y, 0).addScaledVector(d, u)).dot(n); if (o > .02) pts.push([u, o]);
+  }
+  for (let i = 0; i < bones.length; i++) if (bones[i]) bones[i].quaternion.copy(_hq[i]);
+  nx = 0;
+  for (const list of [rig.flaps, rig.gearFlaps]) if (list) for (const f of list) f.pv.rotation.x = _hx[nx++];
+  if (P) for (const p of P) { p.top.rotation.x = _hx[nx++]; p.low.rotation.x = _hx[nx++]; }
+  let a = .2, o0 = .2;
+  if (pts.length > 1) { // a line o = o0 + a*u through the samples, then stood off by the furthest one that pokes through
+    const k = pts.length, mu = pts.reduce((q, p) => q + p[0], 0) / k, mo = pts.reduce((q, p) => q + p[1], 0) / k, vu = pts.reduce((q, p) => q + (p[0] - mu) ** 2, 0);
+    a = clamp(vu > 1e-6 ? pts.reduce((q, p) => q + (p[0] - mu) * (p[1] - mo), 0) / vu : 0, 0, .55);
+    o0 = Math.max(...pts.map(([u, o]) => o - a * u));
+  }
+  // weapon +z along the blade (its lean out over her skirt included), weapon +y (its flat) toward her body
+  _bz.copy(d).addScaledVector(n, a).normalize(); _by.copy(n).negate().addScaledVector(_bz, n.dot(_bz)).normalize(); _bx.crossVectors(_by, _bz);
+  w.quaternion.setFromRotationMatrix(_bm.makeBasis(_bx, _by, _bz));
+  H.add(w); w.position.set(0, C.y, 0).addScaledVector(n, o0 + half + .008);
+}
 // lay everything on her back again (after a change of armour or wings)
 export function seatBack(rig) {
   if (!rig.torso) return;
@@ -5139,7 +5192,11 @@ export function stowWeapons(rig, on) {
     if (keep(rig.shield)) seatShield(rig, rig.shield);
     const st = rig.style || 'blade';
     // ang: 0 = blade up, PI = blade down; positive turns the blade toward her left (torso -x: the rig is mirrored)
-    if (st === 'dual') { // two blades crossed low on the back, hilts out to the sides
+    if (hipCarried(rig)) { // thief-hip: the rogue's dagger, or pair of daggers, at the hip (seatHip)
+      const two = rig.weaponL?.userData?.style === 'dagger' && rig.weaponL.visible !== false && !!rig.weaponL.parent;
+      if (keep(rig.weaponR)) seatHip(rig, rig.weaponR, two ? 1 : HIP_CARRY.one);
+      if (two && keep(rig.weaponL)) seatHip(rig, rig.weaponL, -1);
+    } else if (st === 'dual') { // two blades crossed low on the back, hilts out to the sides
       const lg = Math.max(0, (rig.weaponR?.userData?.tip ?? 1) - 1); // round 26: a longer pair (dragon_fangs) sits higher and spreads wider, so the tips stay off the ground
       if (keep(rig.weaponR)) seatWeapon(rig, rig.weaponR, -.16, .34 + lg * .3, Math.PI - .6 - lg * .4);
       if (keep(rig.weaponL)) seatWeapon(rig, rig.weaponL, .16, .34 + lg * .3, Math.PI + .6 + lg * .4);
