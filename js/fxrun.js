@@ -86,7 +86,7 @@ function keyOf(o, m, g, grp) {
   const spr = o.isSprite === true;
   if (spr) { if (m.type !== 'SpriteMaterial') return nope('not sprite mat'); }
   const toon = !spr && m.type === 'MeshToonMaterial';
-  if (toon) { if (!FACEMERGE.on || !o.isMesh || o.userData.hd !== true || o.receiveShadow || o.isSkinnedMesh || o.isInstancedMesh || o.isBatchedMesh || m.wireframe || m.normalMap || m.bumpMap || m.emissiveMap || m.displacementMap || m.userData.pxU || m.onBeforeCompile !== MBO || heroOwns(o)) return nope('lit'); }
+  if (toon) { if (!FACEMERGE.on || !o.isMesh || o.userData.hd !== true || o.receiveShadow || o.isSkinnedMesh || o.isInstancedMesh || o.isBatchedMesh || m.wireframe || m.normalMap || m.bumpMap || m.emissiveMap || m.displacementMap || m.userData.pxU || m.side !== THREE.FrontSide || m.onBeforeCompile !== MBO || heroOwns(o)) return nope('lit'); }
   else if (!spr) { if (!o.isMesh || o.isSkinnedMesh || o.isInstancedMesh || o.isBatchedMesh || m.type !== 'MeshBasicMaterial' || m.wireframe) return nope('not plain mesh/basic'); }
   if ((m.map && (m.map.isVideoTexture || m.map.isCubeTexture || m.map.isData3DTexture || m.map.isDataArrayTexture || m.map.isCompressedTexture)) || m.alphaMap || m.envMap || m.lightMap || m.aoMap || m.specularMap || m.alphaHash || m.clipping || (m.clippingPlanes && m.clippingPlanes.length) || m.stencilWrite || (m.defines && !(toon && onlyToon(m.defines)) && Object.keys(m.defines).length)) return nope('extra maps/clip/defines');
   const px = m.userData.pxU;
@@ -94,7 +94,7 @@ function keyOf(o, m, g, grp) {
   if (o.onBeforeRender !== THREE.Object3D.prototype.onBeforeRender && !spr) { /* (it has already run: what it set is read now) */ }
   const pos = g.attributes.position; if (!pos || pos.itemSize !== 3 || pos.count > MAXV || (g.index && g.index.count > MAXV * 3)) return nope('geometry size');
   if (g.morphAttributes.position || g.morphAttributes.normal || g.morphAttributes.color) return nope('morphs');
-  if (!spr && o.matrixWorld.determinant() < 0) return nope('mirrored');
+  if (!spr && !toon && o.matrixWorld.determinant() < 0) return nope('mirrored'); // (FACEMERGE: a mirrored face patch is held, its facing turned per draw: hold)
   const col = m.vertexColors && g.attributes.color ? g.attributes.color.itemSize : 0;
   if (col && col !== 3 && col !== 4) return nope('colour size');
   if (toon) return toonKey(m, col);
@@ -117,6 +117,7 @@ function hold(o, m, g, grp) {
   e.px[0] = u ? u.mode.value : 0; e.px[1] = u ? u.inner.value : (m.blending === THREE.AdditiveBlending && uniBlend(o, m) ? 1 : 0); e.px[2] = u ? u.lift.value : 0; e.px[3] = m.side; // (the face it draws: three's two-pass draw sets Back, then Front; px[1] of a sprite under FXBLEND: 1 additive)
   if (o.isSprite) { const w = o.matrixWorld.elements; e.s0[0] = w[0]; e.s0[1] = w[1]; e.s0[2] = w[2]; e.s1[0] = w[4]; e.s1[1] = w[5]; e.s1[2] = w[6]; e.rc[0] = m.rotation; e.rc[1] = o.center.x; e.rc[2] = o.center.y; }
   else if (u || m.isMeshToonMaterial) e.nm.set(o.normalMatrix.elements);
+  if (m.isMeshToonMaterial) e.px[1] = o.matrixWorld.determinant() < 0 ? 1 : 0; // (FACEMERGE: a mirrored patch: three draws it with the front face turned (clockwise); the run's shader turns gl_FrontFacing the same way)
   const t = m.map; e.mi = 0; if (t) { e.mi = pendMaps.indexOf(t); if (e.mi < 0) { e.mi = pendMaps.length; pendMaps.push(t); } if (t.matrixAutoUpdate) t.updateMatrix(); const q = t.matrix.elements; e.mt[0] = q[0]; e.mt[1] = q[1]; e.mt[2] = q[3]; e.mt[3] = q[4]; e.mt[4] = q[6]; e.mt[5] = q[7]; } // (its map's transform, as three would set it)
   pend.push(e); FXRUN.held++; if (o.isSprite) FXRUN.heldS++; else if (u) FXRUN.heldPx++; else if (m.isMeshToonMaterial) FACEMERGE.held++;
 }
@@ -269,7 +270,12 @@ function matFor(S, key, e) {
     }
     if (px) f = f.replace('uniform float pxMode;\nuniform float pxInner;\nuniform float pxLift;', '#define pxMode vFxPx.x\n#define pxInner vFxPx.y\n#define pxLift vFxPx.z');
     if (!f.includes('vec4 diffuseColor = vec4( diffuse, opacity );')) throw new Error('fxrun: no diffuseColor');
-    f = f.replace('vec4 diffuseColor = vec4( diffuse, opacity );', 'if ( ( vFxPx.w < 0.5 && ! gl_FrontFacing ) || ( vFxPx.w > 0.5 && vFxPx.w < 1.5 && gl_FrontFacing ) ) discard;\n\tvec4 diffuseColor = vFxCO;');
+    if (m.isMeshToonMaterial) { // (FACEMERGE: the facing three would see, a mirrored patch's turned (vFxPx.y); its lit normal not turned over: three's own program for a one-sided patch never turns it)
+      const NB = THREE.ShaderChunk.normal_fragment_begin, at = 'float faceDirection = gl_FrontFacing ? 1.0 : - 1.0;';
+      if (!NB.includes(at) || !f.includes('#include <normal_fragment_begin>')) throw new Error('fxrun: unexpected normal_fragment chunk');
+      f = f.replace('vec4 diffuseColor = vec4( diffuse, opacity );', 'bool fxF = ( vFxPx.y > 0.5 ) != gl_FrontFacing;\n\tif ( ( vFxPx.w < 0.5 && ! fxF ) || ( vFxPx.w > 0.5 && vFxPx.w < 1.5 && fxF ) ) discard;\n\tvec4 diffuseColor = vFxCO;')
+        .replace('#include <normal_fragment_begin>', NB.replace(at, 'float faceDirection = fxF ? 1.0 : - 1.0;'));
+    } else f = f.replace('vec4 diffuseColor = vec4( diffuse, opacity );', 'if ( ( vFxPx.w < 0.5 && ! gl_FrontFacing ) || ( vFxPx.w > 0.5 && vFxPx.w < 1.5 && gl_FrontFacing ) ) discard;\n\tvec4 diffuseColor = vFxCO;');
     if (uni) { if (!f.includes('#include <premultiplied_alpha_fragment>')) throw new Error('fxrun: no premultiplied_alpha'); f = f.replace('#include <premultiplied_alpha_fragment>', 'gl_FragColor = clamp( gl_FragColor, 0.0, 1.0 );\n\t#include <premultiplied_alpha_fragment>\n\tif ( vFxPx.y > 0.5 ) gl_FragColor.a = 0.0;'); }
     sh.fragmentShader = f;
   };

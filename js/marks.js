@@ -365,6 +365,29 @@ export function dotRunSet(on) {
   DOTRUN.on = !!on;
   for (const P of DOTPOOLS) { const L = P.shown(), sc = P.scene; P.begin(); if (sc) for (const d of L) P.put(sc, d[0], d[1], d[2], d[3]); P.end(P.cam); }
 }
+// A pool's one mesh is bounded by all its dots, so three would draw it while any part of that box is in view, where the
+// single dots, each culled by its own bounds, drew nothing (a town's house front: +2 draws). So for each render of the scene
+// (scene.onBeforeRender: the camera's matrices as three is about to cull with them) it is shown only when at least one dot's
+// own bounds (the single mesh's sphere, centred on the dot, its radius grown by the centre's offset) are in that camera's view.
+const _dfr = new THREE.Frustum(), _dpm = new THREE.Matrix4(), _dsp = new THREE.Sphere(), DOTSCENES = new WeakSet();
+let dotRad = -1;
+function dotsSeen(scene, cam) {
+  if (!cam || !cam.isCamera) return;
+  let fr = null;
+  for (const P of DOTPOOLS) {
+    const R = P.run; if (!R || !R.show || R.scene !== scene) continue;
+    if (!fr) { fr = _dfr; fr.setFromProjectionMatrix(_dpm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse), cam.coordinateSystem, cam.reversedDepth); }
+    if (dotRad < 0) { const b = talkDotGeo().boundingSphere || (talkDotGeo().computeBoundingSphere(), talkDotGeo().boundingSphere); dotRad = b.radius + b.center.length(); }
+    const W = R.want; let seen = false;
+    for (let i = 0; i < R.n && !seen; i++) { const k = i * 4; _dsp.center.set(W[k], W[k + 1], W[k + 2]); _dsp.radius = dotRad * W[k + 3]; seen = fr.intersectsSphere(_dsp); }
+    R.m.visible = seen;
+  }
+}
+function dotHook(scene) {
+  if (DOTSCENES.has(scene)) return; DOTSCENES.add(scene);
+  const prev = scene.onBeforeRender;
+  scene.onBeforeRender = function (r, s, cam, rt) { prev.call(this, r, s, cam, rt); if (DOTRUN.on) dotsSeen(this, cam); };
+}
 const DOT_TURN = Math.PI / 4, DOT_FAR = 48; // (m from the anchor before it is moved: metres as float32 stay exact to ~4 um)
 let dotSrc = null;
 function dotSource() { // the dot's vertices and hull normals turned as the single mesh was (rotation.y = 45 degrees), once
@@ -407,7 +430,7 @@ export class TalkDots {
     const m = new THREE.Mesh(gf, VCOL), o = new THREE.Mesh(gh, outlineMat);
     o.userData.outline = true; o.raycast = () => {}; m.raycast = () => {}; m.add(o); m.castShadow = false; m.userData.mark = true; m.visible = false;
     if (this.onTop) { const T = onTopMats(); m.material = T.fill; o.material = T.rim; o.renderOrder = 20; m.renderOrder = 21; }
-    return { m, o, pos, sph, want: new Float32Array(this.max * 4), wrote: new Float32Array(this.max * 4).fill(NaN), ord: new Uint8Array(this.max), dep: new Float32Array(this.max), n: 0, scene: null };
+    return { m, o, pos, sph, want: new Float32Array(this.max * 4), wrote: new Float32Array(this.max * 4).fill(NaN), ord: new Uint8Array(this.max), dep: new Float32Array(this.max), n: 0, scene: null, show: false };
   }
   // cam: the view's camera (only the pool drawn over roofs needs it: its dots are written far-to-near)
   end(cam) {
@@ -415,8 +438,9 @@ export class TalkDots {
     for (let i = this.merged ? 0 : this.i; i < this.list.length; i++) this.list[i].visible = false;
     const R = this.run; if (!R) return;
     const n = this.merged ? this.i : 0, m = R.m;
+    R.show = n > 0;
     if (!n) { m.visible = false; return; }
-    if (m.parent !== R.scene) R.scene.add(m);
+    if (m.parent !== R.scene) { R.scene.add(m); dotHook(R.scene); }
     m.visible = true;
     const S = dotSource(), W = R.want, O = R.ord, A = R.pos.array, ap = m.position;
     for (let i = 0; i < n; i++) O[i] = i;
