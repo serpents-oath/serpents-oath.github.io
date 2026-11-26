@@ -26,8 +26,9 @@ import { isStaff, isAdmin } from '../online/staffrole.js';
 import { DEV_RPC } from '../online/jobsdev.js';
 import { FIRST_SKILL } from '../skillrules.js';
 import { JOB1_PRICE, feePrice } from '../online/skillecon.js';
-import { SKILLS_V4, BY_ID, CATS, OLD_PATH, RETIRED_V4 } from './index.js';
+import { SKILLS_V4, BY_ID, CATS, OLD_PATH, RETIRED_V4, RETIRED_ROG } from './index.js';
 import { installWA } from './wa/runtime.js'; // (Roy 25.11: the warrior's and the archer's rework, its passives and its server state)
+import { installRog } from './rog/runtime.js'; // (Roy 26.11: the rogue's rework, its passives, its blows' rules and Cheat Death's hour)
 import { convertKit, mergeKits, priceV4, learnProblemV4, standingV4, refundable, ORPHANS, SALMON, successor, ULT_SLOT, cleanKit } from './kit.js';
 import { AUTHORED, isAuthoredV4 } from './skills/index.js';
 import { installRegistry } from './registry.js';
@@ -366,6 +367,7 @@ export async function installSkillsV4(g, { ui } = {}) {
   const V4 = { V, apply, unapply, put, take, learn, why, offers, sync, registry: R, isV4, refreshShops: wrapShops };
   g.sv4 = V4;
   installWA(g, { V, ui, S, toast, rt: () => rt });
+  installRog(g, { S, toast });
   // the hero may have been attached before this file arrived (a fast start): apply now (her saved v4 kit is then rebuilt from
   // her old one: the bar may differ for this session, what she owns does not)
   if (g.hero && J && V.applied == null && (g.hero.skills || []).length) { apply(null); wrapSave(); sync(); }
@@ -383,6 +385,8 @@ DEV_RPC.push((name, a, { row, view, err, g }) => {
     if (!row.sv4) { const kits = Object.values(g.jobs?.kit || {}).flatMap((k) => k?.skills || []); for (const v of refundable(learnt, kits).values()) refund += v; row.sv4 = { refund, at: Date.now() }; }
     // Roy 25.11 (20270101100000_skills_war_arc.sql): a retired warrior / archer skill she bought is paid back at its price, once, and is no longer hers
     { const paid = (row.sv4.wa ||= {}); for (const r of RETIRED_V4) if ((row.learnt || []).includes(r.id) && paid[r.id] == null) { paid[r.id] = row.fees?.[r.id] ?? priceV4old(r); refund += paid[r.id]; } row.learnt = (row.learnt || []).filter((id) => !RETIRED_V4.some((r) => r.id === id)); }
+    // Roy 26.11 (20270102100000_skills_rogue.sql): the rogue's retired ones the same way
+    { const paid = (row.sv4.rog ||= {}); for (const r of RETIRED_ROG) if ((row.learnt || []).includes(r.id) && paid[r.id] == null) { paid[r.id] = row.fees?.[r.id] ?? priceV4old(r); refund += paid[r.id]; } row.learnt = (row.learnt || []).filter((id) => !RETIRED_ROG.some((r) => r.id === id)); }
     const skills = [...new Set([...(row.learnt || []).filter((id) => BY_ID.has(id)), ...(row.learnt || []).map((id) => successor(id)).filter(Boolean)])];
     return { ...view(), refund, skills, orphans: ORPHANS.length };
   }

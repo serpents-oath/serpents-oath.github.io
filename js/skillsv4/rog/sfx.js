@@ -1,0 +1,22 @@
+// ROGUE REWORK (Roy 26.11): the sounds the 32 skills share (synthesised by the game's own audio kit, registry.js addSfx: no file),
+// beside the warrior's and the archer's ../wa/sfx.js (a skill may play those too). Shadow Leap keeps Shade Slip's own sounds.
+export const ROG_SFX = {
+  rog_cut: { rv: .08, f(A, t) { A.nz(t, { type: 'bandpass', q: 1.6, fc: [[0, 1400], [.09, 4200], [.14, 2000]], a: .005, d: .12, v: .3 }); A.metal(t + .02, 2600, [1, 2.3], [.12, .06], [.12, .08], .05); } },
+  rog_cut2: { rv: .08, f(A, t) { A.nz(t, { type: 'bandpass', q: 1.6, fc: [[0, 1800], [.08, 5200], [.13, 2400]], a: .005, d: .11, v: .3 }); A.metal(t + .02, 3100, [1, 2.1], [.12, .06], [.1, .07], .05); } },
+  rog_flask: { rv: .3, f(A, t) { A.metal(t, 3400, [1, 1.7, 2.9], [.25, .15, .1], [.08, .06, .05], .06); A.nz(t + .02, { buf: 'pink', type: 'lowpass', fc: [[0, 2400], [.4, 500]], d: .45, v: .3 }); } },
+  rog_hiss: { rv: .3, f(A, t) { A.nz(t, { type: 'highpass', fc: [[0, 3000], [.6, 1600]], a: .05, d: .6, v: .14 }); } },
+  rog_smoke: { rv: .5, f(A, t) { A.nz(t, { buf: 'pink', type: 'bandpass', q: .7, fc: [[0, 300], [.5, 1200], [.9, 400]], a: .12, d: .9, v: .3 }); } },
+  rog_vanish: { rv: .4, f(A, t) { A.nz(t, { buf: 'pink', type: 'bandpass', q: 1.4, fc: [[0, 3200], [.22, 380]], a: .01, d: .24, v: .3 }); A.tone(t, { w: 'sine', fc: [[0, 880], [.2, 220]], d: .2, v: .06 }); } },
+  rog_appear: { rv: .4, f(A, t) { A.nz(t, { buf: 'pink', type: 'bandpass', q: 1.4, fc: [[0, 380], [.12, 2600]], a: .005, d: .13, v: .28 }); A.tone(t, { w: 'triangle', fc: [[0, 220], [.1, 440]], d: .1, v: .06 }); } },
+  rog_throw: { rv: .15, f(A, t) { A.nz(t, { type: 'bandpass', q: 2.2, fc: [[0, 900], [.18, 3800]], a: .01, d: .2, v: .24 }); } },
+  rog_breath: { rv: .4, f(A, t) { A.nz(t, { buf: 'brown', type: 'bandpass', q: .8, fc: [[0, 600], [.25, 2200], [.6, 700]], a: .05, d: .65, v: .5 }); A.tone(t, { fc: [[0, 120], [.5, 70]], d: .5, v: .2 }); } },
+  rog_mark: { rv: .5, f(A, t) { A.metal(t, 1760, [1, 1.5, 2.01], [.25, .18, .1], [.5, .4, .3], .07); A.tone(t + .05, { w: 'sine', fc: [[0, 660], [.3, 990]], d: .3, v: .08 }); } },
+  rog_poison: { rv: .3, f(A, t) { A.nz(t, { buf: 'pink', type: 'bandpass', q: 3, fc: [[0, 700], [.3, 1300]], a: .03, d: .3, v: .16 }); A.tone(t, { w: 'sine', fc: [[0, 300], [.25, 260]], d: .25, v: .06 }); } },
+  rog_echo: { rv: .8, f(A, t) { A.tone(t, { w: 'sine', fc: [[0, 220], [.6, 110]], d: .7, v: .16 }); A.metal(t + .1, 660, [1, 1.5, 2.4], [.2, .14, .08], [1, .8, .6], .08); } },
+  rog_tick: { rv: .2, f(A, t) { A.metal(t, 2900, [1, 2.2], [.14, .06], [.05, .04], .04); A.nz(t, { type: 'highpass', f: 4200, d: .03, v: .16 }); } },
+  rog_clock: { rv: .6, f(A, t) { for (let i = 0; i < 3; i++) A.metal(t + i * .12, 2200 - i * 300, [1, 2.7], [.25, .1], [.06, .05], .05); A.tone(t + .36, { w: 'sine', fc: [[0, 440], [.4, 880]], d: .4, v: .1 }); } },
+  rog_dome: { rv: .95, f(A, t) { A.tone(t, { fc: [[0, 55], [1.1, 38]], d: 1.2, v: .7 }); A.nz(t, { buf: 'brown', type: 'lowpass', fc: [[0, 200], [.8, 900], [1.2, 150]], a: .2, d: 1.2, v: .6 }); A.tone(t + .2, { w: 'sine', fc: [[0, 1320], [1, 660]], d: 1, v: .05 }); } },
+  rog_revive: { rv: .9, f(A, t) { A.tone(t, { fc: [[0, 80], [.6, 240]], d: .7, v: .5 }); A.metal(t + .3, 990, [1, 1.5, 2, 3], [.3, .25, .2, .1], [1.2, .9, .7, .5], .1); } },
+  rog_inferno: { rv: .9, f(A, t) { A.nz(t, { buf: 'brown', type: 'bandpass', q: .6, fc: [[0, 200], [.5, 1500], [1.2, 350]], a: .1, d: 1.3, v: .8 }); A.tone(t, { fc: [[0, 60], [1, 120]], d: 1.2, v: .5 }); } },
+  rog_pulse: { rv: .7, f(A, t) { A.tone(t, { fc: [[0, 140], [.35, 50]], d: .4, v: .6 }); A.nz(t, { buf: 'brown', type: 'lowpass', fc: [[0, 1600], [.4, 300]], d: .45, v: .6 }); } },
+};

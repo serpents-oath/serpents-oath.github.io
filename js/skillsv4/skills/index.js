@@ -15,12 +15,14 @@ import B10 from './b10.js';
 
 import WA_WAR from './wa_war.js';
 import WA_ARC from './wa_arc.js';
+import ROG from './rog.js';
 import { REWORK_ON } from '../rework.js';
+import { ROG_ON } from '../rework_rog.js';
 import { BY_ID } from '../index.js';
 // Roy 25.11 (rework.js): the warrior's and the archer's 64 take their ids (a kept id's old entry is replaced by the new one);
 // an old warrior / archer id that was retired is no longer in the table (BY_ID has only the live records), so its old entry
 // is dropped here: never registered, cast or sold. ?skillswa=0: the old entries, as before
-const ALL = Object.assign({}, REF, B01, B02, B03, B04, B05, B06, B07, B08, B09, B10, REWORK_ON ? WA_WAR : null, REWORK_ON ? WA_ARC : null);
+const ALL = Object.assign({}, REF, B01, B02, B03, B04, B05, B06, B07, B08, B09, B10, REWORK_ON ? WA_WAR : null, REWORK_ON ? WA_ARC : null, ROG_ON ? ROG : null); // (Roy 26.11: the rogue's 32 the same way, rog.js)
 export const AUTHORED = REWORK_ON ? Object.fromEntries(Object.entries(ALL).filter(([id]) => BY_ID.has(id))) : ALL;
 export const REFERENCE = Object.keys(REF);
 export const isAuthoredV4 = (id) => !!AUTHORED[id]?.run;

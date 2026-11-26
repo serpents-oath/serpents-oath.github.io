@@ -26,13 +26,14 @@ import { SKILLS_V4, BY_ID } from './index.js';
 import { FIXED_CD, PURE_MOBILITY, MOBILITY_CD } from './decisions.js';
 import { AUTHORED } from './skills/index.js';
 import { RW, REWORK_ON, CD_FIXED } from './rework.js';
+import { RRW, ROG_ON, ROG_CD_FIXED } from './rework_rog.js';
 import { castPct } from './curve.js';
 import { loadSheet, drawIcon } from './icons.js';
 import { SHEET } from './atlasmeta.js';
 import { dress } from './vfx.js';
 
 const SRC = { he: 'נלמד אצל מאמן המקצוע', en: "Taught by the job's trainer", es: 'Lo enseña el instructor de la clase' };
-export const fixedCd = (id) => FIXED_CD[id] ?? (REWORK_ON ? CD_FIXED[id] : undefined) ?? (PURE_MOBILITY.includes(id) ? MOBILITY_CD : null); // (CD_FIXED: Roy 25.11's own cooldowns, rework.js)
+export const fixedCd = (id) => FIXED_CD[id] ?? (REWORK_ON ? CD_FIXED[id] : undefined) ?? (ROG_ON ? ROG_CD_FIXED[id] : undefined) ?? (PURE_MOBILITY.includes(id) ? MOBILITY_CD : null); // (CD_FIXED: Roy 25.11's own cooldowns, rework.js)
 
 // the entry as the combat core reads it (skillcat.js's fields) at level L of job `job` (calling: her wizard calling, curve.js CALLING_K)
 export function entryOf(id, L = 1, job = null, calling = null) {
@@ -69,6 +70,7 @@ export function installRegistry(g) {
     if (r.cat === 'MOBILITY' && !(a.e.hits || []).length) s.mobility = true; // (a move that also strikes is an attack: Recoil Strike)
     if (r.passive) { s.passive = true; s.noBar = true; } // (Roy 25.11: a passive is never cast and never sits on the bar: online.js)
     if (r.rework) s.wa = RW.get(id);
+    if (r.rework && r.job === 'rogue') s.rog = RRW.get(id); // (Roy 26.11, rework_rog.js)
     const cd = fixedCd(id);
     if (cd != null) Object.defineProperty(s, 'cd', { get: () => cd, set() { /* fixed by decisions.js */ }, enumerable: true, configurable: true });
     else s.cd = a.e.cd || 0;
