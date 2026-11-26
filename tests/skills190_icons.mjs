@@ -13,8 +13,8 @@ try {
   const reqs = []; page.on('request', (r) => { if (/\.(png|webp|jpe?g)(\?|$)/.test(r.url())) reqs.push(r.url()); });
   const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
   const HTML = '<!doctype html><html><head><meta charset="utf-8"><style>body{margin:8px;background:#0b0910;font:12px sans-serif;color:#e8dcc0}.row{display:flex;gap:4px;align-items:center;margin:2px 0}.lab{width:74px;margin-left:10px}</style></head><body><div id="out"></div></body></html>';
-  await page.route(`http://127.0.0.1:${PORT}/__sv4test`, (rt) => rt.fulfill({ contentType: 'text/html', body: HTML })); // (a page on the server's origin)
-  await page.goto(`http://127.0.0.1:${PORT}/__sv4test`);
+  await page.route(`http://127.0.0.1:${PORT}/__sv4test*`, (rt) => rt.fulfill({ contentType: 'text/html', body: HTML })); // (a page on the server's origin)
+  await page.goto(`http://127.0.0.1:${PORT}/__sv4test?skillswa=0`); // (Roy 25.11: the 193 of the first sheet as they were; the warrior's and the archer's second sheet is tests/skills_wa.mjs ui)
   const r = await page.evaluate(async () => {
     let raf = 0; const rq = window.requestAnimationFrame; window.requestAnimationFrame = (f) => { raf++; return rq(f); };
     const I = await import('/js/skillsv4/icons.js'), X = await import('/js/skillsv4/index.js'), M = await import('/js/skillsv4/atlasmeta.js');
