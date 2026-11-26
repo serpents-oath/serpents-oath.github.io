@@ -537,3 +537,37 @@ Retired (65; never cast or sold again, their ids never reused): 002 Shield Knell
   The dragon forms are an aura of light on her own model (wings, crown, embers), not a model swap: Roy's eye decides if a real
   dragon model is wanted. Icons: 15 reused, the rest composed from the game's own sheet by the tool (`icons_data.js`: 'adapt' /
   'new'); every composed icon waits for Roy's eye.
+
+### Server (run BEFORE publishing the build)
+`server/supabase/migrations/20270101100000_skills_war_arc.sql` (generated: `node tools/skills_wa_sql.mjs`, `--check`; in
+`setup.sql`). One file, re-runnable, after every earlier migration:
+- `private.skill_v4_source`: the 64 rows in, the 65 retired rows out (`private.skill_wa_retired` keeps their ids and prices).
+- `private.skill_v4_legacy` / `skill_v4_orphan`: 36 pre-v4 ids whose successor is retired become orphans (paid back, not converted).
+- `public.skills_v4_sync`: a refund is owed once a SKILL (`skill_v4_refund`'s key), so a character converted before today is paid
+  for what was retired today and for nothing twice.
+- `public.learn_v4_skill`: the same rules; it also writes `private.skill_wa_learnt` (her level at the purchase) and answers
+  `learnt_level`.
+- `public.skills_wa_state(p_id, p_rev)` -> `{learnt_at, forms}`; `public.skills_wa_form(p_id, p_rev, p_form, p_done)` rolls the
+  dragon colour once (`private.skill_wa_form`), `revealed` only after the page reports the reveal's end.
+An older page on the new SQL keeps working (it asks for nothing new); the new page on the OLD SQL would offer skills the server
+refuses (`SKILL_NOT_SOLD`): hence SQL first. The page's stand-in for the dev start is in `online.js` and `wa/runtime.js` (`DEV_RPC`).
+`tools/skillsv4_sql.mjs` (batch 0) still writes the state before this rework (`tools/skillsv4_pre_wa.mjs`).
+
+### Tests
+- `tests/skills_wa_data.mjs` (node): the two tables against Roy's numbers (counts, levels, hits, ticks, caps, durations, cooldowns).
+- `tests/skills_wa.mjs` (browser, the dev start): UI (8/8/8/6/2, registered, icon, text, passives never on the bar or cast),
+  locks (each refused one level under), every skill learnt through the trainer's rule and cast once on pinned foes
+  (`tests/skills_wa_cases.mjs`: blows, ticks, target caps, guaranteed criticals, cooldown, the effect itself), the passives.
+  `SHOTS=dir NODRAW=0` also saves a picture and counts the draws a cast adds.
+- `tests/skills_wa_sql.mjs` (local Postgres): the migration on top of a database with characters from before it.
+- The old batch tests (`skillsv4_b01..b10`, `_wiring`, `_net`, `_ticks`, `_sql`, `skills190_data`) describe the kits before the
+  rework and run with `?skillswa=0` / `tools/skillsv4_pre_wa.mjs`.
+
+### Open (Roy's call)
+- Every `TBD` in `wa/war_data.js` / `wa/arc_data.js` (reaches, radii, BEU, the cooldowns Roy's document leaves open).
+- The damage cap's data (`capdata.js`, `curvedata.js`: Roy 21.11) was NOT regenerated: `tools/skill_pct.mjs --write` retunes every
+  profession together and would move the rogue's and the wizard's numbers (up to -31% at some levels). With the old data the new
+  kits sit inside the cap except the archer's regular skill at level 77 (89.7% for a 90-96% target); `--check` reports "stale".
+- The rogue (8 / 8 / 8 / 8 / 8) and the wizard (8 shared, then 8 / 8 / 8 / 8 a calling) keep their kits until their documents
+  arrive: against the new budget they hold 2 skills too many in job 4 and 6 too many in job 5 a path.
+
