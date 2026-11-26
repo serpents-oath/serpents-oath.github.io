@@ -14,9 +14,10 @@ import { DATA, MANIFEST_VERSION } from './data.js';
 import { NAMES } from './names.js';
 import { REPLACES, NOT_A_SLOT } from './legacy.js';
 import { CATEGORY_FIX, LEVEL_FIX, DESIGN } from './decisions.js';
+import { REWORK, REWORK_ON, REWORK_JOBS, RW, BUDGET } from './rework.js';
 
 export { MANIFEST_VERSION };
-export const CATS = ['STRIKE', 'AOE', 'BUFF', 'DEBUFF', 'CONTROL', 'GUARD', 'MOBILITY', 'HEAL', 'ULTIMATE'];
+export const CATS = ['STRIKE', 'AOE', 'BUFF', 'DEBUFF', 'CONTROL', 'GUARD', 'MOBILITY', 'HEAL', 'SUMMON', 'PASSIVE', 'ULTIMATE']; // (SUMMON, PASSIVE: Roy 25.11, rework.js)
 export const JOBS = ['warrior', 'archer', 'rogue', 'mage'];
 export const PATHS = ['damage', 'support'];
 // the levels each job tier opens at (= js/online/jobt1data.js TIER_START / balance.js TIER_LEVEL) and the last level of the game
@@ -36,7 +37,20 @@ const eff = DATA.map((r) => {
   const groups = new Map(); for (const r of eff) if (r.tier) { const k = `${r.job}/${r.path ?? '-'}/${r.tier}`; (groups.get(k) || groups.set(k, []).get(k)).push(r); }
   for (const g of groups.values()) if (g.some((r) => LEVEL_FIX[r.id] != null)) [...g].sort((a, b) => a.lvl - b.lvl).forEach((r, i) => { r.slot = i + 1; });
 }
-export const SKILLS_V4 = Object.freeze(eff.map((r) => Object.freeze(r)));
+// Roy 25.11 (rework.js): the warrior's and the archer's 32 + 32 take the place of their manifest records. A kept id (the same
+// idea) keeps its old `replaces`; every other old warrior / archer record is RETIRED_V4 (never in SKILLS_V4: not shown, sold,
+// cast or converted to; the server pays it back). manifest: its record before (the icon's cell, the old name)
+const OLD_WA = REWORK_ON ? eff.filter((r) => REWORK_JOBS.includes(r.job)) : [];
+const reworked = REWORK_ON ? REWORK.map((w) => {
+  const old = OLD_WA.find((r) => r.id === w.id) || null, tierRows = REWORK.filter((x) => x.job === w.job && x.tier === w.tier);
+  return { id: w.id, ico: 'ICO-' + w.id.slice(4), en: w.name.en, job: w.job, path: null, tier: w.tier, cat: w.cat, category: w.cat, categoryManifest: old?.categoryManifest ?? null, lvl: w.lvl, lvlManifest: old?.lvlManifest ?? null,
+    slot: tierRows.indexOf(w) + 1, slotManifest: old?.slotManifest ?? null, order: tierRows.indexOf(w) + 1, buff: w.cat === 'BUFF', buffManifest: old?.buffManifest ?? null, power: w.power,
+    file: `icons/ICO-${w.id.slice(4)}_${w.name.en.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '')}.png`, desc: w.e.desc.he, jobHe: old?.jobHe ?? null, n: +w.id.slice(4), name: w.name,
+    replaces: old ? old.replaces : Object.freeze([]), spec: w.spec, types: w.types, passive: w.passive, rework: true, manifest: old ? Object.freeze({ en: old.en, lvl: old.lvl, cat: old.cat }) : null };
+}) : [];
+export const RETIRED_V4 = Object.freeze(OLD_WA.filter((r) => !RW.has(r.id)).map((r) => Object.freeze(r)));
+export const isRetiredV4 = (id) => RETIRED_V4.some((r) => r.id === id);
+export const SKILLS_V4 = Object.freeze([...eff.filter((r) => !OLD_WA.includes(r)), ...reworked].sort((a, b) => a.n - b.n).map((r) => Object.freeze(r)));
 export const BY_ID = new Map(SKILLS_V4.map((r) => [r.id, r]));
 export const BY_OLD = new Map(SKILLS_V4.flatMap((r) => r.replaces.map((o) => [o, r])));
 export const skillV4 = (id) => BY_ID.get(id) || null;
@@ -47,13 +61,16 @@ export const tierSkills = (job, tier, path = null) => SKILLS_V4.filter((r) => r.
 export const learnableV4 = (job, lvl, path = null) => SKILLS_V4.filter((r) => (r.job === null || (r.job === job && (r.path === null || r.path === path))) && r.lvl <= lvl);
 export { NOT_A_SLOT };
 
-// the manifest's own shape, checked (tests/skills190_data.mjs runs it; returns the problems, [] = all hold)
+// the table's own shape, checked (tests/skills190_data.mjs runs it; returns the problems, [] = all hold). The manifest's 193, of
+// which the warrior's and the archer's (40 + 40) are Roy 25.11's 32 + 32 (rework.js BUDGET: 8 / 8 / 8 / 6 / 2); the rogue and the
+// wizard keep 8 a tier until their own documents come
 export function validateV4(list = SKILLS_V4) {
   const bad = [], need = (c, m) => { if (!c) bad.push(m); };
-  need(list.length === 193, `193 skills (has ${list.length})`);
-  list.forEach((r, i) => {
-    const id = `SKL-${String(i).padStart(3, '0')}`;
-    need(r.id === id, `${r.id}: expected ${id} at ${i}`);
+  const want = REWORK_ON ? 193 - 80 + REWORK.length : 193;
+  need(list.length === want, `${want} skills (has ${list.length})`);
+  need(new Set(list.map((r) => r.id)).size === list.length, 'every id once');
+  list.forEach((r) => {
+    need(/^SKL-\d{3}$/.test(r.id) && r.n === +r.id.slice(4), `${r.id}: id`);
     need(r.ico === 'ICO-' + r.id.slice(4), `${r.id}: icon id ${r.ico}`);
     need(new RegExp(`^icons/${r.ico}_[a-z0-9_]+\\.png$`).test(r.file), `${r.id}: icon file ${r.file}`);
     need(CATS.includes(r.cat), `${r.id}: category ${r.cat}`);
@@ -67,11 +84,13 @@ export function validateV4(list = SKILLS_V4) {
   const groups = new Map();
   for (const r of list) if (r.tier) { const k = `${r.job}/${r.path ?? '-'}/${r.tier}`; (groups.get(k) || groups.set(k, []).get(k)).push(r); }
   for (const [k, g] of groups) {
-    need(g.length === 8, `${k}: 8 skills (has ${g.length})`);
-    need(new Set(g.map((r) => r.slot)).size === g.length && g.every((r) => r.slot >= 1 && r.slot <= 8), `${k}: slots 1-8 once each`);
+    const [job, , tier] = k.split('/'), rwk = REWORK_ON && REWORK_JOBS.includes(job), n = rwk ? BUDGET[+tier] : 8;
+    need(g.length === n, `${k}: ${n} skills (has ${g.length})`);
+    need(new Set(g.map((r) => r.slot)).size === g.length && g.every((r) => r.slot >= 1 && r.slot <= n), `${k}: slots 1-${n} once each`);
     const bySlot = [...g].sort((a, b) => a.slot - b.slot);
-    need(bySlot.every((r, i) => !i || r.lvl > bySlot[i - 1].lvl), `${k}: levels rise with the slot`);
-    need(g.filter((r) => r.cat === 'ULTIMATE').length === (+k.split('/')[2] >= 2 ? 1 : 0), `${k}: one ultimate from job 2 (none in job 1)`);
+    need(bySlot.every((r, i) => !i || (rwk ? r.lvl >= bySlot[i - 1].lvl : r.lvl > bySlot[i - 1].lvl)), `${k}: levels rise with the slot`); // (the rework: several skills may open at one level)
+    if (!rwk) need(g.filter((r) => r.cat === 'ULTIMATE').length === (+tier >= 2 ? 1 : 0), `${k}: one ultimate from job 2 (none in job 1)`);
+    else need(g.filter((r) => r.cat === 'ULTIMATE').length === (+tier >= 2 && +tier <= 4 ? 1 : 0), `${k}: one ultimate in jobs 2-4 (Roy 25.11: job 5's two are not typed ultimate)`);
   }
   for (const j of JOBS) for (let t = 1; t <= 5; t++) for (const p of j === 'mage' && t >= 2 ? PATHS : [null]) need(groups.has(`${j}/${p ?? '-'}/${t}`), `${j}/${p ?? '-'}/${t}: missing`);
   const olds = list.flatMap((r) => r.replaces);

@@ -108,6 +108,8 @@ const SEA_BREAK = new Set(['chase', 'windup', 'attack', 'aim', 'feat', 'mab', 'l
 const angDiff = (a, b) => { let d = Math.abs(a - b) % (Math.PI * 2); return d > Math.PI ? Math.PI * 2 - d : d; };
 const sfx = (n, alt, o) => { if (audio.has ? audio.has(n) : true) audio.sfxPlay(n, o); else if (alt) audio.sfxPlay(alt, o); };
 const LOUD = 1.3; // her swings and the blows they land ring 30% louder (Roy, round 15; skills.js does the same for skills)
+// Roy 25.11 (online, Veil of Misdirection): a veiled monster aims at a point off its target, drifting round it (one vector a monster, made once)
+function waBlindPoint(e, tgt) { const b = e._waBp || (e._waBp = tgt.pos.clone()), a = (e._waBa || 0) + e.g.time * (e._waBw || 1.1), r = e._waBr || 3.2; return b.set(tgt.pos.x + Math.sin(a) * r, tgt.pos.y, tgt.pos.z + Math.cos(a) * r); }
 const NO_SHIELD = .85 * .4; // a guard with no shield (a parry on the haft or the blades) stops 60% less than a shield's (Roy)
 const BASH_RANGE = 1.1; // the wand's close bash: a foe this near (past its radius)
 const SKILL_WALK = 1; // she walks through any skill (round 31, Roy: at her full pace; the cyclone sets its own, skill.move)
@@ -1004,6 +1006,7 @@ export class Enemy extends Actor {
     return n;
   }
   moveBy(dx, dz) {
+    if (this._waRev > this.g.time && !this._waPush) { dx = -dx; dz = -dz; } // (Roy 25.11 online, Reversal Shot: it walks the opposite way to the one it means to)
     const w = this.g.world, ox = this.pos.x, oz = this.pos.z, oy = this.pos.y;
     if (this.T.aquatic && w.depthAt(ox + dx, oz + dz) < .15 && w.depthAt(ox + dx, oz + dz) <= w.depthAt(ox, oz)) return false; // round 33: a sea thing stays in the sea
     let r = super.moveBy(dx, dz);
@@ -1240,7 +1243,7 @@ export class Enemy extends Actor {
     this.flinch = Math.max(0, this.flinch - dt * 1.4);
     if (this.knock.lengthSq() > .001) { this.moveBy(this.knock.x * dt, this.knock.z * dt); this.knock.multiplyScalar(Math.pow(.003, dt)); }
     const sp = 1 - this.slow;
-    const tgt = this.target(); const tp = tgt ? tgt.pos : this.home;
+    const tgt = this.target(); const tp = tgt ? (this._waBlind > this.g.time ? waBlindPoint(this, tgt) : tgt.pos) : this.home; // (_waBlind: Roy 25.11 online, Veil of Misdirection)
     const d = tgt ? Math.hypot(tp.x - this.pos.x, tp.z - this.pos.z) : 999;
     const anim = this.anim; anim.moving = false; anim.windup = -1; anim.attackT = -1; anim.speed = sp; anim.flinch = this.flinch; anim.fly = this.flying;
     anim.feat = null; anim.lurk = this.state === 'lurk' ? 1 : 0; anim.mode = this.state;
@@ -1655,6 +1658,7 @@ export class Enemy extends Actor {
     if (this.wallUntil > g.time && from && angDiff(angTo(this.pos, from), this.facing) < 1.4) { amount *= this.wallK ?? .2; sfx('deflect', 'clang', { vol: .7 }); } // behind the shield wall
     if (this.skinUntil > g.time) amount *= this.skinK ?? .65; // Roy 20.11: its stone skin (species/patterns.js BUFFS)
     if (this.marked > g.time) amount *= 1.25;
+    if (this._waVuln > g.time) amount *= this._waVulnK || 1.1; // (Roy 25.11 online, Threads of the Hunt: +10% damage taken, never stacked)
     // a shell, a shield wall or a golden hide: a light blow from in front mostly glances off (a heavy blow, a skill, or
     // one from the side or behind goes in)
     const Gd = this.T.guard;

@@ -12,6 +12,7 @@ import { blockedAt, losClear, alive, tierOf } from './skillcore.js';
 import { hitR } from './hitbox.js'; // Roy 13.11: the monsters' hitbox x1.3 (her hit tests only)
 
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+export const SURE_CRIT = 10; // (a guaranteed critical blow: over any crit chance, also a lowered one)
 const regular = (h) => !h.cond || h.cond === 'full' || h.cond === 'counter';
 
 export function runStd(c, H = {}) {
@@ -88,7 +89,7 @@ export function resolveHit(c, h, i, shared, carriesDot, forced, tk = null) {
   foes.forEach((f, idx) => {
     let beu = h.beu * (h.falloff ? (1 - h.falloff) ** idx : 1);
     if (h.bonusDebuffed && (core.statusOn(f).length || f.slowT > 0 || f.marked > c.g.time)) beu *= 1 + h.bonusDebuffed;
-    if (core.strike(c, f, beu, { set, phase: h.phase, from: ctr, heavy: !!h.heavy, tick: tk?.tick, gap: tk?.gap, at: tk?.at })) struck.push(f);
+    if (core.strike(c, f, beu, { set, phase: h.phase, from: ctr, heavy: !!h.heavy, tick: tk?.tick, gap: tk?.gap, at: tk?.at, critAdd: h.crit ? SURE_CRIT : 0 })) struck.push(f); // (h.crit: a guaranteed critical blow, Roy 25.11 online warrior / archer)
   });
   if (!c.primary && struck.length) c.primary = struck[0];
   if (e.heal?.leech && struck.length) { const p = c.p, mx = c.g.hero?.maxHp || 100, cap = mx * (e.heal.cap || .1); c.leech = c.leech || 0; const add = Math.min(cap - c.leech, struck.length * h.beu * c.k * 6 * e.heal.leech); if (add > 0) { c.leech += add; p.hp = Math.min(mx, p.hp + add); } }

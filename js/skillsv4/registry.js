@@ -25,12 +25,14 @@ import { v4K, crowdK, pctK, v4DmgMul } from './curve.js';
 import { SKILLS_V4, BY_ID } from './index.js';
 import { FIXED_CD, PURE_MOBILITY, MOBILITY_CD } from './decisions.js';
 import { AUTHORED } from './skills/index.js';
+import { RW, REWORK_ON, CD_FIXED } from './rework.js';
+import { castPct } from './curve.js';
 import { loadSheet, drawIcon } from './icons.js';
 import { SHEET } from './atlasmeta.js';
 import { dress } from './vfx.js';
 
 const SRC = { he: 'נלמד אצל מאמן המקצוע', en: "Taught by the job's trainer", es: 'Lo enseña el instructor de la clase' };
-export const fixedCd = (id) => FIXED_CD[id] ?? (PURE_MOBILITY.includes(id) ? MOBILITY_CD : null);
+export const fixedCd = (id) => FIXED_CD[id] ?? (REWORK_ON ? CD_FIXED[id] : undefined) ?? (PURE_MOBILITY.includes(id) ? MOBILITY_CD : null); // (CD_FIXED: Roy 25.11's own cooldowns, rework.js)
 
 // the entry as the combat core reads it (skillcat.js's fields) at level L of job `job` (calling: her wizard calling, curve.js CALLING_K)
 export function entryOf(id, L = 1, job = null, calling = null) {
@@ -41,7 +43,10 @@ export function entryOf(id, L = 1, job = null, calling = null) {
   // Roy 21.11: the curve's k, put on the damage target and cap (curve.js pctK: one factor a job and level puts her regular skill
   // on 95% of an on-level foe's HP; no regular skill above 95%, no signature / ultimate one above 110%)
   e.k = pctK(tierK(Math.max(L, r.lvl), tier) * (JOB_MUL[j] || 1) * v4K(j, Math.max(L, r.lvl), tier, r.path, calling), e.budget, v4DmgMul(r, d), j, L, r, calling);
-  e.mana = r.cat === 'ULTIMATE' ? 250 : manaFor(d.cost || 0, Math.max(L, r.lvl), tier);
+  // Roy 25.11 (rework.js pct, Dominion of Flying Blades): one cast takes that share of an on-level standard monster's HP at the
+  // reference, by the same scaling (never more than its cap above)
+  { const w = REWORK_ON ? RW.get(id) : null; if (w?.pct) { const one = castPct(1, e.budget, v4DmgMul(r, d), j, Math.max(L, r.lvl)); if (one > 0) e.k = Math.min(e.k, w.pct / one); } }
+  e.mana = r.cat === 'ULTIMATE' ? 250 : r.passive ? 0 : manaFor(d.cost || 0, Math.max(L, r.lvl), tier);
   e.cdS = fixedCd(id) ?? (d.cd || .01);
   if (r.cat === 'ULTIMATE') e.ult = tier;
   return e;
@@ -61,13 +66,16 @@ export function installRegistry(g) {
     if (r.cat === 'ULTIMATE') { s.ult = true; s.ultTier = r.tier; }
     if (a.e.fx2d !== undefined) s.fx2d = a.e.fx2d; // (fx2d.js's 2D layer on her cast: 'full' by default, 'flare', false)
     if (a.e.heal) s.heal = true; // (skillrules.js: a heal with no damage keeps its cooldown, a blessing's rule)
-    if (r.cat === 'MOBILITY') s.mobility = true;
+    if (r.cat === 'MOBILITY' && !(a.e.hits || []).length) s.mobility = true; // (a move that also strikes is an attack: Recoil Strike)
+    if (r.passive) { s.passive = true; s.noBar = true; } // (Roy 25.11: a passive is never cast and never sits on the bar: online.js)
+    if (r.rework) s.wa = RW.get(id);
     const cd = fixedCd(id);
     if (cd != null) Object.defineProperty(s, 'cd', { get: () => cd, set() { /* fixed by decisions.js */ }, enumerable: true, configurable: true });
     else s.cd = a.e.cd || 0;
     SKILLS[id] = s; // (weapons.js's table applies skillrules.js: mana x.5, an attack's cooldown 0 and damage x.8, a blessing's cd x.8)
     PACKS[id] = { run: (c) => a.run(dress(c)) }; // (dress: the old skills' language on its kit view, vfx.js, v4look A4 / A5)
     if (a.e.pv) POSE_VAR[id] = a.e.pv; // (e.pv: its own way of playing a shared pose, posevar.js / models.js poseVar; sent to the others as 'pose~pv')
+    if (r.passive) { addCast(id, () => null); continue; }
     addCast(id, (gg, p, sk, tgt) => { const c = castCatalog(gg, sk.id, tgt, !sk.onMove); if (!sk.onMove) p.castSerial = c.serial; return null; });
     for (const [n, def] of Object.entries(a.sfx || {})) { addSfx(n, def); if (!SFX_NAMES.includes(n)) SFX_NAMES.push(n); }
   }

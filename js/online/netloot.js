@@ -38,6 +38,7 @@ export function installNetLoot(g, rt) {
   const stats = { made: 0, shown: 0, picked: 0, lost: 0, sent: 0, muted: 0 };
   const personal = (id) => quest > 0 || ['quest', 'key'].includes(ITEMS[id]?.kind);
   const mayPick = (L) => { const N = L.net; if (!N || N.o === me()) return true; if (now() - N.t0 >= LOOT.own * 1000) return true; return !!(N.pt && N.pt === party()); };
+  g.lootMayPick = mayPick; // (Roy 25.11, the archer's gatherers: they fetch only what she may pick up)
 
   // the wrappers: a kill's drops are sent, a quest's are not; a net drop picked up is claimed first
   function hook() {
