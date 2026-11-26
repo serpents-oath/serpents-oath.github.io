@@ -109,6 +109,68 @@ function swapShadow(L) {
   const sh = L.shadow; sh.updateMatrices(L);
   gather(sh.camera, sh.getFrustum());
   merge(SETS_S, shownS, true);
+  if (TERRSH.on) terrMerge(TSS, sh.camera, sh.getFrustum(), shownS);
+}
+// TERRSH (towns2, Roy 26.11: FPS drops in the masters' towns; a town's ground was 4-6 draws in the view and 5-6 more in the
+// sun's pass, one a 64 m chunk): the chunks' ground meshes that three would draw (shown, on layer 0, in the camera's frustum
+// by three's own test; for the sun's pass the casting ones in the shadow camera's) are drawn as one mesh holding all their
+// triangles. A chunk's ground stands at the world's origin with its vertices in world metres (chunks.js Chunk.make), so
+// the joined copy holds the very same numbers (every attribute, as the chunk has it) under the same identity matrix, with
+// the same material and shadow flags: the same pixels, and the same depths in the map (only the order of opaque draws
+// that share no pixel changes). Copied again only when the set of chunks changes. ?terrsh=0: a draw a chunk, as before
+export const TERRSH = { on: !(typeof location !== 'undefined' && /[?&]terrsh=0\b/.test(location.search)), sets: 0, members: 0, copies: 0 };
+const TSV = { L: [], sig: -1, im: null, cap: 0, icap: 0, cast: false }, TSS = { L: [], sig: -1, im: null, cap: 0, icap: 0, cast: true };
+const OBS = THREE.Object3D.prototype.onBeforeShadow, ORB = THREE.Object3D.prototype.onBeforeRender;
+function okGround(o, cast) {
+  if (!o || !o.isMesh || !o.userData.terrain || !o.visible || (cast && !o.castShadow) || o.layers.mask !== 1 || o.children.length || o.isInstancedMesh || o.renderOrder !== 0) return false;
+  const m = o.material, g = o.geometry; if (!m || Array.isArray(m) || !m.visible || m.transparent || o.customDepthMaterial || o.onBeforeShadow !== OBS || o.onBeforeRender !== ORB) return false;
+  if (!g.index || g.drawRange.start !== 0 || g.drawRange.count !== Infinity || g.morphAttributes?.position || !g.attributes.position || g.attributes.position.itemSize !== 3 || g.groups.length) return false;
+  return isId(o.matrixWorld);
+}
+function terrMerge(T, cam, fr, out) {
+  const L = T.L; L.length = 0; let mat = null, cs = false, rs = false;
+  for (const ch of MGR.chunks.values()) {
+    const gr = ch.group; if (!gr || !gr.visible || gr.parent !== SCENE || !gr.layers.test(cam.layers) || !isId(gr.matrixWorld)) continue;
+    const o = ch.mesh; if (!o || o.parent !== gr || !okGround(o, T.cast)) continue;
+    if (mat === null) { mat = o.material; cs = o.castShadow; rs = o.receiveShadow; } else if (o.material !== mat || o.castShadow !== cs || o.receiveShadow !== rs) continue; // (one material and the same flags: all of them, as built)
+    if (o.frustumCulled && !fr.intersectsObject(o)) continue; // (three's own test: what it would draw)
+    L.push(o);
+  }
+  if (L.length < 2) return;
+  const g0 = L[0].geometry; let sig = (mat.id * 31 + L.length) % 1e9; // (no string a frame)
+  for (let i = 0; i < L.length; i++) { const g = L[i].geometry; if (!sameAttrs(g, g0)) return; sig = (sig * 31 + g.id) % 1e9; sig = (sig * 31 + g.attributes.position.version) % 1e9; sig = (sig * 31 + g.index.version) % 1e9; }
+  if (sig !== T.sig || !T.im) { terrBuild(T, L); T.sig = sig; }
+  const im = T.im; im.material = mat; im.castShadow = T.cast; im.receiveShadow = rs;
+  for (let i = 0; i < L.length; i++) { L[i].visible = false; hid.push(L[i]); }
+  im.visible = true; out.push(im); TERRSH.sets++; TERRSH.members += L.length;
+}
+function sameAttrs(g, g0) { // (the same attributes, kinds and sizes as the first chunk's; the shadow copy needs the positions only)
+  const A = g.attributes, B = g0.attributes; let n = 0;
+  for (const k in B) { const a = A[k], b = B[k]; n++; if (!a || a.itemSize !== b.itemSize || a.normalized !== b.normalized || a.array.constructor !== b.array.constructor || a.isInterleavedBufferAttribute || a.count !== a.array.length / a.itemSize) return false; }
+  for (const k in A) n--; return n === 0;
+}
+function terrBuild(T, L) {
+  let nv = 0, ni = 0; for (const o of L) { nv += o.geometry.attributes.position.count; ni += o.geometry.index.count; }
+  const g0 = L[0].geometry, names = T.cast ? ['position'] : Object.keys(g0.attributes); let im = T.im;
+  if (!im || T.cap < nv || T.icap < ni || (!T.cast && names.some((k) => !im.geometry.attributes[k]))) {
+    if (im) { im.removeFromParent(); im.geometry.dispose(); }
+    T.cap = Math.ceil(nv * 1.5); T.icap = Math.ceil(ni * 1.5);
+    const g = new THREE.BufferGeometry();
+    for (const k of names) { const b = g0.attributes[k]; g.setAttribute(k, new THREE.BufferAttribute(new b.array.constructor(T.cap * b.itemSize), b.itemSize, b.normalized)); }
+    g.setIndex(new THREE.BufferAttribute(T.cap > 65535 ? new Uint32Array(T.icap) : new Uint16Array(T.icap), 1));
+    im = T.im = new THREE.Mesh(g, L[0].material); im.name = 'terrsh'; im.userData.vmProxy = true; im.matrixAutoUpdate = false; im.frustumCulled = false;
+    im.visible = false; im.raycast = () => {}; ROOT.add(im);
+  }
+  const g = im.geometry, I = g.index.array; let v = 0, k = 0;
+  for (const o of L) {
+    const G = o.geometry, x = G.index.array, c = G.attributes.position.count;
+    for (const n of names) { const a = G.attributes[n]; g.attributes[n].array.set(a.array.subarray(0, c * a.itemSize), v * a.itemSize); }
+    for (let i = 0; i < x.length; i++) I[k + i] = x[i] + v;
+    v += c; k += x.length;
+  }
+  for (const n of names) { g.attributes[n].needsUpdate = true; g.attributes[n].clearUpdateRanges(); g.attributes[n].addUpdateRange(0, v * g.attributes[n].itemSize); }
+  g.index.needsUpdate = true; g.index.clearUpdateRanges(); g.index.addUpdateRange(0, k); g.setDrawRange(0, k);
+  TERRSH.copies++;
 }
 function merge(SS, out, cast) {
   for (const [k, L] of groups) {
@@ -126,6 +188,7 @@ function swapIn(cam) {
   gather(cam);
   vegStats.sets = 0; vegStats.members = 0;
   merge(SETS, shown, false);
+  if (TERRSH.on) terrMerge(TSV, cam, _fr, shown);
 }
 function restore() { for (let i = 0; i < hid.length; i++) hid[i].visible = true; hid.length = 0; }
 function post() {

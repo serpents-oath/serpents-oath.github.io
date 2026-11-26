@@ -352,11 +352,63 @@ function onTopMats() {
   }
   return topMats;
 }
+// DOTRUN (towns2, Roy 26.11: FPS drops in the masters' towns; a square drew 10 talk dots = 20 draws): all of a pool's dots are
+// one mesh and one ink hull (2 draws a pool, whatever the count): each dot's 60 vertices written at its place into one
+// buffer, relative to an anchor near them (small numbers: the same sub-pixel accuracy as a mesh's own matrix), with the
+// same two materials, turn (45 degrees) and size as the single meshes. A dot holds still, so the buffer is rewritten only
+// for a dot that moved (a walking townsman's) or when the set changes; the pool that draws over roofs (depth test off) is
+// written far-to-near, the order three drew the single meshes in. ?dotrun=0: a mesh and a hull per dot, as before.
+export const DOTRUN = { on: !(typeof location !== 'undefined' && /[?&]dotrun=0\b/.test(location.search)), writes: 0 };
+const DOTPOOLS = new Set();
+// for the tests (perf166 towns, lever dotrun): the switch set while the world is held, every pool's dots put again as they stand
+export function dotRunSet(on) {
+  DOTRUN.on = !!on;
+  for (const P of DOTPOOLS) { const L = P.shown(), sc = P.scene; P.begin(); if (sc) for (const d of L) P.put(sc, d[0], d[1], d[2], d[3]); P.end(P.cam); }
+}
+// A pool's one mesh is bounded by all its dots, so three would draw it while any part of that box is in view, where the
+// single dots, each culled by its own bounds, drew nothing (a town's house front: +2 draws). So for each render of the scene
+// (scene.onBeforeRender: the camera's matrices as three is about to cull with them) it is shown only when at least one dot's
+// own bounds (the single mesh's sphere, centred on the dot, its radius grown by the centre's offset) are in that camera's view.
+const _dfr = new THREE.Frustum(), _dpm = new THREE.Matrix4(), _dsp = new THREE.Sphere(), DOTSCENES = new WeakSet();
+let dotRad = -1;
+function dotsSeen(scene, cam) {
+  if (!cam || !cam.isCamera) return;
+  let fr = null;
+  for (const P of DOTPOOLS) {
+    const R = P.run; if (!R || !R.show || R.scene !== scene) continue;
+    if (!fr) { fr = _dfr; fr.setFromProjectionMatrix(_dpm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse), cam.coordinateSystem, cam.reversedDepth); }
+    if (dotRad < 0) { const b = talkDotGeo().boundingSphere || (talkDotGeo().computeBoundingSphere(), talkDotGeo().boundingSphere); dotRad = b.radius + b.center.length(); }
+    const W = R.want; let seen = false;
+    for (let i = 0; i < R.n && !seen; i++) { const k = i * 4; _dsp.center.set(W[k], W[k + 1], W[k + 2]); _dsp.radius = dotRad * W[k + 3]; seen = fr.intersectsSphere(_dsp); }
+    R.m.visible = seen;
+  }
+}
+function dotHook(scene) {
+  if (DOTSCENES.has(scene)) return; DOTSCENES.add(scene);
+  const prev = scene.onBeforeRender;
+  scene.onBeforeRender = function (r, s, cam, rt) { prev.call(this, r, s, cam, rt); if (DOTRUN.on) dotsSeen(this, cam); };
+}
+const DOT_TURN = Math.PI / 4, DOT_FAR = 48; // (m from the anchor before it is moved: metres as float32 stay exact to ~4 um)
+let dotSrc = null;
+function dotSource() { // the dot's vertices and hull normals turned as the single mesh was (rotation.y = 45 degrees), once
+  if (dotSrc) return dotSrc;
+  const g = talkDotGeo(), h = hullGeo(g), p = g.attributes.position, n = h.attributes.normal, c = Math.cos(DOT_TURN), s = Math.sin(DOT_TURN), N = p.count;
+  const P = new Float64Array(N * 3), H = new Float32Array(N * 3);
+  for (let i = 0; i < N; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), nx = n.getX(i), ny = n.getY(i), nz = n.getZ(i);
+    P[i * 3] = x * c + z * s; P[i * 3 + 1] = y; P[i * 3 + 2] = -x * s + z * c;
+    H[i * 3] = nx * c + nz * s; H[i * 3 + 1] = ny; H[i * 3 + 2] = -nx * s + nz * c;
+  }
+  h.dispose();
+  return (dotSrc = { N, P, H, C: g.attributes.color.array });
+}
 export class TalkDots {
-  constructor(max = 14, { onTop = false } = {}) { this.max = max; this.list = []; this.i = 0; this.onTop = onTop; }
-  begin() { this.i = 0; }
+  constructor(max = 14, { onTop = false } = {}) { this.max = max; this.list = []; this.i = 0; this.onTop = onTop; this.run = null; this.scene = null; this.cam = null; this.merged = DOTRUN.on; DOTPOOLS.add(this); }
+  begin() { this.i = 0; this.merged = DOTRUN.on; }
   put(scene, x, y, z, s = 1) {
     if (this.i >= this.max) return;
+    this.scene = scene;
+    if (this.merged) { const R = this.run || (this.run = this.build()), k = this.i++ * 4; R.want[k] = x; R.want[k + 1] = y; R.want[k + 2] = z; R.want[k + 3] = s; R.scene = scene; return; }
     let m = this.list[this.i];
     if (!m) {
       m = inked(talkDotGeo()); m.rotation.y = Math.PI / 4; m.userData.mark = true; this.list.push(m);
@@ -366,6 +418,64 @@ export class TalkDots {
     if (m.parent !== scene) scene.add(m);
     m.visible = true; m.position.set(x, y, z); m.scale.setScalar(s);
   }
-  end() { for (let i = this.i; i < this.list.length; i++) this.list[i].visible = false; }
+  // the one mesh of the pool: `max` dots' room, the colours and hull normals (the same for every dot) written once
+  build() {
+    const S = dotSource(), n = this.max * S.N, pos = new THREE.BufferAttribute(new Float32Array(n * 3), 3), col = new Float32Array(n * 3), nor = new Float32Array(n * 3);
+    for (let d = 0; d < this.max; d++) { col.set(S.C, d * S.N * 3); nor.set(S.H, d * S.N * 3); }
+    pos.setUsage(THREE.DynamicDrawUsage);
+    const gf = new THREE.BufferGeometry(), gh = new THREE.BufferGeometry(), sph = new THREE.Sphere();
+    gf.setAttribute('position', pos); gf.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    gh.setAttribute('position', pos); gh.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    gf.boundingSphere = sph; gh.boundingSphere = sph; gf.setDrawRange(0, 0); gh.setDrawRange(0, 0);
+    const m = new THREE.Mesh(gf, VCOL), o = new THREE.Mesh(gh, outlineMat);
+    o.userData.outline = true; o.raycast = () => {}; m.raycast = () => {}; m.add(o); m.castShadow = false; m.userData.mark = true; m.visible = false;
+    if (this.onTop) { const T = onTopMats(); m.material = T.fill; o.material = T.rim; o.renderOrder = 20; m.renderOrder = 21; }
+    return { m, o, pos, sph, want: new Float32Array(this.max * 4), wrote: new Float32Array(this.max * 4).fill(NaN), ord: new Uint8Array(this.max), dep: new Float32Array(this.max), n: 0, scene: null, show: false };
+  }
+  // cam: the view's camera (only the pool drawn over roofs needs it: its dots are written far-to-near)
+  end(cam) {
+    if (cam) this.cam = cam;
+    for (let i = this.merged ? 0 : this.i; i < this.list.length; i++) this.list[i].visible = false;
+    const R = this.run; if (!R) return;
+    const n = this.merged ? this.i : 0, m = R.m;
+    R.show = n > 0;
+    if (!n) { m.visible = false; return; }
+    if (m.parent !== R.scene) { R.scene.add(m); dotHook(R.scene); }
+    m.visible = true;
+    const S = dotSource(), W = R.want, O = R.ord, A = R.pos.array, ap = m.position;
+    for (let i = 0; i < n; i++) O[i] = i;
+    if (this.onTop && cam && n > 1) { // three's order for see-through things of one render order: the far one first, then the older
+      const e = cam.matrixWorldInverse.elements, D = R.dep;
+      for (let i = 0; i < n; i++) D[i] = e[2] * W[i * 4] + e[6] * W[i * 4 + 1] + e[10] * W[i * 4 + 2];
+      for (let i = 1; i < n; i++) { const k = O[i]; let j = i - 1; while (j >= 0 && D[O[j]] > D[k]) { O[j + 1] = O[j]; j--; } O[j + 1] = k; }
+    }
+    let all = R.n !== n && R.n === 0;
+    if (!all) { const k = O[0] * 4; if (Math.abs(W[k] - ap.x) > DOT_FAR || Math.abs(W[k + 1] - ap.y) > DOT_FAR || Math.abs(W[k + 2] - ap.z) > DOT_FAR) all = true; }
+    if (all) { const k = O[0] * 4; ap.set(Math.round(W[k]), Math.round(W[k + 1]), Math.round(W[k + 2])); m.updateMatrix(); R.wrote.fill(NaN); }
+    let lo = -1, hi = -1; const X = R.wrote;
+    for (let i = 0; i < n; i++) {
+      const k = O[i] * 4, w = i * 4, x = W[k], y = W[k + 1], z = W[k + 2], s = W[k + 3];
+      if (X[w] === x && X[w + 1] === y && X[w + 2] === z && X[w + 3] === s) continue;
+      X[w] = x; X[w + 1] = y; X[w + 2] = z; X[w + 3] = s;
+      const ox = x - ap.x, oy = y - ap.y, oz = z - ap.z, P = S.P; let a = i * S.N * 3;
+      for (let v = 0; v < S.N * 3; v += 3, a += 3) { A[a] = ox + P[v] * s; A[a + 1] = oy + P[v + 1] * s; A[a + 2] = oz + P[v + 2] * s; }
+      if (lo < 0) lo = i; hi = i;
+    }
+    if (lo >= 0 || R.n !== n) {
+      if (lo >= 0) { R.pos.clearUpdateRanges(); R.pos.addUpdateRange(lo * S.N * 3, (hi - lo + 1) * S.N * 3); R.pos.needsUpdate = true; DOTRUN.writes++; }
+      R.n = n; m.geometry.setDrawRange(0, n * S.N); R.o.geometry.setDrawRange(0, n * S.N);
+      // the bounds of what is drawn (three culls the one mesh by them, as it culled each dot)
+      let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity, sm = 0;
+      for (let i = 0; i < n; i++) { const w = i * 4; if (X[w] < x0) x0 = X[w]; if (X[w] > x1) x1 = X[w]; if (X[w + 1] < y0) y0 = X[w + 1]; if (X[w + 1] > y1) y1 = X[w + 1]; if (X[w + 2] < z0) z0 = X[w + 2]; if (X[w + 2] > z1) z1 = X[w + 2]; if (X[w + 3] > sm) sm = X[w + 3]; }
+      R.sph.center.set((x0 + x1) / 2 - ap.x, (y0 + y1) / 2 - ap.y, (z0 + z1) / 2 - ap.z); R.sph.radius = Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 2 + .4 * sm;
+    }
+  }
   hide() { this.i = 0; this.end(); }
+  // for the tests: the dots shown, [x, y, z, size] each, in the order they were put
+  shown() {
+    const out = [];
+    if (this.merged) { const W = this.run?.want; for (let i = 0; i < this.i; i++) out.push([W[i * 4], W[i * 4 + 1], W[i * 4 + 2], W[i * 4 + 3]]); }
+    else for (let i = 0; i < this.i; i++) { const m = this.list[i]; out.push([m.position.x, m.position.y, m.position.z, m.scale.x]); }
+    return out;
+  }
 }

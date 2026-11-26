@@ -139,10 +139,15 @@ export const setLazyAll = (on) => { ALL168.on = !!on; for (const b of batches) b
 export const lazyStats = () => ({ on: LAZY.on, parts: LAZY.parts }); // (tests)
 export const setLazyWorld = (on) => { LAZY.on = !!on; for (const b of batches) b.syncLazy(); }; // (tests: the same frame both ways)
 
+// FXCUT (towns2, Roy 26.11: FPS drops in the masters' towns): an effect part (userData.fx) is never merged, as effects flash and
+// come and go; but a quiver's fletchings are cut-out cards made with the effects' maker (pxgods.js quad) that only hang there:
+// eight draws on the archer outfitter (Teucer) in every view of the archer town. A part its maker marks userData.rbFx is
+// merged like any other part (its own material, or the atlas as a cut-out: CUTPOOL). ?fxcut=0: drawn by itself, as before
+export const FXCUT = { on: !(typeof location !== 'undefined' && /[?&]fxcut=0\b/.test(location.search)) };
 // a part that can be merged at all (its kind, not its state)
 function mergeable(o) {
   if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || o.userData.outline || o.userData.rbProxy) return false;
-  if (o.userData.fx || (o.userData.cloth && !CLOTH.on) || o.userData.dynamic || o.userData.noBatch || o.onBeforeRender !== OBJ_ORB || o.customDepthMaterial) return false;
+  if ((o.userData.fx && !(FXCUT.on && o.userData.rbFx)) || (o.userData.cloth && !CLOTH.on) || o.userData.dynamic || o.userData.noBatch || o.onBeforeRender !== OBJ_ORB || o.customDepthMaterial) return false;
   const g = o.geometry;
   if (!g?.attributes?.position || g.morphAttributes?.position || g.attributes.tangent || g.drawRange.count !== Infinity || g.drawRange.start) return false;
   const ms = Array.isArray(o.material) ? o.material : [o.material];
@@ -298,7 +303,44 @@ function atlasTex(t) {
   for (let L = 0; L < mm.length; L++) { const q = mm[L]; if (!drawable(q) || q.width !== Math.max(1, im.width >> L) || q.height !== Math.max(1, im.height >> L)) return false; }
   return true;
 }
-const canAtlas = (m, g) => m.onBeforeCompile === BOC && (m.isMeshToonMaterial || m.isMeshLambertMaterial || m.isMeshBasicMaterial) && !!m.map && !m.vertexColors && !m.alphaMap && !m.lightMap && !m.normalMap && !m.bumpMap && !m.emissiveMap && !m.aoMap && !m.envMap && !m.specularMap && !m.displacementMap && !(m.alphaTest > 0) && !m.alphaToCoverage && g.attributes.uv?.itemSize === 2 && !!g.attributes.normal && atlasTex(m.map);
+// towns2 (Roy 26.11, the job masters' towns at 100 draws): a cut-out material (alphaTest: a hem band, a ragged edge) kept
+// its own material, so each one in view was a draw of its own in the view and another in the shadow map (a town square:
+// 4-7 and 2-4). It joins its look's atlas group when every texel of its texture, at every mip level, is fully opaque or
+// fully clear (checked once per texture as painted): a clear texel is thrown away by the cut-out whatever its colour and
+// an opaque one keeps its colour through the atlas's canvas exactly, so the same pixels are drawn. Its shadow is cut the
+// same way by a depth material that reads the atlas as the view does (cutDepth). ?cutpool=0: as before
+export const CUTPOOL = { on: !(typeof location !== 'undefined' && /[?&]cutpool=0\b/.test(location.search)) };
+const CUT_OK = new WeakMap(); // (a texture's image -> [version, every texel's alpha 0 or 255])
+let cutCx = null;
+function hardAlpha(im) {
+  let d = null;
+  try {
+    const own = (typeof HTMLCanvasElement !== 'undefined' && im instanceof HTMLCanvasElement) || (typeof OffscreenCanvas !== 'undefined' && im instanceof OffscreenCanvas) ? im.getContext('2d') : null;
+    if (own) d = own.getImageData(0, 0, im.width, im.height).data;
+    else {
+      if (!cutCx) { const c = document.createElement('canvas'); c.width = c.height = 512; cutCx = c.getContext('2d', { willReadFrequently: true }); }
+      cutCx.clearRect(0, 0, im.width, im.height); cutCx.drawImage(im, 0, 0); d = cutCx.getImageData(0, 0, im.width, im.height).data;
+    }
+  } catch { return false; }
+  for (let i = 3; i < d.length; i += 4) if (d[i] !== 0 && d[i] !== 255) return false;
+  return true;
+}
+function cutOk(m) {
+  if (!CUTPOOL.on || m.transparent || m.alphaTest >= 1 || m.opacity !== 1) return false;
+  const t = m.map, im = t.image; if (t.isDataTexture || !im) return false;
+  const k = t.source.version, c = CUT_OK.get(im); if (c && c[0] === k) return c[1];
+  let ok = hardAlpha(im);
+  if (ok && t.minFilter !== THREE.NearestFilter) for (let L = 1; L < t.mipmaps.length && ok; L++) ok = hardAlpha(t.mipmaps[L]);
+  CUT_OK.set(im, [k, ok]);
+  return ok;
+}
+// the shadow of an atlas group of cut-outs: three copies the drawn material's map and cut-out onto the depth material,
+// here the atlas, so it reads it the same way (one per atlas material: three sets these per draw, not per frame)
+class CutDepth extends THREE.MeshDepthMaterial {
+  constructor(p) { super(p); this.depthPacking = THREE.RGBADepthPacking; this.defines = { RB_ATLAS: '' }; this.onBeforeCompile = atlasCompile; this.customProgramCacheKey = cutKey; this.name = 'rbcutdepth'; }
+}
+const cutKey = () => 'rbatlasD1';
+const canAtlas = (m, g) => m.onBeforeCompile === BOC && (m.isMeshToonMaterial || m.isMeshLambertMaterial || m.isMeshBasicMaterial) && !!m.map && !m.vertexColors && !m.alphaMap && !m.lightMap && !m.normalMap && !m.bumpMap && !m.emissiveMap && !m.aoMap && !m.envMap && !m.specularMap && !m.displacementMap && !m.alphaToCoverage && g.attributes.uv?.itemSize === 2 && !!g.attributes.normal && atlasTex(m.map) && (!(m.alphaTest > 0) || cutOk(m));
 let WHITE = null; // (the atlas's white texel, for the plain colours)
 const white = () => { if (!WHITE) { const c = document.createElement('canvas'); c.width = c.height = 1; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, 1, 1); WHITE = new THREE.Texture(c); WHITE.magFilter = WHITE.minFilter = THREE.NearestFilter; WHITE.generateMipmaps = false; } return WHITE; };
 const texKey = (t) => t.source.uuid + '|' + lastMip(t);
@@ -663,6 +705,7 @@ class RigBatch {
       m.bind(this.skeleton, I4); m.boundingSphere = sphere(parts);
       m.castShadow = meta.cast; m.receiveShadow = hull ? false : meta.rs;
       if (!(mat.alphaTest > 0) && !mat.alphaToCoverage) m.customDepthMaterial = skinDepth(); // (perf: see skinDepth)
+      else if (meta.atl && mat.__rbCut) m.customDepthMaterial = mat.__rbCut; // (towns2: see CUTPOOL)
       m.renderOrder = meta.ro || 0; m.frustumCulled = meta.fc ?? true;
       m.layers.mask = meta.lm; m.visible = false; m.raycast = () => {};
       m.userData.rbProxy = true; if (hull) m.userData.outline = true; else m.userData.rbSrc = src; m.name = hull ? 'rbhull' : 'rb';
@@ -775,6 +818,7 @@ class RigBatch {
       if (m.pxv) Object.defineProperty(t, 'pxv', { value: true }); // (render.js pxRig: already the pixel-shaded twin)
       t.onBeforeCompile = atlasCompile; t.customProgramCacheKey = atlasKey; t.name = 'rbatlas';
       if (this.atlas.g) Object.defineProperty(t, '__rbShared', { value: true }); // (an atlas's materials are shared: RBPOOL)
+      if (m.alphaTest > 0) { const d = new CutDepth(); Object.defineProperty(t, '__rbCut', { value: d }); t.addEventListener('dispose', () => d.dispose()); } // (towns2: see CUTPOOL)
       this.amats.set(k, t);
     }
     t.map = this.atlas.tex;

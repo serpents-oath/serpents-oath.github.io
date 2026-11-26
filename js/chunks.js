@@ -1894,7 +1894,7 @@ class Meadow {
   constructor(scene, mgr) {
     this.mgr = mgr; this.cells = new Map(); this.at = null; this.R = 0; this.dirty = true;
     this.group = new THREE.Group(); this.group.name = 'meadow'; this.group.matrixAutoUpdate = false; scene.add(this.group); // (never moves: cores)
-    this.meshes = {}; this.cap = 0; this.resVer = -1;
+    this.meshes = {}; this.cap = 0; this.resVer = -1; MEADOWS.add(this);
   }
   ensure(cap) { // (re)allocate the instanced meshes for cap instances per kind
     if (cap <= this.cap) return;
@@ -1929,7 +1929,7 @@ class Meadow {
     }
     c = new Float32Array(out); this.cells.set(key, c); return c;
   }
-  clear() { this.cells.clear(); this.at = null; for (const im of Object.values(this.meshes)) im.count = 0; }
+  clear() { this.cells.clear(); this.at = null; for (const im of Object.values(this.meshes)) { im.count = 0; if (MEADOW0.on) im.visible = false; } }
   update(px, pz, push) {
     if (push) mUni.uPush.value.copy(push);
     const R = GFX.grassR * (.7 + .3 * GFX.load), D = GFX.grassD * (.6 + .4 * GFX.load);
@@ -1954,13 +1954,20 @@ class Meadow {
         im.setMatrixAt(cnt[ki], _mm); im.setColorAt(cnt[ki], _mc.setRGB(c[i + 7], c[i + 8], c[i + 9])); cnt[ki]++;
       }
     }
-    ims.forEach((im, k) => { im.count = cnt[k]; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; });
+    ims.forEach((im, k) => { im.count = cnt[k]; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; if (MEADOW0.on) im.visible = cnt[k] > 0; });
     if (missing) this.dirty = true; // chunks still streaming in: try again next frame
     // forget cells far behind her
     if (this.cells.size > 4000) for (const [k, c] of this.cells) { const ci = Math.floor(k / 100000 + .5), cj = k - ci * 100000; if (Math.abs((ci + .5) * MCELL - px) > R * 2 + 40 || Math.abs((cj + .5) * MCELL - pz) > R * 2 + 40) this.cells.delete(k); }
   }
 }
 const VEG_M = {};
+// MEADOW0 (towns2, Roy 26.11: FPS drops in the masters' towns): three sends an instanced mesh's draw even with no instance in
+// it, so on a paved square (no grass reserved there) the meadow's five empty kinds were five draws of nothing every frame.
+// A kind with no instance this time is hidden, shown again as soon as it has one. ?meadow0=0: drawn empty, as before
+export const MEADOW0 = { on: !(typeof location !== 'undefined' && /[?&]meadow0=0\b/.test(location.search)) };
+const MEADOWS = new Set(); // (the meadows made: meadow0Set)
+// for the tests (the same frame both ways): the switch set live
+export function meadow0Set(on) { MEADOW0.on = !!on; for (const M of MEADOWS) for (const im of Object.values(M.meshes)) im.visible = !MEADOW0.on || im.count > 0; }
 
 // ------------------------------------------------------------------ manager
 // The chunks standing right now, for the far land (farland.js), which must never draw over them: live.ver changes

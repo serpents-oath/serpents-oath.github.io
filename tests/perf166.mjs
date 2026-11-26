@@ -498,8 +498,9 @@ try {
   // draws (all, and the shadow pass's), the share of pixels that differ, the largest channel difference and the largest
   // patch of touching differing pixels. Allowed: < 0.1% of pixels, scattered, each within 2/255. LEVERS=multishadow,...
   if (PART === 'all' || PART === 'towns') {
-    const LV = { multishadow: { mod: '/js/shadowmerge.js', k: 'MULTISH' }, rbpage: { mod: '/js/rigbatch.js', k: 'RBPAGE', rig: true }, texarr: { mod: '/js/props.js', k: 'TEXARR', set: 'texArrSet' }, folkbatch: { mod: '/js/folk.js', k: 'FOLKBATCH', crowd: true }, vegmerge: { mod: '/js/vegmerge.js', k: 'VEGMERGE' }, fxblend: { mod: '/js/fxrun.js', k: 'FXBLEND' } };
-    const levers = (process.env.LEVERS || Object.keys(LV).join(',')).split(',').filter((k) => LV[k]);
+    const LV = { multishadow: { mod: '/js/shadowmerge.js', k: 'MULTISH' }, rbpage: { mod: '/js/rigbatch.js', k: 'RBPAGE', rig: true }, texarr: { mod: '/js/props.js', k: 'TEXARR', set: 'texArrSet' }, folkbatch: { mod: '/js/folk.js', k: 'FOLKBATCH', crowd: true }, vegmerge: { mod: '/js/vegmerge.js', k: 'VEGMERGE' }, fxblend: { mod: '/js/fxrun.js', k: 'FXBLEND' },
+      dotrun: { mod: '/js/marks.js', k: 'DOTRUN', set: 'dotRunSet' }, dummybatch: { mod: '/js/online/mastervil.js', k: 'DUMMYBATCH', set: 'dummyBatchSet', rig: true }, cutpool: { mod: '/js/rigbatch.js', k: 'CUTPOOL', rig: true }, fxcut: { mod: '/js/rigbatch.js', k: 'FXCUT', rig: true }, terrsh: { mod: '/js/vegmerge.js', k: 'TERRSH' }, meadow0: { mod: '/js/chunks.js', k: 'MEADOW0', set: 'meadow0Set' }, facemerge: { mod: '/js/fxrun.js', k: 'FACEMERGE', optin: true } }; // (towns2: the talk dots as one mesh a pool, the dummy and cut-outs and quiver fletchings through the rig batch, the ground chunks joined, empty meadow kinds hidden; the faces' patches held as the effects are, off unless asked: LEVERS=facemerge)
+    const levers = (process.env.LEVERS || Object.keys(LV).filter((k) => !LV[k].optin).join(',')).split(',').filter((k) => LV[k]);
     const SCENES = [{ id: 'warrior', vil: 'warrior' }, { id: 'archer', vil: 'archer' }, { id: 'rogue', vil: 'rogue' }, { id: 'rogue_night', vil: 'rogue', hour: 23 }, { id: 'mage', vil: 'mage' }, { id: 'city', city: true }];
     const pick = process.env.SCENES ? SCENES.filter((s) => process.env.SCENES.split(',').includes(s.id)) : SCENES;
     const rows = [];
@@ -553,7 +554,7 @@ try {
             // (a rig lever: also on again, merged anew; a pixel that differs between the two on readings is not the switch's)
             if (RB || L.crowd) { const A2 = read(), c2 = cmp(A2, B, skip); out['p' + pass].back = cmp(A, A2, skip).n; if (c2.n < out['p' + pass].n) Object.assign(out['p' + pass], c2, { vsA2: true }); } if (RB) { out['p' + pass].pages = RB.RBPAGE.pages; out['p' + pass].uploads = RB.RBPAGE.uploads; out['p' + pass].pd = JSON.stringify(RB.rbPageDebug()); }
           }
-          g.paused = false; if (sky) sky.frozen = false;
+          g.paused = false; if (sky) sky.frozen = false; if (L.optin) setF(false); // (a lever that is off unless asked is left off)
           return out;
         }, { sc, L: LV[lv] });
         r.lever = lv; rows.push(r);

@@ -524,10 +524,38 @@ function iconMat(tex) { // the painted icon: one face only (the back face has it
   let m = iconMats.get(tex); if (!m) iconMats.set(tex, (m = new THREE.MeshBasicMaterial({ map: tex, fog: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 })));
   return m;
 }
+// SIGNATLAS (towns2, Roy 26.11: FPS drops in the masters' towns): each trade's icon is a texture of its own, so a town's four
+// booth boards baked into four meshes, a draw each. The icons (28 x 28, opaque, nearest-sampled, no mips: poi.js signTexture)
+// are copied texel for texel into the cells of one small texture (4 x 2 cells of 32 x 32 texels, 128 x 64: the icon in the
+// middle of its cell, its edge texels repeated two texels outwards as the icon's own clamped edge is),
+// the boards of one town then share one material and bake into one mesh. An icon of another size or filter, or a ninth
+// trade, keeps its own material. Asked for by the builder (makeShopBooth's third argument; mastervil.js): ?signatlas=0 there.
+const SIGN_AT = { n: 28, p: 32, cols: 4, rows: 2, cv: null, tex: null, mat: null, cells: new Map(), geos: new Map() };
+function signCell(tex) {
+  const A = SIGN_AT, im = tex?.image; let c = A.cells.get(tex); if (c !== undefined) return c;
+  if (!im || im.width !== A.n || im.height !== A.n || typeof im.getContext !== 'function' || tex.magFilter !== THREE.NearestFilter || tex.minFilter !== THREE.NearestFilter || tex.colorSpace !== THREE.SRGBColorSpace || !tex.flipY || tex.wrapS !== THREE.ClampToEdgeWrapping || tex.wrapT !== THREE.ClampToEdgeWrapping || A.cells.size >= A.cols * A.rows) return -1;
+  if (!A.cv) {
+    A.cv = document.createElement('canvas'); A.cv.width = A.p * A.cols; A.cv.height = A.p * A.rows;
+    A.tex = new THREE.CanvasTexture(A.cv); A.tex.magFilter = A.tex.minFilter = THREE.NearestFilter; A.tex.generateMipmaps = false; A.tex.colorSpace = THREE.SRGBColorSpace;
+    A.mat = new THREE.MeshBasicMaterial({ map: A.tex, fog: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+  }
+  c = A.cells.size; A.cells.set(tex, c);
+  const x = A.cv.getContext('2d'); x.imageSmoothingEnabled = false; const n = A.n, e = (A.p - n) / 2, X = (c % A.cols) * A.p + e, Y = Math.floor(c / A.cols) * A.p + e;
+  x.drawImage(im, 0, 0, 1, n, X - e, Y, e, n); x.drawImage(im, n - 1, 0, 1, n, X + n, Y, e, n); x.drawImage(im, 0, 0, n, 1, X, Y - e, n, e); x.drawImage(im, 0, n - 1, n, 1, X, Y + n, n, e); // (the clamped edges)
+  x.drawImage(im, X, Y); A.tex.needsUpdate = true;
+  return c;
+}
+function signCellGeo(w, c) { // the board's plane with its uvs on cell c
+  const A = SIGN_AT, k = w + '|' + c; let g = A.geos.get(k); if (g) return g;
+  g = new THREE.PlaneGeometry(w, w); const uv = g.attributes.uv, cx = c % A.cols, cy = Math.floor(c / A.cols);
+  const e = (A.p - A.n) / 2, W = A.p * A.cols, H = A.p * A.rows;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, (cx * A.p + e + uv.getX(i) * A.n) / W, ((A.rows - 1 - cy) * A.p + e + uv.getY(i) * A.n) / H);
+  A.geos.set(k, g); return g;
+}
 // a square board of side w (frame fw round it, t thick) with the icon on both faces, SIGN_GAP clear of them
-function iconBoard(parent, tex, w, fw, t, frame) {
+function iconBoard(parent, tex, w, fw, t, frame, atlas = false) {
   box(parent, w + fw * 2, w + fw * 2, t, frame, 0, 0, 0);
-  const geo = new THREE.PlaneGeometry(w, w), m = iconMat(tex);
+  const cell = atlas ? signCell(tex) : -1, geo = cell >= 0 ? signCellGeo(w, cell) : new THREE.PlaneGeometry(w, w), m = cell >= 0 ? SIGN_AT.mat : iconMat(tex);
   const f = new THREE.Mesh(geo, m); f.position.z = t / 2 + SIGN_GAP; f.userData.icon = true; parent.add(f);
   const b = new THREE.Mesh(geo, m); b.position.z = -t / 2 - SIGN_GAP; b.rotation.y = Math.PI; b.userData.icon = true; parent.add(b);
 }
@@ -606,7 +634,7 @@ function hoop(n_t, n_e, n_a, n_o, n_s, n_n, n_r, n_i = P.gold) {
     rbox(n_l, n_s * 0.66, 0.025, 0.025, n_i, Math.cos(n_h) * n_s, Math.sin(n_h) * n_s, 0, 0, 0, n_h + HP);
   }
 }
-function makeShopBooth(role2 = "trader", x2 = 0) {
+function makeShopBooth(role2 = "trader", x2 = 0, o7 = null) { // (o7.signAtlas: the icon board on the shared sign texture, SIGNATLAS above)
   let r7 = np("shopBooth"), r7_2 = r7.root, [aw, aw2, panel] = BOOTH_LOOK[role2] || BOOTH_LOOK.trader, col7 = ARCHETYPES[role2]?.color || aw, W14 = BOOTH.W, D4 = BOOTH.D, P14 = W14 / 2, hd2 = D4 / 2, top = 1.01, hd2_2, n_p;
   if (x2) {
     for (let n_L of [-1, 1]) for (let n_R of [-1, 1]) {
@@ -662,7 +690,7 @@ function makeShopBooth(role2 = "trader", x2 = 0) {
   for (let x2_4 of [-0.34, 0.34]) box(r7_2, 0.03, 0.12, 0.03, P.woodD, P14 + 0.62 + x2_4, hd2_2 - 0.1, hd2, NOSH);
   if (boothSignTex) {
     let steel_2 = pivot(r7_2, P14 + 0.62, hd2_2 - 0.66, hd2);
-    steel_2.rotation.x = -0.22, iconBoard(steel_2, boothSignTex(role2), 0.8, 0.08, 0.08, P.woodD), box(steel_2, 0.96, 0.08, 0.1, aw, 0, 0.5, 0, NOSH);
+    steel_2.rotation.x = -0.22, iconBoard(steel_2, boothSignTex(role2), 0.8, 0.08, 0.08, P.woodD, !!o7?.signAtlas), box(steel_2, 0.96, 0.08, 0.1, aw, 0, 0.5, 0, NOSH);
   }
   flowerPot(r7, r7_2, P14 + 0.62, hd2 + 0.05, 0.9);
   let bz = -P14 - (x2 ? 0.6 : 0.38), bz_2 = -0.2, a3 = bz - 0.44;
