@@ -4,7 +4,7 @@
 // shared particle draw; a model or a decal only where said). An effect that outlives its cast runs on ../wa/prims.js persist (a
 // fixed gameplay clock, ended with its time, her death or a change of realm); the rules that touch her blows and her guard are
 // ../rog/runtime.js's (g.sv4rog). c.remote = another player's cast replayed here (net.js): looks only, no state.
-// The passives (Fleet Footed, Fortune Thief, Grave Pilferer, Thread Seeker, Cheat Death) have no entry: ../rog/runtime.js.
+// The passives (Fleet Footed, Fortune Thief, Grave Pilferer, Thread Seeker, Cheat Death): registered, never cast; their rules ../rog/runtime.js.
 // Shadow Leap is Shade Slip (./b05.js), its run and its sounds as they are (Roy: "an existing skill").
 // The colours by job: 1 violet shadow and steel, 2 dusk violet and smoke, 3 amethyst and silver, 4 night blue and white-gold,
 // 5 the void: purple fire, black sparks.
@@ -158,6 +158,9 @@ export default {
         const f = p.facing, o = chest(p, f, .45, 1.45);
         for (let i = 0; i < 14; i++) { const a = f + (Math.random() - .5) * 1, s = 9 + Math.random() * 4; mote(g, o.x, o.y, o.z, i % 3 ? AZURE : '#d8f4ff', .3 + Math.random() * .25, .4, 1, 1.4, Math.sin(a) * s, -.6 + Math.random(), Math.cos(a) * s, .08); }
         hitFx(c, foes, AZURE); } }); } },
+  // ---- the passives: registered (the skills window, the trainer), never cast, never on the bar; what they do is ../rog/runtime.js
+  'SKL-246': { e: E('ROG-01-07'), run() {} }, 'SKL-252': { e: E('ROG-02-06'), run() {} }, 'SKL-257': { e: E('ROG-03-03'), run() {} },
+  'SKL-264': { e: E('ROG-04-02'), run() {} }, 'SKL-269': { e: E('ROG-05-01'), run() {} },
   // ================================================================================================ job 2
   // ---- ROG-02-01 Veil of Smoke: a see-through smoke ring that walks with her; for 10 s no monster blow lands
   'SKL-248': { e: E('ROG-02-01'),
