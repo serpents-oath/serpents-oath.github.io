@@ -3,6 +3,20 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-27 — Food draughts are eaten, not drunk (Roy 27.11: "whatever looks like it is eaten and not drunk needs an eating animation"; branch `eat-anim`)
+- **Added:** `js/eatfood.js` (which draughts are food, by the package picture they wear: 22 of the 51 pictures, 19 live + 3 of the
+  ladder behind its flag; the shape and colours held), `models.js` `eatPose` / `makeFood` / `setFood` (the hand to the mouth,
+  two bites with the head dipping and the mouth opening, the food shrinking after each; one six-slot group per rig made on the
+  first meal, at most 3 meshes shown, the flask hidden), `main.js` `eatBites` (the map's crinkle as the crunch, no new audio;
+  5 pooled crumbs per bite), test `tests/eat_anim.mjs`, `online_looks.mjs` section 6, a test-map row.
+- **Changed (small hooks):** `main.js usePotion` sets `anim.eat` (the potion gulp sound only for drinks), `exppotion.js` clears it,
+  `online/realtime.js` sends the draught id as the drink act's 4th field, `online/avatars.js` plays it (an older client ignores it).
+- **Not changed:** the drink's duration (.383 s), the effect at 380 ms, healing, items, prices, the drink pose and flask, the
+  EXP potion. Draws while eating: at most 6 (3 parts + outlines) where the flask costs up to 7; nothing allocated per frame.
+- **Verified:** `eat_anim` 27/27; `potions` 71/0; `potions_v1` 28/0; `potions178` 39/1 and `remote_vfx` 15/2 and
+  `online_looks` 27/2 (section 4): each failure is the same on master (setup.sql's last migration, skill-catalog counts, the
+  satchel still picture), none touches drinking or eating. Nothing else of the picked set was run.
+
 ## 2026-11-26 — Rogue skill rework, 32 skills (Roy 26.11: "Rogue Skills"; BETA ONLINE only; branch `skills-rog`)
 - **Added (the warrior's and the archer's way, `docs/skills-rework.md` section 11):** `js/skillsv4/rework_rog.js`,
   `js/skillsv4/rog/` (`rog_data.js` the one table, `runtime.js` = `g.sv4rog`, `sfx.js`, `icons_data.js`),

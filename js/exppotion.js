@@ -62,7 +62,7 @@ export function installExpPotion(g, { toast = () => {}, sfx = () => {}, autosave
     if (was > EXPP.max - EXPP.secs + 1) { toast(t(EXPP_TEXT.full), 3600); sfx('deflect'); return false; }
     H.takeItem(EXPP.id);
     set(Math.min(EXPP.max, was + EXPP.secs));
-    if (p.drinkT == null || p.drinkT < 0) { p.drinkT = 0; if (p.anim) p.anim.drinkColor = ITEMS[EXPP.id].color; } // (her drinking gesture, as a healing draught's)
+    if (p.drinkT == null || p.drinkT < 0) { p.drinkT = 0; if (p.anim) { p.anim.drinkColor = ITEMS[EXPP.id].color; p.anim.eat = null; } } // (her drinking gesture, as a healing draught's)
     sfx('potion');
     setTimeout(() => {
       const P = g.player; if (!P) return;
