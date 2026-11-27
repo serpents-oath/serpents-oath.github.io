@@ -3,6 +3,80 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-27 — Wizard skill rework, 56 skills (Roy 27.11: "Wizard Skills"; BETA ONLINE only; branch `skills-wiz`)
+- **Added (the rogue's way, `docs/skills-rework.md` section 12):** `js/skillsv4/rework_wiz.js`, `js/skillsv4/wiz/` (`wiz_data.js`
+  the one table, `runtime.js` = `g.sv4wiz`, `sfx.js`, `icons_data.js`), `js/skillsv4/skills/wiz.js` (the behaviours; Emberbolt is
+  `b07.js`'s as it is), `js/skillsv4/sheet_wiz.js` (fourth icon sheet, `tools/skills_wiz_atlas.mjs`), `tools/skills_wiz_sql.mjs`,
+  migration `20270103100000_skills_wizard.sql` (setup.sql regenerated), tests `skills_wiz_data`, `skills_wiz` + `skills_wiz_cases`,
+  `skills_wiz_sql`; test map rows.
+- **Changed (small hooks):** `js/skillsv4/{index,registry,ticks,icons,online}.js`, `skills/index.js` (the wizard's 72 records
+  swapped for the 56, each keeping its calling; retired list; fourth sheet; stand-in refund), `js/online/jobs/partybuff.js` (her
+  party blessings, `wiz_*` messages, clamped to the skill's numbers on the receiving page).
+- **The calling:** job 1 is shared (8); from level 40 the job hall's existing choice (`g.jobs.path`: hecate = damage, asclepius =
+  support) gives 8 / 8 / 6 / 2. The server's `learn_v4_skill` already refuses the other calling (`PATH_INVALID`).
+- **Existing characters:** Emberbolt (SKL-120), Arcane Transit (SKL-128), Luminous Transit (SKL-160) kept at no cost; 69 retired,
+  paid back once by `skills_v4_sync` (45 more pre-v4 orphans); 53 new ids SKL-271..323.
+- **Icons:** 17 of the game's own wizard icons reused as they are (Emberbolt, Arc Ripple, Hourglass, Aether Shield, Spell
+  Ascendant, Forked Thunder, Conclave, Arcane Transit, Beyond the Elements, Astral Precision, Chains, Living Embers, Luminous
+  Transit, Aegis of the Fellowship, Tree of Renewal, Blessing of the Muses, Absolution); 24 adapted (an old cell recoloured with
+  the skill's marks), 15 drawn new over a softened old cell, all waiting for Roy's eye (`wiz/icons_data.js`). Checked against the
+  warrior's, archer's and rogue's sheets: five that fell short redrawn in the same pipeline (new ops `drake`, `wings2`, `halo`,
+  `roots2`, `ray` in `tools/skills_wiz_atlas.mjs`): Drakon of the Four and Eclipse Drakon (a horned dragon's head and wing),
+  Wings of Salvation (layered feathered wings under a halo), Roots of Gaia (glossy roots in leaf), Pilgrim's Ray (a ray of light).
+- **Looks (visual pass, Roy: "higher jobs more impressive"; the same prims: `vfx.js` pooled sprites, `glow.js` arcs, beams,
+  walls and the shared particle draw, the kit's ground decals):** jobs 3-5 got layered timing (a gathering, a burst, a held
+  effect, a finisher), turning ground sigils and rising walls of light. Wings of Salvation: two feathered wings that unfurl and beat
+  with each strike, a halo, feathers. Eclipse Incarnate: the twins spiral up and merge; a light-and-night being before a turning
+  eclipse with a gold corona. The Drakons: a larger outlined dragon (wings, horns, tail) that beats its wings, a breath cone and
+  burst on each blow, a summoning sigil and walls (Eclipse: night violet with its colour, a scorch). Calligraphy: three ink strokes,
+  an ink sigil and stain, ink waves outward. Brushstroke: two crossing strokes and paint splashes. Canvas: a sigil under her, a
+  canvas sigil under each monster, the stroke falling from above. Stone Sanctuary: stone erupting, a pale crack ring, turning
+  shards. Gorgon: the gorgon's head rises and stares, a green wave, cracks under the stoned. Phoenix: a larger phoenix born from a
+  burning mark; Apotheosis: the great phoenix under her, a burning floor, walls of flame. Celestial Descent: a sigil, a held halo,
+  falling beams. Worldtree: grows in and sways, a sigil, a pillar and falling leaves.
+- **Not changed:** the campaign, the warrior's, the archer's and the rogue's kits, the damage cap's data (`capdata.js`).
+- **SQL:** `20270103100000_skills_wizard.sql`, to run BEFORE publishing, after `20270102100000_skills_rogue.sql`. Nothing was run
+  against the live project.
+- **For Roy (PROPOSED readings and TBD numbers taken by default, all in `wiz/wiz_data.js`):** "visible monsters" = 22 m round her;
+  Beyond the Elements counts every element but fire / water (ice) / earth / air (wind) / physical; the per-level passives (Well of
+  Aether +50 mana, Beyond the Elements +1%, Astral Precision +0.1 pp) count the levels gained after they are learnt; Spell /
+  Conclave Ascendant: one charge at a time, the next DAMAGING cast (never a normal attack), waits 30 s; Critical Reprise: once a
+  cast, never an ultimate, the long waits, a companion or a burn; the Hourglass slows everyone inside (monsters, her, her party);
+  mana shields 1 mana a point, Transposition in the Shield's place (never both); Stone Sanctuary's 30% comes evenly over 5 s, any
+  action or 0.35 m of movement ends it; Chains / Gorgon: a boss is slowed, never locked or stoned; Line of Exile does no damage;
+  Canvas executes a non-boss at or under her level, above it 6 BEU less 1% a level (50% at most); Living Embers and Twin Prey
+  carry over to the dragon; Phoenix Apotheosis: three casts within 20 s (.8 s apart), then 120 s; Drakon colour rolled once by the
+  server (offline: red); Eclipse Drakon x2.5; Mercy of Hestia 5% of max HP; Aegis = +20% of each one's own defense; Aether Economy
+  = 20% of a skill's mana back at the cast; Circle of Mercy heals TO 90%, raises no one; Tree of Renewal +80% of her existing
+  health regeneration near it; the Waygate only in the open world, away from a town, the far gate at the nearest town square;
+  Burden of Atlas she x1.2 only; Verdant Swiftness walk and strikes x1.6; Breath of Aeolus 30% of max mana over 6 s; Blessing of the
+  Muses one EXP boon at a time (the stronger stays), the hour the server's; Absolution clears slows, snares and damage over time;
+  Wings heal her, her party and escorted figures; the Twins come by themselves (the white heals her 1.5% every 2 s); Eclipse
+  Incarnate: every monster of her world, a boss takes 3 BEU, the 420 s wait the server's. Cooldowns where the document has none:
+  owl 30, hourglass 20, shield 90, ascendant 30, conclave 45, helios 30, chains 25, exile 15, phoenix 45, sunfire 60, apotheosis 120,
+  sanctuary 60, gorgon 60, canvas 120, drakons 60, hestia 8, aegis 60, economy 90, circle 90, tree 300, gate 300, transposition 90,
+  burden 60, guardian 60, swiftness 40, worldtree 120, aeolus 60, absolution 30, wings 120 s. Every BEU, radius and duration Roy
+  did not give is a `TBD` there, tuned on the warrior's, the archer's and the rogue's v4 numbers.
+- **Limits (for Roy):** the other players do not see her companions (as the archer's eagle); the gates are hers and her party's
+  only (no server portal); a party member's gate is taken only when it leads to a town square and opens within 40 m.
+- **Performance:** one wrapper each on `core.strike` / `core.dot`, `g.items.post`, `g.playerHit`, one `hurtMods` entry, one
+  updater; companions and zones on `prims.js persist`; standing things are pooled sprites (one draw each); no lights, no per-frame
+  allocation. Draws a cast's own pieces add mid-cast (headless, the draw on, `SHOTS`; now counting her standing pieces outside the
+  kit too, `userData.wizLook`): Phoenix +2, Apotheosis +3, Stone Sanctuary +2, Calligraphy +5, Brushstroke +2, Gorgon +2, Canvas +8,
+  Drakon +2, Eclipse Drakon +2, Worldtree +3, Celestial Descent +8, Wings +6, Eclipse Incarnate +3 (rogue for comparison: Seven
+  Shades +3, Inferno of the Void +2). OPEN (the game's own, any profession, not changed here): a monster struck again and again
+  draws its rig part by part: each blow's white blink swaps every part's material (`entities.js` `Enemy.damage` /
+  `restoreMats`), and `rigbatch.js` `RigBatch.flip` takes a part that changed more than `FLIP_MAX` 6 times in `FLIP_WIN` 90 frames
+  out of the merge to draw by itself with its outline hull until 90 quiet frames. One blow on many is fine (`flashOn`: 2-3 draws a
+  monster). Measured on master (skeletons, headless): one blow on 8 at once 117 -> 145; 8 blows on the same 8 in ~1 s 193 (the
+  8 alone 72); back to 108 two seconds later. In the wizard's test with 10 pinned foes x 8 ticks (Celestial Descent) the view is
+  534, 306 of it those foes' parts and hulls; `hitfx.js` sparks are 3-4 draws (not 64-100: the test counted live sprites).
+- **Verification (after merging master, 27.11):** data `skills_wiz_data` 138/0, `skills_rog_data` 119/0, `skills_wa_data` 207/0,
+  `skills190_data` 38/0; SQL (local Postgres) `skills_wiz_sql` 36/0, `skills_rog_sql` 37/0, `skills_wa_sql` 32/0, `skillsv4_sql`
+  27/0; browser with the 3D draw: `skills_wiz damage` 43/0, `skills_wiz support` 45/0, `skills_rog` 41/0, `skills_wa` 91/0,
+  `eat_anim` 27/0; `skills_wiz_atlas --check`, `skills_wiz_sql --check`, `make-setup --check` up to date. SHOTS runs (pictures and
+  draws): every sampled cast's own pieces 2-8 draws; the whole view over 100 only in the multi-tick crowd moments above.
+
 ## 2026-11-27 — Food draughts are eaten, not drunk (Roy 27.11: "whatever looks like it is eaten and not drunk needs an eating animation"; branch `eat-anim`)
 - **Added:** `js/eatfood.js` (which draughts are food, by the package picture they wear: 22 of the 51 pictures, 19 live + 3 of the
   ladder behind its flag; the shape and colours held), `models.js` `eatPose` / `makeFood` / `setFood` (the hand to the mouth,

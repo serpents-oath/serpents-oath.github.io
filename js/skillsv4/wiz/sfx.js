@@ -1,0 +1,28 @@
+// WIZARD REWORK (Roy 27.11): the sounds the 56 skills share (synthesised by the game's own audio kit, registry.js addSfx: no file),
+// beside the warrior's and the archer's ../wa/sfx.js (a skill may play those too). Arcane Transit and Luminous Transit keep their
+// old entries' own sounds where they had them.
+export const WIZ_SFX = {
+  wiz_bolt: { rv: .2, f(A, t) { A.nz(t, { buf: 'pink', type: 'bandpass', q: 1.2, fc: [[0, 700], [.12, 2600], [.2, 1200]], a: .01, d: .2, v: .3 }); A.tone(t, { w: 'triangle', fc: [[0, 520], [.15, 260]], d: .16, v: .08 }); } },
+  wiz_lance: { rv: .25, f(A, t) { A.nz(t, { buf: 'brown', type: 'bandpass', q: .9, fc: [[0, 400], [.1, 2200], [.25, 700]], a: .01, d: .26, v: .45 }); A.tone(t, { fc: [[0, 180], [.2, 90]], d: .22, v: .2 }); } },
+  wiz_orb: { rv: .5, f(A, t) { A.tone(t, { w: 'sine', fc: [[0, 880], [.25, 1320]], d: .3, v: .1 }); A.metal(t + .04, 1760, [1, 2, 3], [.18, .1, .05], [.4, .3, .2], .06); } },
+  wiz_chime: { rv: .7, f(A, t) { A.metal(t, 1320, [1, 1.5, 2.01, 3], [.24, .18, .1, .05], [.9, .7, .5, .3], .08); } },
+  wiz_zap: { rv: .45, f(A, t) { A.nz(t, { type: 'highpass', fc: [[0, 3000], [.18, 1600]], d: .2, v: .32 }); A.nz(t + .02, { buf: 'brown', type: 'lowpass', fc: [[0, 1200], [.3, 200]], d: .35, v: .45 }); } },
+  wiz_star: { rv: .6, f(A, t) { A.tone(t, { w: 'sine', fc: [[0, 1600], [.35, 400]], d: .38, v: .12 }); A.nz(t + .3, { buf: 'brown', type: 'lowpass', f: 900, d: .18, v: .45 }); } },
+  wiz_clock: { rv: .7, f(A, t) { for (let i = 0; i < 4; i++) A.metal(t + i * .1, 1900 - i * 220, [1, 2.6], [.2, .08], [.07, .05], .05); A.tone(t + .4, { w: 'sine', fc: [[0, 660], [.6, 330]], d: .6, v: .1 }); } },
+  wiz_ward: { rv: .8, f(A, t) { A.tone(t, { w: 'sine', fc: [[0, 330], [.5, 495]], d: .55, v: .16 }); A.metal(t + .15, 990, [1, 1.5, 2], [.2, .14, .08], [1, .8, .5], .07); } },
+  wiz_rise: { rv: .7, f(A, t) { A.tone(t, { fc: [[0, 262], [.4, 524]], d: .45, v: .2 }); A.metal(t + .2, 1046, [1, 1.5, 2, 3], [.2, .15, .1, .05], [1, .8, .6, .4], .08); } },
+  wiz_water: { rv: .6, f(A, t) { A.nz(t, { buf: 'pink', type: 'bandpass', q: .7, fc: [[0, 300], [.3, 1400], [.8, 400]], a: .05, d: .8, v: .45 }); } },
+  wiz_chain: { rv: .4, f(A, t) { for (let i = 0; i < 5; i++) A.metal(t + i * .05, 2400 + (i % 2) * 400, [1, 2.3], [.14, .06], [.08, .05], .04); A.tone(t, { fc: [[0, 90], [.3, 50]], d: .3, v: .3 }); } },
+  wiz_ink: { rv: .4, f(A, t) { A.nz(t, { buf: 'pink', type: 'bandpass', q: 2.4, fc: [[0, 500], [.2, 2000], [.35, 800]], a: .01, d: .35, v: .3 }); } },
+  wiz_stone: { rv: .6, f(A, t) { A.nz(t, { buf: 'brown', type: 'lowpass', fc: [[0, 1200], [.4, 200]], d: .45, v: .6 }); A.tone(t, { fc: [[0, 120], [.4, 60]], d: .4, v: .35 }); } },
+  wiz_snake: { rv: .4, f(A, t) { A.nz(t, { type: 'highpass', fc: [[0, 4200], [.5, 2600]], a: .04, d: .5, v: .18 }); A.nz(t + .3, { buf: 'brown', type: 'lowpass', f: 700, d: .3, v: .45 }); } },
+  wiz_flame: { rv: .7, f(A, t) { A.nz(t, { buf: 'brown', type: 'bandpass', q: .6, fc: [[0, 250], [.5, 1800], [1, 400]], a: .08, d: 1, v: .7 }); A.tone(t, { fc: [[0, 70], [.8, 140]], d: .9, v: .35 }); } },
+  wiz_phoenix: { rv: .7, f(A, t) { A.tone(t, { fc: [[0, 1400], [.15, 2200], [.4, 1500]], d: .45, v: .14 }); A.nz(t, { buf: 'brown', type: 'bandpass', q: .8, fc: [[0, 400], [.4, 1600]], a: .05, d: .5, v: .4 }); } },
+  wiz_owl: { rv: .5, f(A, t) { A.tone(t, { w: 'sine', fc: [[0, 420], [.18, 380]], d: .2, v: .14 }); A.tone(t + .26, { w: 'sine', fc: [[0, 400], [.3, 340]], d: .32, v: .12 }); } },
+  wiz_heal: { rv: .8, f(A, t) { A.tone(t, { w: 'sine', fc: [[0, 523], [.5, 784]], d: .55, v: .14 }); A.metal(t + .1, 1568, [1, 2, 3], [.15, .1, .05], [1.2, .9, .6], .06); } },
+  wiz_wood: { rv: .5, f(A, t) { A.nz(t, { buf: 'brown', type: 'bandpass', q: 1.2, fc: [[0, 250], [.25, 700]], a: .02, d: .3, v: .5 }); A.tone(t, { fc: [[0, 110], [.25, 70]], d: .25, v: .3 }); } },
+  wiz_gate: { rv: .95, f(A, t) { A.tone(t, { w: 'sine', fc: [[0, 196], [1, 392]], d: 1.1, v: .2 }); A.nz(t, { buf: 'pink', type: 'bandpass', q: 1.5, fc: [[0, 600], [1, 2400]], a: .3, d: 1.1, v: .2 }); } },
+  wiz_wind: { rv: .5, f(A, t) { A.nz(t, { type: 'bandpass', q: .7, fc: [[0, 300], [.4, 1600], [1, 500]], a: .15, d: 1, v: .35 }); } },
+  wiz_wings: { rv: .8, f(A, t) { A.nz(t, { buf: 'pink', type: 'lowpass', fc: [[0, 400], [.3, 1800], [.6, 300]], a: .05, d: .65, v: .5 }); A.tone(t, { fc: [[0, 330], [.6, 660]], d: .6, v: .15 }); } },
+  wiz_void: { rv: .9, f(A, t) { A.tone(t, { fc: [[0, 55], [1.2, 40]], d: 1.3, v: .6 }); A.tone(t + .2, { w: 'sine', fc: [[0, 1760], [1, 880]], d: 1, v: .06 }); A.nz(t, { buf: 'brown', type: 'lowpass', fc: [[0, 200], [.9, 900], [1.3, 150]], a: .2, d: 1.3, v: .5 }); } },
+};

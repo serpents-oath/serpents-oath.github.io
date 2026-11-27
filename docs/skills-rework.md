@@ -570,7 +570,7 @@ refuses (`SKILL_NOT_SOLD`): hence SQL first. The page's stand-in for the dev sta
   kits sit inside the cap except the archer's regular skill at level 77 (89.7% for a 90-96% target); `--check` reports "stale".
 - The rogue (8 / 8 / 8 / 8 / 8) and the wizard (8 shared, then 8 / 8 / 8 / 8 a calling) keep their kits until their documents
   arrive: against the new budget they hold 2 skills too many in job 4 and 6 too many in job 5 a path. (26.11: the rogue's arrived,
-  section 11; the wizard's still holds.)
+  section 11; 27.11: the wizard's arrived, section 12.)
 
 ## 11. The rogue's rework (Roy 26.11, "Rogue Skills"): 32 skills, online only
 
@@ -680,3 +680,144 @@ Retired (37): 080 Backcut, 082 Venom Kiss, 084 Needle Fan, 085 Silent Edge, 086 
 - Every `TBD` and `PROPOSED` in `rog/rog_data.js` (listed in `Documentation/CHANGE_LEDGER.md`, 26.11 rogue entry).
 - The damage cap's data (`capdata.js`, `curvedata.js`) was not regenerated, as in section 10.
 
+## 12. The wizard's rework (Roy 27.11, "Wizard Skills"): 56 skills, online only
+
+Roy's document replaces the wizard's v4 kit (72: 8 shared, then 32 a calling) by 56 skills: **8 shared in job 1, then 8 / 8 / 6 / 2
+a calling** (damage = the job hall's Hecate, support = Asclepius: the choice she already makes at level 40, `g.jobs.path`), built
+exactly the warrior's, the archer's and the rogue's way. BETA ONLINE only; the campaign and the other professions' kits are
+untouched. `?skillswiz=0` turns it off alone (`?skillswa=0` turns off all four).
+
+### Where it lives
+| file | what |
+|---|---|
+| `js/skillsv4/wiz/wiz_data.js` | THE table: every number; `TBD` = a value the document leaves open (provisional, why); `PROPOSED` = the document's own proposed reading, pending Roy |
+| `js/skillsv4/rework_wiz.js` | spec id <-> SKL id, the calling (`path`), kept ids, fixed cooldowns, icon cells, the normal-attack chain (`WIZ_BASIC`), `validateWiz()` |
+| `js/skillsv4/index.js` | swaps the wizard's 72 manifest records for the 56 (`SKILLS_V4`, each with its calling), keeps the 69 old ones as `RETIRED_WIZ` |
+| `js/skillsv4/skills/wiz.js` | what each skill does and how it looks (Emberbolt is `b07.js`'s, as it is) |
+| `js/skillsv4/wiz/runtime.js` | `g.sv4wiz`: her normal attack's spell (`g.playerHit` with a wand or a staff), the passives, the empowering charge, Critical Reprise, her guard (`hurtMods`: the mana shields, Stone Sanctuary, Burden of Atlas), the companions (owl, phoenix, dragon, guardian, twins, the merged being), zones, gates, the party's blessings, the long waits, the stand-in RPCs |
+| `js/skillsv4/wiz/sfx.js`, `wiz/icons_data.js`, `sheet_wiz.js`, `tools/skills_wiz_atlas.mjs` | the synthesised sounds; the icon manifest and the fourth icon sheet built from the game's own sheet |
+| `server/supabase/migrations/20270103100000_skills_wizard.sql`, `tools/skills_wiz_sql.mjs` | the server's side (below), generated |
+| `tests/skills_wiz_data.mjs`, `skills_wiz.mjs` + `skills_wiz_cases.mjs`, `skills_wiz_sql.mjs` | the table; each of the 56 really cast online on its calling; the SQL on a local Postgres |
+
+### Mapping
+Same rule as sections 10 and 11: 3 ids kept (Emberbolt, Arcane Transit, Luminous Transit: the same idea, hers at no cost), 69
+retired and paid back in full once by `skills_v4_sync` (45 pre-v4 ids whose successor is retired become orphans), 53 new ids
+SKL-271 ... SKL-323 bought at the trainers. Icons: 17 reused as they are, the rest adapted or drawn new over a softened old cell
+(`wiz/icons_data.js`), every composed one waiting for Roy's eye.
+
+| Spec | Skill | Lv | Id | | Icon (action, base cell) |
+|---|---|---|---|---|---|
+| WIZ-S-01-01 | Emberbolt | 10 | SKL-120 | kept | reuse 120 |
+| WIZ-S-01-02 | Triad of Light | 10 | SKL-271 | new | new 182 |
+| WIZ-S-01-03 | Well of Aether (passive) | 13 | SKL-272 | new | adapt 144 |
+| WIZ-S-01-04 | Owl of Delphi | 17 | SKL-273 | new | new 54 |
+| WIZ-S-01-05 | Arc Ripple | 23 | SKL-274 | new | reuse 173 |
+| WIZ-S-01-06 | Hourglass of Stillness | 27 | SKL-275 | new | reuse 150 |
+| WIZ-S-01-07 | Aether Shield | 33 | SKL-276 | new | reuse 121 |
+| WIZ-S-01-08 | Spell Ascendant | 38 | SKL-277 | new | reuse 145 |
+| WIZ-D-02-01 | Solar Lance | 40 | SKL-278 | new | new 135 |
+| WIZ-D-02-02 | Forked Thunder | 46 | SKL-279 | new | reuse 143 |
+| WIZ-D-02-03 | Conclave Ascendant | 50 | SKL-280 | new | reuse 163 |
+| WIZ-D-02-04 | Arcane Transit | 50 | SKL-128 | kept | reuse 128 |
+| WIZ-D-02-05 | Astral Shower | 55 | SKL-281 | new | adapt 156 |
+| WIZ-D-02-06 | Beyond the Elements (passive) | 60 | SKL-282 | new | reuse 157 |
+| WIZ-D-02-07 | Critical Reprise (passive) | 70 | SKL-283 | new | adapt 136 |
+| WIZ-D-02-08 | Rain of Helios (ultimate) | 79 | SKL-284 | new | new 135 |
+| WIZ-D-03-01 | Astral Precision (passive) | 80 | SKL-285 | new | reuse 122 |
+| WIZ-D-03-02 | Chains of Tartarus | 85 | SKL-286 | new | reuse 130 |
+| WIZ-D-03-03 | Oceanic Ring | 90 | SKL-287 | new | adapt 149 |
+| WIZ-D-03-04 | Line of Exile | 90 | SKL-288 | new | adapt 167 |
+| WIZ-D-03-05 | Phoenix of the Sun | 100 | SKL-289 | new | adapt 186 |
+| WIZ-D-03-06 | Triple Sunfire | 120 | SKL-290 | new | adapt 129 |
+| WIZ-D-03-07 | Living Embers (passive) | 140 | SKL-291 | new | reuse 159 |
+| WIZ-D-03-08 | Phoenix Apotheosis (ultimate) | 148 | SKL-292 | new | adapt 186 |
+| WIZ-D-04-01 | Twin Prey (passive) | 150 | SKL-293 | new | adapt 186 |
+| WIZ-D-04-02 | Stone Sanctuary | 155 | SKL-294 | new | adapt 183 |
+| WIZ-D-04-03 | Calligraphy of Ruin | 165 | SKL-295 | new | new 66 |
+| WIZ-D-04-04 | Brushstroke Barrage | 175 | SKL-296 | new | adapt 4 |
+| WIZ-D-04-05 | Gorgon's Verdict | 185 | SKL-297 | new | adapt 91 |
+| WIZ-D-04-06 | Canvas of Oblivion (ultimate) | 190 | SKL-298 | new | new 117 |
+| WIZ-D-05-01 | Drakon of the Four | 200 | SKL-299 | new | new 75 |
+| WIZ-D-05-02 | Eclipse Drakon | 250 | SKL-300 | new | new 70 |
+| WIZ-H-02-01 | Mercy of Hestia | 40 | SKL-301 | new | adapt 164 |
+| WIZ-H-02-02 | Pilgrim's Ray | 46 | SKL-302 | new | adapt 178 |
+| WIZ-H-02-03 | Lucent Bolt | 50 | SKL-303 | new | new 184 |
+| WIZ-H-02-04 | Luminous Transit | 50 | SKL-160 | kept | reuse 160 |
+| WIZ-H-02-05 | Roots of Gaia | 55 | SKL-304 | new | new 162 |
+| WIZ-H-02-06 | Aegis of the Fellowship | 60 | SKL-305 | new | reuse 174 |
+| WIZ-H-02-07 | Aether Economy | 70 | SKL-306 | new | adapt 125 |
+| WIZ-H-02-08 | Circle of Mercy (ultimate) | 79 | SKL-307 | new | adapt 181 |
+| WIZ-H-03-01 | Apollo's Lightbow | 80 | SKL-308 | new | new 182 |
+| WIZ-H-03-02 | Tree of Renewal | 85 | SKL-309 | new | reuse 190 |
+| WIZ-H-03-03 | Waygate of Hermes | 90 | SKL-310 | new | adapt 147 |
+| WIZ-H-03-04 | Aether Transposition | 90 | SKL-311 | new | adapt 165 |
+| WIZ-H-03-05 | Burden of Atlas | 100 | SKL-312 | new | adapt 176 |
+| WIZ-H-03-06 | Guardian of the Grove | 120 | SKL-313 | new | new 60 |
+| WIZ-H-03-07 | Verdant Swiftness | 140 | SKL-314 | new | adapt 162 |
+| WIZ-H-03-08 | Worldtree of Mercy (ultimate) | 148 | SKL-315 | new | adapt 190 |
+| WIZ-H-04-01 | Breath of Aeolus | 150 | SKL-316 | new | adapt 142 |
+| WIZ-H-04-02 | Blessing of the Muses | 155 | SKL-317 | new | reuse 189 |
+| WIZ-H-04-03 | Celestial Descent | 165 | SKL-318 | new | adapt 177 |
+| WIZ-H-04-04 | Endless Aether (passive) | 175 | SKL-319 | new | adapt 148 |
+| WIZ-H-04-05 | Absolution | 185 | SKL-320 | new | reuse 191 |
+| WIZ-H-04-06 | Wings of Salvation (ultimate) | 190 | SKL-321 | new | new 184 |
+| WIZ-H-05-01 | Twins of the Eclipse (passive) | 200 | SKL-322 | new | new 70 |
+| WIZ-H-05-02 | Eclipse Incarnate | 250 | SKL-323 | new | new 117 |
+
+Retired (69): 121 Mana Veil, 122 Runic Circle, 123 Icy Shard, 124 Cinder Mark, 125 Spell Focus, 126 Mana Bloom, 127 Novice Convergence, 129 Heat Engine, 130 Ash Prison, 131 Inferno Ribbon, 132 Scorch Field, 133 Ember Shield, 134 Furnace Pulse, 135 Prometheus' Wrath, 136 Volt Spear, 137 Static Crown, 138 Storm Drum, 139 Lightning Loom, 140 Charge Reservoir, 141 Cloudbreaker, 142 Stormheart, 143 Wrath of Zeus, 144 Prism Rupture, 145 Mana Overclock, 146 Reality Fracture, 147 Runic Gravity, 148 Crystal Barrage, 149 Echo Chamber, 150 Timeglass Mark, 151 Codex Unbound, 152 Genesis Ray, 153 Starfire Crown, 154 Olympus Fracture, 155 Celestial Engine, 156 Creation Ward, 157 Primordial Storm, 158 Mythic Resonance, 159 Birth of a New Sun, 161 Radiant Dart, 162 Aegis Petal, 163 Purity Seal, 164 Harmony Pulse, 165 Sunlit Ward, 166 Ambrosia Drop, 167 Chalice of Dawn, 168 Oracle Bolt, 169 Prophetic Mend, 170 Omen Seal, 171 Clear Vision, 172 Star Blessing, 173 Future Wound, 174 Oracle's Mercy, 175 Delphic Revelation, 176 Aegis of Wisdom, 177 Sanctified Strike, 178 Healing Constellation, 179 Judgment Bell, 180 Blessed Geometry, 181 Wisdom Crown, 182 Owl's Verdict, 183 Athena's Sanctuary, 184 Dawnstar Lance, 185 Solar Covenant, 186 Ambrosia Rain, 187 Halo of Ages, 188 Judgment of Dawn, 189 Sanctify All, 190 Starborn Benediction, 191 Ambrosia Ascendant.
+
+### Rules worth knowing
+- **Her normal attack** with a wand or a staff is a spell: the newest basic of her calling she owns (Emberbolt; then Solar Lance or
+  Lucent Bolt; then Brushstroke Barrage or Apollo's Lightbow), cast through the catalog with its mana (`runtime.js` on `g.playerHit`).
+- **Spell Ascendant / Conclave Ascendant**: one charge at a time, spent by her next DAMAGING cast (never a normal attack): every
+  blow and tick of it x2; the charge waits 30 s. **Critical Reprise**: a critical blow of a cast makes that skill ready again, once
+  a cast; never an ultimate, the two long waits, a companion or a burn.
+- **The mana shields** (`hurtMods`): Aether Shield 60%, Aether Transposition 80% in its place (never both): 1 mana a point, the
+  rest on HP. **Stone Sanctuary**: no damage, 30% HP and mana back evenly over 5 s, her figure x1.3 (multiplied, undone); any
+  attack, roll, other cast or 0.35 m of movement ends it. **Burden of Atlas**: she x1.2, the party x0.9.
+- **Companions** (one sprite each, the shared particle draw for their blows): the owl (60 s), the phoenix (180 s) or the Drakon in
+  its place (300 s; its colour rolled ONCE by the server, `skills_wa_form` 'drakon'; Eclipse Drakon x2.5, black), the Guardian
+  (90 s), the twins (a passive: they come by themselves; the white one heals her 1.5% every 2 s). Twin Prey: the fire companion
+  strikes two monsters. Living Embers: while it lives her blows burn. Triple Sunfire / Phoenix Apotheosis need it alive (refused
+  otherwise, mana back). The other players do not see the companions (as the archer's eagle).
+- **Visible monsters** (Gorgon's Verdict, Canvas of Oblivion): within 22 m of her. A boss is never stoned, locked or executed.
+- **Waygate of Hermes**: the open world only, away from a town: a gate 2 m ahead and one at the nearest town square, 2 minutes;
+  stepping into one takes her (or a party member near it) to the other. A party member's gate message is only taken when it
+  leads to a real town square and opens within 40 m of the receiver.
+- **The long waits are the SERVER's** (`skills_wiz_use`, server clock): Blessing of the Muses (3600 s, EXP x2 for 15 min: one
+  EXP boon at a time, the stronger stays) and Eclipse Incarnate (420 s). The page casts at once and asks; refused (`WIZ_COOLDOWN`:
+  another tab, another device) the effect is undone.
+- **Eclipse Incarnate**: 2 minutes; a pulse every 2 s on every monster of her world, 12 a frame; a non-boss dies, a boss takes 3 BEU.
+- **Party blessings** travel as `partybuff.js` messages `wiz_*` and are clamped to the skill's own numbers on the receiving page.
+- **Looks**: the shared particle draw, plus one pooled sprite for each standing thing (hourglass, tree, world tree, portal, the
+  two wings, a companion, the eclipse behind the merged being, the gorgon's head, the great phoenix), `glowBeam` / `glowArc` /
+  `glowWall` where said, ground decals (a turning `sigil` under the big casts, cracks, burns, ink stains). Jobs 3-5 are layered
+  (Roy: "higher jobs more impressive"): a gathering, a burst, a held effect and a finisher; masks for symmetric figures are a half
+  mirrored once at load. Her standing pieces outside the kit carry `userData.wizLook` (the test counts their draws). No new light,
+  no per-frame allocation; a cast's own pieces stay at 2-8 draws in the sampled moments (30 at most by design).
+
+### Server (run BEFORE publishing the build, after sections 10 and 11's files)
+`server/supabase/migrations/20270103100000_skills_wizard.sql` (generated: `node tools/skills_wiz_sql.mjs`, `--check`; in `setup.sql`):
+- `private.skill_v4_source`: the 56 in with their calling (`hecate` / `asclepius`; job 1 none), the 69 retired out
+  (`private.skill_wiz_retired`: ids and prices); 45 more orphans. `learn_v4_skill` already refuses the other calling (`PATH_INVALID`).
+- `public.skills_v4_sync` (section 11's, carried): the wizard's retired skills are paid back the same way, once a skill.
+- `private.skill_wa_form_source`: one more row, `drakon` (SKL-299: green / yellow / red / blue), for the warrior's `skills_wa_form`.
+- `private.skill_wiz_long`, `public.skills_wiz_state(p_id, p_rev)` -> `{ready_in: {eclipse, muses}}`,
+  `public.skills_wiz_use(p_id, p_rev, p_key)` -> `{key, ready_in}` or `WIZ_COOLDOWN` / `NOT_LEARNT` / `BAD_KEY` (her own
+  character, a wizard now, the skill hers).
+
+### Tests
+- `tests/skills_wiz_data.mjs` (node): the table against Roy's document (order, levels, names, counts, passives, ultimates, the
+  normal-attack chain, ids, icons).
+- `tests/skills_wiz.mjs [damage|support]` (browser, the dev start): per calling: UI, locks (level and calling), every skill learnt
+  at the trainer's rule and cast once on pinned foes (`skills_wiz_cases.mjs`), the passives. `SHOTS=dir` also saves a picture (the HUD hidden) and
+  counts the draws a cast's own pieces add (2 to 8) and the whole view. The whole view passes 100 when the same monsters are struck
+  again and again (multi-tick casts on a crowd: Celestial Descent's 10 x 8 ticks, 534): each blow's white blink swaps the parts'
+  materials (`entities.js` `Enemy.damage` / `restoreMats`) and `rigbatch.js` `RigBatch.flip` draws a part that changed more than 6
+  times in 90 frames by itself, with its outline hull, until 90 quiet frames. The game's own, for any profession (master, 8 skeletons
+  hit 8 times in a second: 72 extra draws); `hitfx.js` adds only 3-4. Not changed here (Roy's call).
+- `tests/skills_wiz_sql.mjs` (local Postgres): the migration on top of a database with characters from before it.
+
+### Open (Roy's call)
+- Every `TBD` and `PROPOSED` in `wiz/wiz_data.js` (listed in `Documentation/CHANGE_LEDGER.md`, 27.11 wizard entry).
+- The damage cap's data (`capdata.js`, `curvedata.js`) was not regenerated, as in sections 10 and 11.

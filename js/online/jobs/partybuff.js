@@ -22,6 +22,7 @@ export function installPartyBuffs(g, { cap = PARTY_CAP } = {}) {
     const H = g.hero, p = g.player; if (!H || !p || p.dead) return false;
     if (m.wa && g.sv4wa?.partyApply) return g.sv4wa.partyApply(m); // (Roy 25.11, the warrior's and the archer's rework: an EXP boon, the Bastion's gifts; js/skillsv4/wa/runtime.js)
     if (m.rog && g.sv4rog?.partyApply) return g.sv4rog.partyApply(m); // (Roy 26.11, the rogue's rework: Haste of the Hunt; js/skillsv4/rog/runtime.js)
+    if (m.wiz && g.sv4wiz?.partyApply) return g.sv4wiz.partyApply(m); // (Roy 27.11, the wizard's rework: her party blessings; js/skillsv4/wiz/runtime.js)
     const T0 = now(); let pw = 0;
     if (m.power > 0) { const others = Object.entries(live).filter(([k, v]) => k !== m.kind && v.until > T0).reduce((a, [, v]) => a + v.power, 0); pw = Math.max(0, Math.min(+m.power, cap - others)); }
     const base = H.stats.power - (H.temp?.power || 0), bonus = {};
