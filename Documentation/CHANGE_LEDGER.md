@@ -3,6 +3,24 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-27 — Campaign balance, Roy's items 9-13 (CAMPAIGN ONLY; branch `camp-balance`, not merged)
+- **9, run only:** outside towns (and temples) Val always runs, from the first step, at 90% of the old top run (8.07 -> 7.26 m/s,
+  `runblend.js CAMP_RUN`); in a town she walks (6.21 m/s); no Shift sprint on foot, no 3 s ramp (`entities.js CAMP_ONLY_RUN`). The
+  Shift action's name reads "Mount / boat boost" in the campaign too (`keys.js`). Online: `ONLINE` paths unchanged.
+- **10, skills:** the campaign's skills are v4 skills (`js/campv4data.js` the map, `js/campv4.js` the runtime, loaded by main.js only
+  when not online): 30 skills (23 warrior, 7 wizard damage calling): 18 story / quest gifts in the old ones' places, 12 temple lessons,
+  numbers by the campaign's Path-of-Ascent rule at a campaign level, all locked under 10; old saves convert on load (`rpg.js
+  setCampRemap`), grants by an old id give the successor (`main.js learnSkill`), temples teach the lessons in place of the old book
+  and the Path (`shops.js`), the skills window lists only the new set. Charge and RISE kept. `installWA` runs in the campaign with no
+  server (Brothers of the Phalanx).
+- **11, weapons:** the story's weapons in order, each ~6% over the last by the catalog's damage a second (`js/campweapons.js`;
+  `weapons.js CAMP_GIFT_K` for the forged Scythe of the Keres).
+- **12, damage numbers:** hidden in the campaign (`main.js DMG_NUMS_OFF`: dmg / crit / hurt / burn / poison numbers); EXP, heals,
+  words and the monsters' health bars stay. Online follows the dmgNums pref as before.
+- **13, levels:** every level gives her power +.10 and max HP +30 (was +.06 / +18; `rpg.js CAMP_GROWTH`, set by main.js in the campaign);
+  monsters unchanged. PROGRESSION.md "Campaign hero growth".
+- **Tests:** see the hand-back (campaign_play FAIR=1 / GOD=0 options added).
+
 ## 2026-11-27 — Version 1.271126 (round 55), launcher 1.7.9 (unchanged)
 - **Asked (Roy 27.11):** build our package and give all the SQL to run.
 - **Changed:** `js/update.js` `BUILD_VERSION` 1.251126 -> 1.271126 (named for the day it is published), `BUILD_ROUND` 54 -> 55. The launcher did not change.
