@@ -57,6 +57,9 @@ export const MAP = [
   // Roy 26.11: the rogue's 32 (rework_rog.js, rog/, skills/rog.js, its migration and generators) and the shared hooks they wrap
   [/^(js\/skillsv4\/(rework_rog|index|registry|kit|online|ticks|icons|sheet_rog)\.js|js\/skillsv4\/rog\/|js\/skillsv4\/skills\/(rog|b05)\.js|js\/(skillstd|skills|entities)\.js$|js\/online\/(realtime|avatars|jobs\/partybuff)\.js$|tools\/skills_rog_)/, ['skills_rog_data', 'skills_rog']],
   [/^(js\/skillsv4\/(rework_rog|index|kit)\.js|js\/skillsv4\/rog\/rog_data\.js|tools\/skills_rog_sql\.mjs|server\/supabase\/migrations\/2027010(1|2)10\d+_skills_(war_arc|rogue)\.sql|server\/supabase\/migrations\/20261229100000_fateforge_sources\.sql)$/, ['skills_rog_sql', 'fateforge_sql']],
+  // Roy 27.11: the wizard's 56 (rework_wiz.js, wiz/, skills/wiz.js, its migration and generators) and the shared hooks they wrap
+  [/^(js\/skillsv4\/(rework_wiz|index|registry|kit|online|ticks|icons|sheet_wiz)\.js|js\/skillsv4\/wiz\/|js\/skillsv4\/skills\/(wiz|b07|index)\.js|js\/(skillstd|skills|entities)\.js$|js\/online\/jobs\/(partybuff|allies)\.js$|tools\/skills_wiz_)/, ['skills_wiz_data', 'skills_wiz']],
+  [/^(js\/skillsv4\/(rework_wiz|index|kit)\.js|js\/skillsv4\/wiz\/wiz_data\.js|tools\/skills_(wiz|rog)_sql\.mjs|server\/supabase\/migrations\/2027010(1|2|3)10\d+_skills_(war_arc|rogue|wizard)\.sql)$/, ['skills_wiz_sql']],
   // Roy 21.11 the skill damage cap: its data, its tool and what feeds the reference (weapons, sets, monsters, job multipliers)
   [/^(js\/(skillcap|skillrules|pacing|catalog|online\/jobt1data|online\/balance)\.js|js\/weapons200\/data\.js|js\/species\/list\.js|tools\/(skill_pct|skillsv4_roles)\.mjs)$/, ['skill_pct']],
   [/^js\/(hitfx|hitreact|impact|knockback|combat[a-z]*|attack[a-z]*|dotticks)\.js$/, ['hitfx', 'hitreact', 'knockback', 'attack_speed', 'attack_rate', 'atkqueue', 'multihit']],

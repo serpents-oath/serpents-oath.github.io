@@ -15,7 +15,8 @@ export const TICK_CAP = Object.freeze({ 0: 2, 1: 2, 2: 4, 3: 6, 4: 8, 5: 12 }); 
 // arrows in job 1, ten in job 3, sixteen ticks in job 4 ...), so those skills are not held to the caps above: tickCapOf is null
 import { RW, REWORK_ON } from './rework.js';
 import { RRW, ROG_ON } from './rework_rog.js';
-export const tickCapOf = (id, tier) => ((REWORK_ON && RW.has(id)) || (ROG_ON && RRW.has(id)) ? null : TICK_CAP[tier]); // (Roy 26.11: the rogue's counts are his own too, rework_rog.js)
+import { WRW, WIZ_ON } from './rework_wiz.js';
+export const tickCapOf = (id, tier) => ((REWORK_ON && RW.has(id)) || (ROG_ON && RRW.has(id)) || (WIZ_ON && WRW.has(id)) ? null : TICK_CAP[tier]); // (Roy 26.11: the rogue's counts are his own too, rework_rog.js; Roy 27.11 the wizard's, rework_wiz.js)
 
 // the lines of the skill's MAIN blow; a skill not here lands every blow in ONE line (a single big hit stays single). Selected
 // skills only, where the picture is already several things landing at once
