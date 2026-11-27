@@ -3,6 +3,12 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-27 — Version 1.271126 (round 55), launcher 1.7.9 (unchanged)
+- **Asked (Roy 27.11):** build our package and give all the SQL to run.
+- **Changed:** `js/update.js` `BUILD_VERSION` 1.251126 -> 1.271126 (named for the day it is published), `BUILD_ROUND` 54 -> 55. The launcher did not change.
+- **In it since 1.251126:** campaign chapters 5-20, idle arms + lighter dagger sound, rogue daggers at the hip, online clothes kept on entry, masters' towns (houses moved, robes, draw calls), Roye fights lightly, the Warrior/Archer, Rogue and Wizard skill reworks (online), food draughts eaten.
+- **SQL (in this order):** `20270101100000_skills_war_arc`, `20270102100000_skills_rogue`, `20270103100000_skills_wizard`.
+
 ## 2026-11-27 — Wizard skill rework, 56 skills (Roy 27.11: "Wizard Skills"; BETA ONLINE only; branch `skills-wiz`)
 - **Added (the rogue's way, `docs/skills-rework.md` section 12):** `js/skillsv4/rework_wiz.js`, `js/skillsv4/wiz/` (`wiz_data.js`
   the one table, `runtime.js` = `g.sv4wiz`, `sfx.js`, `icons_data.js`), `js/skillsv4/skills/wiz.js` (the behaviours; Emberbolt is
