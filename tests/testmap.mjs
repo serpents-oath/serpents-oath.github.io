@@ -70,6 +70,7 @@ export const MAP = [
   [/^js\/(satchel|itemkit|gear[a-z_]*|gearkit|slimgear)\.js$/, ['items_test', 'inv_use', 'inv_drop', 'gear_ui', 'inv156_inventory']],
   [/^js\/(shops|shopdock|shopqty|sellwin|shopstock)\.js$/, ['shop_sell', 'shop_fast', 'shop_fixes', 'shop_names', 'sell3x_dock', 'shopstock']],
   [/^js\/(potions|potionart[a-z_]*|potionlook|exppotion)\.js$/, ['potions', 'potions178', 'potions_v1']],
+  [/^js\/eatfood\.js$/, ['eat_anim', 'online_looks']], // Roy 27.11: food draughts are eaten
   [/^js\/(etc|drops|toss)\.js$/, ['etc_names', 'inv_drop', 'item_dispose']],
   // quests and story
   [/^js\/(quest[a-z]*|npcs|story)\.js$|^js\/online\/quest[a-z]*\.js$/, ['quest_ui', 'quest_parallel', 'questmap', 'questmarks', 'quest_exp']],

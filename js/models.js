@@ -2994,7 +2994,7 @@ function animateRig0(r7, dt2, st0) {
   let slip = st6.slip > 0.01 && !st6.block ? st6.slip : 0;
   slip && (aLz -= slip * 0.85, aRz += slip * 0.85, aL -= slip * 0.25, aR -= slip * 0.25), r7.torso.rotation.z += ((slip ? Math.sin(r7.phase * 0.7 + 1) * 0.08 * slip : 0) - r7.torso.rotation.z) * k3, r7.talkT = st6.talk ? r7.talkT + dt2 : 0, st6.talk && idle2 && !st6.block && !r7.isV && (aR = -0.35 + Math.sin(r7.talkT * 2.3) * 0.22, aRz = 0.2);
   let bare2 = !!(r7.unarmed || r7._stowed);
-  if (r7.mouth && (r7.mouthH ??= r7.mouth.scale.y, r7.mouth.scale.y = r7.mouthH * (st6.talk && Math.sin(r7.talkT * 19) > -0.2 ? 2.6 : 1)), r7.hdLips) for (let l2 of r7.hdLips) l2.scale.y = r7.mouthH / r7.mouth.scale.y;
+  if (r7.mouth && (r7.mouthH ??= r7.mouth.scale.y, r7.mouth.scale.y = r7.mouthH * (st6.talk && Math.sin(r7.talkT * 19) > -0.2 || st6.eat && on(st6.drink) && eatOpen(st6.drink) ? 2.6 : 1)), r7.hdLips) for (let l2 of r7.hdLips) l2.scale.y = r7.mouthH / r7.mouth.scale.y;
   if (r7.blink -= dt2, r7.eyes && r7.eyes.length) {
     let shut = r7.blink < 0.11;
     for (let e2 of r7.eyes) e2.scale.y = shut ? 0.15 : 1;
@@ -4612,9 +4612,10 @@ function animateExt(r7, dt2, st6, style, k3) {
   else if (st6.drag) {
     let s2 = Math.sin(r7.phase * 2) * 0.035 * (st6.moving ? 1 : 0.3);
     T7.rotation.x += ((st6.moving ? 0.4 : 0.18) + s2 - T7.rotation.x) * k3, T7.rotation.y += (-0.16 - T7.rotation.y) * k3, r7.head.rotation.x += (-0.28 - r7.head.rotation.x) * k3, armIK(r7, "R", _hR.set(0.17, 0.66 + s2, 0.12), 1), armIK(r7, "L", _hL.set(0.03, 0.5 + s2, 0.2), 1), armsDone = true;
-  } else if (on(st6.drink)) {
+  } else if (on(st6.drink) && st6.eat) eatPose(r7, st6, k3, dual, legsDone), armsDone = true; // Roy 27.11: a food draught is eaten (eatfood.js)
+  else if (on(st6.drink)) {
     let t6 = st6.drink, w2 = win(t6, 0, 0.22, 0.82, 1);
-    r7.flask || (r7.flask = makeFlask(r7.handR)), r7.flask.visible = t6 < 0.97, weaponVisible(r7, false), r7._drinkHid = true, st6.drinkColor && r7.flask.userData.liquid && (r7.flask.userData.liquid.material = mat(st6.drinkColor));
+    r7.flask || (r7.flask = makeFlask(r7.handR)), r7.flask.visible = t6 < 0.97, r7.food && (r7.food.visible = false), weaponVisible(r7, false), r7._drinkHid = true, st6.drinkColor && r7.flask.userData.liquid && (r7.flask.userData.liquid.material = mat(st6.drinkColor));
     let tilt = win(t6, 0.3, 0.45, 0.78, 0.9), flo = win(t6, 0.8, 0.88, 0.96, 1);
     r7.flask.scale.setScalar(1.5), r7.flask.userData.cork && (r7.flask.userData.cork.visible = t6 < 0.34), r7.head.rotation.x = -0.62 * tilt, r7.torso.rotation.x += (-0.28 * tilt + 0.12 * flo - r7.torso.rotation.x) * Math.min(1, k3 * 3), !st6.ride && !st6.sit && (r7.hip.position.y -= 0.05 * tilt), armIK(r7, "R", _hR.set(0.24 - 0.2 * w2, 0.28 + 0.5 * w2 + 0.05 * tilt, 0.2 + 0.1 * w2), 1), aimHand(r7, "R", _dR.set(-0.35 * w2, 0.3 + 0.55 * tilt, 1 - 1.6 * w2 * tilt).normalize(), 1), !dual && !legsDone && !st6.ride && (r7.armL.rotation.x += (-0.15 - r7.armL.rotation.x) * k3, r7.elbowL.rotation.x += (-0.3 - r7.elbowL.rotation.x) * k3), st6.ride && armIK(r7, "L", _hL.set(-0.1, 0.28, 0.36), k3), armsDone = true;
   } else if (on(st6.cheer)) {
@@ -4631,7 +4632,7 @@ function animateExt(r7, dt2, st6, style, k3) {
     let legs = !legsDone && !st6.moving && !on(st6.roll);
     applyPose(r7, chase(r7, guardTarget(G11, st6), 1 - Math.exp(-dt2 * GUARD_IN)), G11.style, legs, dt2, false, 0), legs && (legsDone = true), armsDone = true;
   } else atk2 >= 0 && (st6.ride && armIK(r7, "L", _hL.set(-0.1, 0.28, 0.36), k3), armsDone = true);
-  if (r7._drinkHid && !hideW && (weaponVisible(r7, true), r7._drinkHid = false, r7.flask && (r7.flask.visible = false)), !armsDone) {
+  if (r7._drinkHid && !hideW && (weaponVisible(r7, true), r7._drinkHid = false, r7.flask && (r7.flask.visible = false), r7.food && (r7.food.visible = false)), !armsDone) {
     if (st6.ride) two && style === "polearm" ? twoHands(r7, _hR.set(0.2, 0.28, 0.2), _dR.set(-0.05, 0.45, 0.9), null, k3) : two ? twoHands(r7, _hR.set(0.22, 0.3, 0.3), _dR.set(0.1, 0.9, 0.3), null, k3) : !dual && !two && !(r7.weaponR || r7.sword) ? armIK(r7, "R", _hR.set(0.1, 0.28, 0.36), k3) : dual ? (armIK(r7, "R", _hR.set(0.16, 0.26, 0.34), k3), aimHand(r7, "R", _dR.set(0.3, -0.3, 0.9), k3)) : (armIK(r7, "R", _hR.set(0.12, 0.28, 0.36), k3), r7.handR.rotation.x += (0.9 - r7.handR.rotation.x) * k3), dual ? (armIK(r7, "L", _hL.set(-0.16, 0.26, 0.34), k3), aimHand(r7, "L", _dL.set(-0.3, -0.3, 0.9), k3)) : armIK(r7, "L", _hL.set(-0.1, 0.28, 0.36), k3), armsDone = true;
     else if (st6.sit && !st6.talk) armIK(r7, "L", _hL.set(-0.18, 0.05, 0.28), k3), armIK(r7, "R", _hR.set(0.18, 0.05, 0.28), k3), armsDone = true;
     else if (CARRY[style]) {
@@ -4667,7 +4668,7 @@ function relaxExt(r, k) {
   r.armL.rotation.y *= 1 - k; r.armR.rotation.y *= 1 - k; r.legL.rotation.z *= 1 - k; r.legR.rotation.z *= 1 - k;
   r.handR.rotation.y *= 1 - k; r.handR.rotation.z *= 1 - k;
   r.body.rotation.y = wrap(r.body.rotation.y) * (1 - k); r.hip.position.z *= 1 - k; r.hip.position.x *= 1 - k;
-  if (r._drinkHid) { weaponVisible(r, true); r._drinkHid = false; if (r.flask) r.flask.visible = false; }
+  if (r._drinkHid) { weaponVisible(r, true); r._drinkHid = false; if (r.flask) r.flask.visible = false; if (r.food) r.food.visible = false; }
   if (m < 1e-3 && Math.abs(r.body.rotation.y) < 1e-3 && Math.abs(r.hip.position.x) < 1e-3) r._ext = false;
 }
 
@@ -4975,6 +4976,50 @@ function makeFlask(hand) {
   }
   addOutline(g, (m) => m.material.isMeshBasicMaterial || m.material.transparent);
   g.visible = false; return g;
+}
+
+// Roy 27.11 ("whatever looks like it is eaten and not drunk needs an eating animation instead of drinking"): a food draught
+// (eatfood.js; st.eat = its record, st.drink = the same 0..1 clock as a drink, so its timing and its effect are the drink's).
+// The hand brings the food up to the mouth, two bites (the head dips onto it, the mouth opens before each: eatOpen), the
+// food a little smaller after each, then the hand goes down. The held food is one small group per rig, made on the first
+// meal: six slots (three balls, two boxes, a cylinder), at most three shown, set up only when the food changes, so it costs no
+// more draws than the flask (which it replaces while she eats) and nothing is made per frame.
+const eatOpen = (t) => (t > .24 && t < .37) || (t > .46 && t < .59) || (t > .74 && t < .79) || (t > .84 && t < .89); // (two bites, two chews)
+function eatPose(r7, st6, k3, dual, legsDone) {
+  const t6 = st6.drink, w2 = win(t6, 0, .2, .82, 1), bite = win(t6, .26, .36, .38, .46) + win(t6, .48, .58, .6, .68) /* the two bites: in, on the food, off */, T7 = r7.torso;
+  const f = r7.food || (r7.food = makeFood(r7.handR));
+  if (r7._foodSpec !== st6.eat) setFood(f, st6.eat), r7._foodSpec = st6.eat;
+  f.visible = t6 < .97; f.scale.setScalar(1.8 * (t6 < .42 ? 1 : t6 < .64 ? .82 : .64)); // (a little larger than the flask's 1.5, to read; bitten twice)
+  if (r7.flask) r7.flask.visible = false;
+  weaponVisible(r7, false); r7._drinkHid = true;
+  r7.head.rotation.x = .07 * w2 + .15 * bite; T7.rotation.x += (.06 * w2 + .07 * bite - T7.rotation.x) * Math.min(1, k3 * 3);
+  armIK(r7, "R", _hR.set(.26 - .2 * w2, .24 + .46 * w2 - .03 * bite, .18 + .14 * w2 - .05 * bite), 1);
+  aimHand(r7, "R", _dR.set(-.55 * w2, .25 + .45 * w2, 1 - 1.15 * w2).normalize(), 1);
+  !dual && !legsDone && !st6.ride && (r7.armL.rotation.x += (-.15 - r7.armL.rotation.x) * k3, r7.elbowL.rotation.x += (-.3 - r7.elbowL.rotation.x) * k3);
+  st6.ride && armIK(r7, "L", _hL.set(-.1, .28, .36), k3);
+}
+function makeFood(hand) {
+  const g = new THREE.Group(); hand.add(g); g.position.set(0, 0, .02);
+  const s = g.userData.slots = [ball(g, .05, '#fff'), ball(g, .05, '#fff'), ball(g, .05, '#fff'), box(g, 1, 1, 1, '#fff'), box(g, 1, 1, 1, '#fff'), cyl(g, .05, 1, '#fff', 0, 0, 0, 8)];
+  addOutline(g); for (const m of s) m.visible = false;
+  g.visible = false; return g;
+}
+// one slot: shown, its colour, where it sits on the hand (food along the hand's +z, as the flask), its size, turned over x
+function slot(m, c, x, y, z, sx, sy, sz, rx = 0) { m.visible = true; m.material = mat(c); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.rotation.set(rx, 0, 0); }
+function setFood(g, F) {
+  const [A, B, C, D, E, Y] = g.userData.slots, H = Math.PI / 2;
+  for (const m of g.userData.slots) m.visible = false;
+  if (!F) return;
+  switch (F.k) {
+    case "fruit": slot(A, F.c, 0, 0, .08, 1.25, 1.2, 1.25); slot(D, F.c2, 0, 0, .148, .03, .03, .03); break;
+    case "berries": slot(A, F.c, -.022, 0, .07, .7, .7, .7); slot(B, F.c2, .024, .01, .078, .7, .7, .7); slot(C, F.c3, 0, -.008, .118, .66, .66, .66); break;
+    case "dates": slot(A, F.c, -.018, 0, .08, .55, .55, 1.15); slot(B, F.c2, .02, .01, .088, .55, .55, 1.1); break;
+    case "meat": slot(A, F.c, 0, 0, .115, 1, 1, 1.4); slot(Y, F.c2, 0, 0, .035, .32, .08, .32, H); slot(B, F.c2, 0, 0, -.005, .4, .4, .4); break;
+    case "slab": slot(D, F.c, 0, 0, .085, .1, .045, .14); slot(E, F.c2, 0, .026, .085, .09, .01, .12); break;
+    case "cake": slot(D, F.c, 0, 0, .08, .1, .05, .09); slot(E, F.c2, 0, .033, .08, .1, .018, .09); slot(A, F.c3, 0, .058, .08, .42, .42, .42); break;
+    case "slice": slot(Y, F.c, 0, 0, .085, 1.15, .022, 1.15); slot(B, F.c2, 0, -.014, .085, 1.2, .16, 1.2); break;
+    case "mushroom": slot(Y, F.c2, 0, 0, .055, .38, .09, .38, H); slot(A, F.c, 0, 0, .115, 1.3, 1.3, .7); break;
+  }
 }
 
 function wiggleSnakes(r, dt, st) {
