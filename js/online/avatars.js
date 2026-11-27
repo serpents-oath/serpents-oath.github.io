@@ -186,7 +186,7 @@ export function createAvatars(g, rt) {
     if (b.length && s.t <= b[b.length - 1].t) return;
     if (s.act) acts.set(cid, { e: s.act, at: performance.now() });
     if (b.length && Number.isFinite(s.t)) witness(cid, b[b.length - 1], s);
-    b.push({ t: s.t, x: s.x, y: s.y, z: s.z, ry: s.ry, anim: s.anim, stow: s.stow, block: !!s.block });
+    b.push({ t: s.t, x: s.x, y: s.y, z: s.z, ry: s.ry, anim: s.anim, stow: s.stow, block: !!s.block, unseen: !!s.unseen }); // (unseen: Roy 26.11, the rogue's Unseen Step: not drawn on the others' pages)
     if (b.length > 12) b.shift();
   }
   // where a buffer says a player is at server time T, written into o (anim168: one object a player, kept: none made a frame)
@@ -258,7 +258,8 @@ export function createAvatars(g, rt) {
       const d = s && me ? Math.hypot(s.x - me.pos.x, s.z - me.pos.z) : Infinity;
       // (past the fog's far edge along the view: fully fogged, nothing of them to see)
       const fogged = s && cam && fogFar < Infinity && (s.x - cam.position.x) * _fw.x + ((s.y ?? me.pos.y) - cam.position.y) * _fw.y + (s.z - cam.position.z) * _fw.z > fogFar;
-      if (!(d < AV.near) || fogged) { if (a && a.shown) { a.shown = false; showRig(a, false); a.hiddenAt = now; } continue; }
+      const unseen = !!(s && b[b.length - 1].unseen);
+      if (!(d < AV.near) || fogged || unseen) { if (a && a.shown) { a.shown = false; showRig(a, false); a.hiddenAt = now; } continue; }
       if (!a) a = build(p); // (a stand-in: cheap; the full rig comes in pass 3, AV.builds a frame, nearest first)
       poolN++; c.a = a; c.p = p; c.d = d; c.id = id; cand.push(c);
     }

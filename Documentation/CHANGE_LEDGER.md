@@ -3,6 +3,46 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-26 — Rogue skill rework, 32 skills (Roy 26.11: "Rogue Skills"; BETA ONLINE only; branch `skills-rog`)
+- **Added (the warrior's and the archer's way, `docs/skills-rework.md` section 11):** `js/skillsv4/rework_rog.js`,
+  `js/skillsv4/rog/` (`rog_data.js` the one table, `runtime.js` = `g.sv4rog`, `sfx.js`, `icons_data.js`),
+  `js/skillsv4/skills/rog.js` (the behaviours; Shadow Leap = Shade Slip as it is), `js/skillsv4/sheet_rog.js` (third icon sheet,
+  `tools/skills_rog_atlas.mjs`), `tools/skills_rog_sql.mjs`, migration `20270102100000_skills_rogue.sql` (setup.sql regenerated),
+  tests `skills_rog_data`, `skills_rog` + `skills_rog_cases`, `skills_rog_sql`; test map rows.
+- **Changed (small hooks):** `js/skillsv4/{index,registry,ticks,icons,online}.js`, `skills/index.js` (the rogue's 40 records
+  swapped for the 32, retired list, third sheet, stand-in refund), `js/online/jobs/partybuff.js` (Haste of the Hunt to the party),
+  `js/online/realtime.js` + `avatars.js` (Unseen Step: a `v` flag in the signed position message; the others hide her figure).
+- **Existing characters:** Twin Cut (SKL-081, was Twin Prick), Haste (SKL-083, was Shadow Haste), Shadow Leap (SKL-088, Shade
+  Slip) kept at no cost; 37 retired, paid back once by `skills_v4_sync` (22 more pre-v4 orphans); 29 new ids SKL-242..270.
+- **Not changed:** the campaign, the warrior's, the archer's and the wizard's kits, the damage cap's data (`capdata.js`).
+- **SQL:** `20270102100000_skills_rogue.sql`, to run BEFORE publishing, after `20270101100000_skills_war_arc.sql`. Nothing was run
+  against the live project.
+- **For Roy (PROPOSED readings taken by default, all in `rog/rog_data.js`):** Flank Sigil x1.25 of the critical; Behind the Veil
+  a x2 critical (not x1.75); Black Dome x2.5 out, 10% of monster blows land, 14 m where cast, 240 s, out of Chronos Cut; Cheat
+  Death x2 for 15 s, back at 30% HP, the hour kept by the server; Fleet Footed +0.1 pp a level after it is learnt; Seven Shades
+  7 x .3 BEU every 1 s (2.1 BEU/s), their blows never echoed by Shadow Echo; Shadow Echo repeats each landed blow at 60% (no
+  dots, pulses, shades); Inferno of the Void stands where cast, 16 m, 8 pulses x 2.5 BEU (2 s, then every 2.5 s), no cap, blows
+  x2, steps jump behind the monster that way (none: she stays), cooldown 600 s from the cast, out of Chronos Cut, the ground
+  change a decal only; Thread Seeker x1.25 on every Fate Thread tier (server); Unseen Step hides her from players only (monsters
+  still see her); Fortune Thief x1.3 on picked-up drachmas; Grave Pilferer one of the species' own drops; Chronos Cut halves a
+  cooldown that starts while it holds (not its own, Black Dome's, the Inferno's). The damage multipliers never stack among
+  Black Dome / Cheat Death / Inferno (the strongest holds). Every other open number is a `TBD` there, tuned on the war/arc v4
+  baseline.
+- **Performance:** one wrapper on `g.items`, one on `g.jobs.evade`, one updater (hooks re-checked four times a second); live
+  effects on `prims.js persist`; module scratch, no per-frame allocation in the tick paths; no lights. Draws a cast adds, mid-cast
+  (`SHOTS` run, 960x540 bench of pinned foes): +1..+3 for every sampled skill (Eightfold Phantom +3, Seven Shades +3 with its
+  one instanced model, Black Dome +2, Inferno of the Void +2, Dagger Cyclone +3); the bench's view 73-100 (Seven Shades 100; the
+  first case 740, the scene's first frame). Frame times were not measured.
+- **Verification:** `skills_rog_data` 119 / 0; `skills_rog` 42 / 0 (headless, the draw on, `SHOTS` run, no page error);
+  `skills_rog_sql` 37 / 0, `skills_wa_sql` 32 / 0, `skillsv4_sql` 27 / 0, `fateforge_sql` 105 / 0 on local Postgres; both
+  generators and `make-setup --check` up to date. Regression: `skills_wa` 91 / 0, `skills_wa_data` 207 / 0, `skills190_data`,
+  `skills_catalog`, `skillsv4_ticks`, `skillsv4_wiring`, `skillsv4_net`, `skills_cd`, `attack_speed` all pass; `skillsv4_roles`,
+  `online_sync`, `remote_vfx`, `online_looks` fail the same checks as on master. `skill_pct` fails "the archer's or the rogue's
+  regular skill at 90-96% of the cap" at 137 levels (master: 1): the old rogue kit sat on the cap at every level and hid the
+  archer's rework (already .15-.38 at many levels); the new rogue, tuned on the war/arc baseline, reads .21-.95. Left for Roy with
+  the cap data (`capdata.js` not regenerated, as for the warrior and the archer). Not tested: two real players seeing Unseen
+  Step hide a figure (the flag is sent and read; no two-page test), real play and balance, frame times.
+
 ## 2026-11-26 — Masters' towns: draw calls under 100 (but the archer square), the same pictures (branch `master-towns-draws`)
 - **Asked (Roy 25.11, again):** FPS drops in the job masters' towns of BETA ONLINE. Brief: every viewpoint of the four towns at or under 100 draws (view + shadow pass, settled frames), the look the same (same-frame A/B pixel diffs), faces last and behind a switch that is off.
 - **Measured how (sandbox SwiftShader, 960x540, `shev=1` so every frame has its shadow pass, settled: `rigBatchStats().watching === 0`, max of 9 frames, gl-level draw count):** "before" = this branch with every new switch off (`&dotrun=0&dummybatch=0&cutpool=0&signatlas=0&terrsh=0&fxcut=0&meadow0=0`; the squares read 126 / 152 / 120 / 131, as the master-towns entry). Per switch: the same held frame (clocks frozen) drawn on / off / on, draws counted, pixels compared (960x540 = 518,400 px).

@@ -291,7 +291,7 @@ export function createRealtime({ client = defaultClient, vendor = null } = {}) {
     if (f && d.q <= f.q) { if (d.q === f.q) diag.dup++; else diag.ooo++; return; } // an old or replayed message
     if (f && d.q > f.q + 1) diag.gap += d.q - f.q - 1;
     if (Number.isFinite(d.t) && now() - d.t > 260 + 200) diag.late++; // (older than the avatars' delay plus one send interval when it arrives: shown late or extrapolated over)
-    const s = { q: d.q, t: d.t, x: d.x, y: Number.isFinite(d.y) ? d.y : null, z: d.z, ry: +d.r || 0, anim: String(d.a || 'idle').slice(0, 12), hp: +d.h || 0, maxHp: +d.m || 0, stow: !!d.k, block: !!d.b, zone: typeof d.zn === 'string' ? d.zn.slice(0, 50) : null, at: performance.now(), act: actOf(d.e) };
+    const s = { q: d.q, t: d.t, x: d.x, y: Number.isFinite(d.y) ? d.y : null, z: d.z, ry: +d.r || 0, anim: String(d.a || 'idle').slice(0, 12), hp: +d.h || 0, maxHp: +d.m || 0, stow: !!d.k, block: !!d.b, unseen: !!d.v, zone: typeof d.zn === 'string' ? d.zn.slice(0, 50) : null, at: performance.now(), act: actOf(d.e) };
     fast.set(cid, s);
     // a signed position is proof enough that they are here: if their presence has not reached me (a lost sync, a world
     // channel that was rejoining), they are listed from it until it does
@@ -334,7 +334,7 @@ export function createRealtime({ client = defaultClient, vendor = null } = {}) {
     const p = g?.player, H = g?.hero; if (!p?.pos) return null;
     const a = p.anim || {};
     const anim = p.dead ? 'dead' : p.ladder ? p.ladder.anim : p.swimming ? 'swim' : (p.mounted || p.boat) ? 'ride' : a.moving ? (a.run ? 'run' : 'walk') : 'idle';
-    return { x: round(p.pos.x), y: round(p.pos.y), z: round(p.pos.z), ry: round(p.facing || 0, 1000), anim, hp: Math.round(H?.hp ?? p.hp ?? 0), maxHp: Math.round(H?.maxHp ?? p.maxHp ?? 0), stow: !!p.rig?._stowed, block: !!(a.block && !p.dead) };
+    return { x: round(p.pos.x), y: round(p.pos.y), z: round(p.pos.z), ry: round(p.facing || 0, 1000), anim, hp: Math.round(H?.hp ?? p.hp ?? 0), maxHp: Math.round(H?.maxHp ?? p.maxHp ?? 0), stow: !!p.rig?._stowed, block: !!(a.block && !p.dead), unseen: !!p._rogUnseen && !p.dead }; // (unseen: Roy 26.11, the rogue's Unseen Step, js/skillsv4/rog/runtime.js)
   }
   function zoneSubs() {
     const want = new Set(zonesNear(g).map((z) => 'zone:' + z));
@@ -416,7 +416,7 @@ export function createRealtime({ client = defaultClient, vendor = null } = {}) {
     watchActs();
     const me = readMe(); if (!me) return;
     const z = zoneOf(g), c = chans.get('zone:' + z);
-    const moved = !myFast.x || Math.hypot(me.x - myFast.x, me.z - myFast.z) > .05 || (p_ladder() && Math.abs(me.y - myFast.y) > .05) || Math.abs(me.ry - myFast.ry) > .05 || me.anim !== myFast.anim || me.stow !== myFast.stow || me.hp !== myFast.hp || me.block !== myFast.block;
+    const moved = !myFast.x || Math.hypot(me.x - myFast.x, me.z - myFast.z) > .05 || (p_ladder() && Math.abs(me.y - myFast.y) > .05) || Math.abs(me.ry - myFast.ry) > .05 || me.anim !== myFast.anim || me.stow !== myFast.stow || me.hp !== myFast.hp || me.block !== myFast.block || me.unseen !== myFast.unseen;
     const near = someoneNear(z);
     const due = actQs.length ? t - lastSent > RT.actGap : t - lastSent > (!near ? RT.lonely : moved ? (othersFar(me, z) ? RT.farEvery : 1000 / hzNow(z, t)) : RT.beat);
     if (!due || sending || !c?.joined) return;
@@ -424,7 +424,7 @@ export function createRealtime({ client = defaultClient, vendor = null } = {}) {
     sending = true; lastSent = t; myFast = me;
     const e = actQs.shift() || null;
     try {
-      const msg = await sign({ c: meId, q: ++mySeq, t: now(), x: me.x, y: me.y, z: me.z, r: me.ry, a: me.anim, h: me.hp, m: me.maxHp, k: me.stow ? 1 : 0, ...(me.block ? { b: 1 } : {}), ...(e ? { e } : {}), zn: z });
+      const msg = await sign({ c: meId, q: ++mySeq, t: now(), x: me.x, y: me.y, z: me.z, r: me.ry, a: me.anim, h: me.hp, m: me.maxHp, k: me.stow ? 1 : 0, ...(me.block ? { b: 1 } : {}), ...(me.unseen ? { v: 1 } : {}), ...(e ? { e } : {}), zn: z });
       diag.sent++; diag.sentBytes += msg.d.length + msg.s.length + 60; diag.lastSendAt = performance.now();
       await c.ch.send({ type: 'broadcast', event: 'st', payload: { c: meId, ...msg } });
     } catch (e) { log('send', e.message || e); } finally { sending = false; }
