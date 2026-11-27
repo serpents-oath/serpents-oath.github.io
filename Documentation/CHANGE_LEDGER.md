@@ -71,7 +71,11 @@ what changed, why, verification. Keep entries to a few lines; details belong in 
   monster). Measured on master (skeletons, headless): one blow on 8 at once 117 -> 145; 8 blows on the same 8 in ~1 s 193 (the
   8 alone 72); back to 108 two seconds later. In the wizard's test with 10 pinned foes x 8 ticks (Celestial Descent) the view is
   534, 306 of it those foes' parts and hulls; `hitfx.js` sparks are 3-4 draws (not 64-100: the test counted live sprites).
-- **Verification:** (before the merge of master) SHOTS runs with the draw on: damage Phoenix, Apotheosis, job 4, Drakons 13 PASS, the 'whole view at most 100' line FAIL (the game's own, above); support Worldtree, Celestial, Wings, Incarnate 8 PASS, the same line FAIL. After the merge: see the next entry line.
+- **Verification (after merging master, 27.11):** data `skills_wiz_data` 138/0, `skills_rog_data` 119/0, `skills_wa_data` 207/0,
+  `skills190_data` 38/0; SQL (local Postgres) `skills_wiz_sql` 36/0, `skills_rog_sql` 37/0, `skills_wa_sql` 32/0, `skillsv4_sql`
+  27/0; browser with the 3D draw: `skills_wiz damage` 43/0, `skills_wiz support` 45/0, `skills_rog` 41/0, `skills_wa` 91/0,
+  `eat_anim` 27/0; `skills_wiz_atlas --check`, `skills_wiz_sql --check`, `make-setup --check` up to date. SHOTS runs (pictures and
+  draws): every sampled cast's own pieces 2-8 draws; the whole view over 100 only in the multi-tick crowd moments above.
 
 ## 2026-11-27 — Food draughts are eaten, not drunk (Roy 27.11: "whatever looks like it is eaten and not drunk needs an eating animation"; branch `eat-anim`)
 - **Added:** `js/eatfood.js` (which draughts are food, by the package picture they wear: 22 of the 51 pictures, 19 live + 3 of the
