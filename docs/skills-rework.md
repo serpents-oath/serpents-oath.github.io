@@ -569,5 +569,114 @@ refuses (`SKILL_NOT_SOLD`): hence SQL first. The page's stand-in for the dev sta
   profession together and would move the rogue's and the wizard's numbers (up to -31% at some levels). With the old data the new
   kits sit inside the cap except the archer's regular skill at level 77 (89.7% for a 90-96% target); `--check` reports "stale".
 - The rogue (8 / 8 / 8 / 8 / 8) and the wizard (8 shared, then 8 / 8 / 8 / 8 a calling) keep their kits until their documents
-  arrive: against the new budget they hold 2 skills too many in job 4 and 6 too many in job 5 a path.
+  arrive: against the new budget they hold 2 skills too many in job 4 and 6 too many in job 5 a path. (26.11: the rogue's arrived,
+  section 11; the wizard's still holds.)
+
+## 11. The rogue's rework (Roy 26.11, "Rogue Skills"): 32 skills, online only
+
+Roy's document replaces the rogue's v4 kit (40) by 32 skills under section 10's budget **8 / 8 / 8 / 6 / 2** (job levels 10 / 40 /
+80 / 150 / 200, the last at 250), built exactly the warrior's and the archer's way. BETA ONLINE only; the campaign, the warrior's,
+the archer's and the wizard's kits are untouched. `?skillsrog=0` turns it off alone (`?skillswa=0` turns off all three).
+
+### Where it lives
+| file | what |
+|---|---|
+| `js/skillsv4/rog/rog_data.js` | THE table: every number; `TBD` = a value the document leaves open (provisional, why); `PROPOSED` = the document's own proposed reading, pending Roy |
+| `js/skillsv4/rework_rog.js` | spec id <-> SKL id, kept ids, fixed cooldowns, icon cells, `validateRog()` |
+| `js/skillsv4/index.js` | swaps the rogue's 40 manifest records for the 32 (`SKILLS_V4`), keeps the 37 old ones as `RETIRED_ROG` |
+| `js/skillsv4/skills/rog.js` | what each skill does and how it looks (Shadow Leap is `b05.js`'s Shade Slip as it is) |
+| `js/skillsv4/rog/runtime.js` | `g.sv4rog`: the passives, her blows' multipliers (one wrapper on `g.items`), her guard (`g.jobs.evade`), Cheat Death, Chronos Cut, Unseen Step, the Inferno's jumps, the stand-in RPCs |
+| `js/skillsv4/rog/sfx.js`, `rog/icons_data.js`, `sheet_rog.js`, `tools/skills_rog_atlas.mjs` | the synthesised sounds; the icon manifest and the third icon sheet built from the game's own sheet |
+| `server/supabase/migrations/20270102100000_skills_rogue.sql`, `tools/skills_rog_sql.mjs` | the server's side (below), generated |
+| `tests/skills_rog_data.mjs`, `skills_rog.mjs` + `skills_rog_cases.mjs`, `skills_rog_sql.mjs` | the table; each of the 32 really cast online; the SQL on a local Postgres |
+
+### Mapping
+Same rule as section 10: 3 ids kept (same idea: hers at no cost, same place on the bar), 37 retired and paid back in full once by
+`skills_v4_sync` (22 pre-v4 ids whose successor is retired become orphans), 29 new ids SKL-242 ... SKL-270 bought at the trainers.
+
+| Spec | Skill | Lv | Id | Was | Icon (action, base cell) |
+|---|---|---|---|---|---|
+| ROG-01-01 | Twin Cut | 10 | SKL-081 | kept: Twin Prick (L13) | adapt 89 |
+| ROG-01-02 | Venom Flask | 10 | SKL-242 | new | new 82 |
+| ROG-01-03 | Blood Siphon | 13 | SKL-243 | new | adapt 81 |
+| ROG-01-04 | Haste | 17 | SKL-083 | kept: Shadow Haste (L22) | new 88 |
+| ROG-01-05 | Feint of Nyx | 23 | SKL-244 | new | adapt 81 |
+| ROG-01-06 | Mark of the Quarry | 27 | SKL-245 | new | new 87 |
+| ROG-01-07 | Fleet Footed (passive) | 33 | SKL-246 | new | new 88 |
+| ROG-01-08 | Azure Breath | 38 | SKL-247 | new | adapt 82 |
+| ROG-02-01 | Veil of Smoke | 40 | SKL-248 | new | reuse 90 |
+| ROG-02-02 | Triple Sever | 46 | SKL-249 | new | adapt 89 |
+| ROG-02-03 | Viper Edge | 50 | SKL-250 | new | adapt 81 |
+| ROG-02-04 | Shadow Leap | 50 | SKL-088 | kept: Shade Slip (L40; its run, as it is) | reuse 88 |
+| ROG-02-05 | Unseen Step | 55 | SKL-251 | new | adapt 85 |
+| ROG-02-06 | Fortune Thief (passive) | 60 | SKL-252 | new | new 111 |
+| ROG-02-07 | Returning Fang | 70 | SKL-253 | new | adapt 80 |
+| ROG-02-08 | Eightfold Phantom (ultimate) | 79 | SKL-254 | new | new 117 |
+| ROG-03-01 | Fivefold Rend | 80 | SKL-255 | new | adapt 96 |
+| ROG-03-02 | Haste of the Hunt | 85 | SKL-256 | new | new 106 |
+| ROG-03-03 | Grave Pilferer (passive) | 90 | SKL-257 | new | new 98 |
+| ROG-03-04 | Flank Sigil | 90 | SKL-258 | new | new 87 |
+| ROG-03-05 | Shadow Echo | 100 | SKL-259 | new | adapt 100 |
+| ROG-03-06 | Flash Sever | 120 | SKL-260 | new | new 117 |
+| ROG-03-07 | Amethyst Inferno | 140 | SKL-261 | new | adapt 117 |
+| ROG-03-08 | Seven Shades (ultimate) | 148 | SKL-262 | new | adapt 103 |
+| ROG-04-01 | Chronos Cut | 150 | SKL-263 | new | new 110 |
+| ROG-04-02 | Thread Seeker (passive) | 155 | SKL-264 | new | new 81 |
+| ROG-04-03 | Behind the Veil | 165 | SKL-265 | new | adapt 109 |
+| ROG-04-04 | Thirty Knives | 175 | SKL-266 | new | adapt 108 |
+| ROG-04-05 | Dagger Cyclone | 185 | SKL-267 | new | new 117 |
+| ROG-04-06 | Black Dome (ultimate) | 190 | SKL-268 | new | adapt 117 |
+| ROG-05-01 | Cheat Death (passive) | 200 | SKL-269 | new | adapt 98 |
+| ROG-05-02 | Inferno of the Void (ultimate) | 250 | SKL-270 | new | new 117 |
+
+Retired (37): 080 Backcut, 082 Venom Kiss, 084 Needle Fan, 085 Silent Edge, 086 Bleeding Thread, 087 Dagger Rain, 089 Razor Waltz, 090 Assassin's Focus, 091 Ebon Fan, 092 Sable Trap, 093 Crosscut, 094 Marked for Night, 095 Twilight Execution, 096 Sevenfold Cut, 097 Mirror Knives, 098 Blade Fever, 099 Serrated Halo, 100 Nightglass, 101 Raven Daggers, 102 Soul Nick, 103 Dance of Twelve Blades, 104 Styx Sever, 105 Grave Spiral, 106 Hollow Point, 107 Wraith Guard, 108 Obsidian Rain, 109 Styx Passage, 110 Nightfall Oath, 111 Ferryman's Crossing, 112 Night Sovereign, 113 Void Thousand Cuts, 114 Nyx's Mantle, 115 Ghostblade Choir, 116 Phantom Pursuit, 117 Dagger Eclipse, 118 Last Shadow, 119 Nyx's Endless Night.
+
+### Rules worth knowing
+- **Her damage multipliers** (`runtime.js` on `g.items.pre`): the strongest of Black Dome x2.5 / Cheat Death x2 / Inferno of the
+  Void x2 (never multiplied together), then Mark of the Quarry x1.3 on the marked foe, then Flank Sigil's x1.25 on a critical from
+  the arrow's side, and Behind the Veil's critical sized x2 instead of x1.75. Blows dealt by the skills' own pulses, the shades
+  and the echo take none of them (`R.quiet`).
+- **Shadow Echo** repeats each of her blows that LANDS at 60%, .12 s later (a 5-hit skill = 10 hits); never a damage over time,
+  a field's tick, a shade's or an Inferno pulse, never itself. **Seven Shades** do not stack with it: their blows are not echoed.
+  Seven shades x .3 BEU every 1 s = 2.1 BEU a second at the nearest foe within 10 m of her (Brothers of the Phalanx: 1.2).
+- **Her guard** (`g.jobs.evade`, never a scripted, ground or ticking hit): Veil of Smoke (no monster blow, 10 s), Black Dome (one
+  blow in ten lands while she stands in it), Feint of Nyx (the feinted monster's next blow misses, 8 s).
+- **Cooldowns**: `cdFixed` rows read exactly; the three blessings with a written `cd` (Haste 30, Viper Edge 50, Haste of the Hunt
+  60) read the blessing rule x.8 (24 / 40 / 48 s). Chronos Cut halves a cooldown that STARTS while it holds; never its own, Black
+  Dome's or Inferno of the Void's.
+- **Cheat Death**: the death is undone at once (after the Phoenix and an ally's save), 30% HP, x2 damage 15 s. The hour is the
+  SERVER's (`skills_rog_cheat`, server clock): the page rises at once and asks; refused (`CHEAT_COOLDOWN`: another tab, another
+  device) she falls after all.
+- **Inferno of the Void**: the arena stands where it is cast (16 m), 8 pulses of 2.5 BEU on every monster in it (no cap), the
+  first 2 s after the cast then every 2.5 s; her walking is replaced by jumps behind the nearest monster in the step's direction
+  (12 m, a sector of +-54 degrees, a landing she can stand on and see); no monster that way, she stays. The ground change is two
+  decals (a look; the terrain is untouched). Cooldown 600 s from the cast.
+- **Unseen Step**: a look for the other players: her page sends `v` in its position message while it holds and the others'
+  `avatars.js` hides her figure; she sees herself at 70%. Monsters still see her (the document does not say otherwise).
+- **Fleet Footed**: +0.1 percentage point of movement speed a level gained after it was learnt (the server's `skill_wa_learnt`).
+- **Thread Seeker**: the server's Fate Thread roll (`ff_kills`, `ff_claim_row`) divides its draw by 1.25 for a rogue who owns
+  it: every tier's chance x1.25. Nothing on the page.
+- **Looks**: everything is the shared particle draw except: ground decals (`groundMark`, one draw each: Venom Flask 1, Black Dome
+  1, Inferno 2), `glowArc` / `glowBeam` (one each) and Seven Shades' ONE instanced model (seven billboarded shadows, one draw).
+  Black Dome is a dark sigil on the ground with a ring of light at its rim, not a 3D dome. Every composed icon waits for Roy's eye.
+
+### Server (run BEFORE publishing the build, after section 10's file)
+`server/supabase/migrations/20270102100000_skills_rogue.sql` (generated: `node tools/skills_rog_sql.mjs`, `--check`; in `setup.sql`):
+- `private.skill_v4_source`: the 32 in, the 37 retired out (`private.skill_rog_retired`: ids and prices); 22 more orphans.
+- `public.skills_v4_sync` (section 10's, carried): the rogue's retired skills are paid back the same way, once a skill.
+- `private.skill_rog_cheat`, `public.skills_rog_state(p_id, p_rev)` -> `{cheat_ready_in}`, `public.skills_rog_cheat(p_id, p_rev)`
+  -> `{ready_in}` or `CHEAT_COOLDOWN` / `NOT_LEARNT` (her own character, a rogue now, the skill hers).
+- `private.skill_rog_thread_k(char)`; `public.ff_kills`, `private.ff_claim_row` (`20261229100000_fateforge_sources.sql`'s text,
+  carried, with only the roll divided by it).
+
+### Tests
+- `tests/skills_rog_data.mjs` (node): the table against Roy's document (order, levels, names, counts, passives, criticals, ids).
+- `tests/skills_rog.mjs` (browser, the dev start): UI, locks, every skill learnt at the trainer's rule and cast once on pinned foes
+  (`skills_rog_cases.mjs`), the five passives (Cheat Death with the stand-in's hour and its refusal). `SHOTS=dir` also saves a
+  picture and counts the draws a cast adds.
+- `tests/skills_rog_sql.mjs` (local Postgres): the migration on top of a database with characters from before it.
+
+### Open (Roy's call)
+- Every `TBD` and `PROPOSED` in `rog/rog_data.js` (listed in `Documentation/CHANGE_LEDGER.md`, 26.11 rogue entry).
+- The damage cap's data (`capdata.js`, `curvedata.js`) was not regenerated, as in section 10.
 
