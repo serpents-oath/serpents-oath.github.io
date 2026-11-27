@@ -11,6 +11,7 @@
 //   5. "You also can't see other people's ITEMS": B sees A wearing A's gear (presence: ids, checked against the catalogue);
 //      ids that are not real pieces of their slot are left off; (Roy 29.10) the creator's three outfits (white, leather,
 //      dark cloth) show on B as on A, an older client's battle dress as the look's own outfit
+//   6. a food draught (eatfood.js) is eaten on the others' screens: the food in A's hand on B; a flask draught keeps the flask
 // Two game pages (A and B) over the stand-in for Supabase Realtime of tests/online_sync.mjs.
 //   PORT=9681 node tests/online_looks.mjs      (serves this folder itself on PORT)
 //   SHOTS=<folder>  where the pictures go (default: the scratchpad's looks folder)
@@ -305,6 +306,22 @@ ok('5. a battle dress sent by an older client: B shows the look\'s own outfit in
 await A.page.evaluate((GE) => __rt.setMyState({ gear: { head: 'no_such_thing<script>', body: GE.head, feet: 42, back: GE.back } }), GE);
 const bad = await until(B.page, ([id, back]) => { const a = __rt.layer.avatars.get(id); return !!a && a.worn?.back === back && !a.worn?.feet && !a.worn?.body; }, [ID.A, GE.back], 30);
 w = await worn({}); ok('5. ids that are not real pieces of their slot are left off', bad && !w.worn.head && !w.worn.body && !w.worn.feet && w.worn.back === GE.back, w);
+
+// ======================================================== 6. a food draught is eaten on the others' screens too (Roy 27.11)
+// A uses a draught; B catches the act as it comes in (its eat record from the id A sends: eatfood.js), holds it on a moment
+// (on this machine one frame can be longer than the whole drink) and reads A's figure: the food or the flask in the hand.
+for (const [item, food] of [['potion_hp', true], ['potion_hp8', false]]) {
+  let got = false, usedA = false;
+  for (let tries = 0; tries < 3 && !got; tries++) { // (B drops an act it takes more than 1.5 s to get to: avatars.js; this machine can be that slow)
+    await B.page.evaluate((id) => { window.__eatSeen = null; clearInterval(window.__eatI); window.__eatI = setInterval(() => { const a = __rt.layer.avatars.get(id); if (a?.act?.k === 'd' && !window.__eatSeen) { window.__eatSeen = { eat: a.act.eat?.id || null }; a.act.t0 = performance.now(); a.act.dur = 60; } }, 5); }, ID.A);
+    await A.page.evaluate(async (item) => { const g = __g, H = g.hero, p = g.player; for (let i = 0; i < 100 && p.drinkT >= 0; i++) await new Promise((r) => setTimeout(r, 50)); for (const k of Object.keys(H.items)) if (/^potion_/.test(k)) delete H.items[k]; H.items[item] = 1; H.hp = 1; g.ui.onPotion(0); }, item);
+    usedA = await A.page.evaluate(async (item) => { for (let i = 0; i < 40 && __g.hero.items[item]; i++) await new Promise((r) => setTimeout(r, 50)); return !__g.hero.items[item]; }, item);
+    got = await until(B.page, () => !!window.__eatSeen, null, 25);
+  }
+  if (got) await until(B.page, (id) => { const r = __rt.layer.avatars.get(id)?.rig; return !!(r?.food?.visible || r?.flask?.visible); }, ID.A, 60);
+  const seen = await B.page.evaluate((id) => { clearInterval(window.__eatI); const a = __rt.layer.avatars.get(id), r = a?.rig, out = { ...window.__eatSeen, food: !!r?.food?.visible, flask: !!r?.flask?.visible }; if (a) a.act = null; return out; }, ID.A);
+  ok(`6. A ${food ? 'eats' : 'drinks'} ${item}: B sees ${food ? 'the food at her mouth, not the flask' : 'the flask, not food'}`, usedA && got && (food ? seen.eat === item && seen.food && !seen.flask : seen.eat === null && seen.flask && !seen.food), { usedA, ...seen });
+}
 
 ok('no page errors', !A.errors.length && !B.errors.length, [...A.errors, ...B.errors].slice(0, 2).map((e) => e.slice(0, 200)));
 await A.ctx.close(); await B.ctx.close();

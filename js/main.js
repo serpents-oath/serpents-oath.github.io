@@ -113,6 +113,7 @@ import { Vehicles } from './vehicles.js';
 import { MOUNTS, MOUNT_SKILL } from './mounts.js';
 import { disposeInfo } from './dispose.js';
 import { installToss } from './toss.js'; // Roy 29.10: throw an item on the ground by dragging it out of the satchel
+import { eatOf } from './eatfood.js'; // Roy 27.11: a draught whose picture is food is eaten, not drunk (models.js eatPose)
 import { installExpPotion } from './exppotion.js'; // Roy 29.10: the EXP potion, double EXP for 30 minutes of play
 import { Portals } from './portals.js';
 import { registerBosses } from './boss.js';
@@ -1553,7 +1554,8 @@ function usePotion(kind, pid) {
   const r = ITEMS[id].restore, gives = potionHeal(r, 1, 1); // potions178: what this draught restores (health, mana or both: potions.js)
   if ((!gives.hp || H.hp >= H.maxHp) && (!gives.mp || H.mp >= H.maxMp)) return; // (nothing it restores is missing)
   H.takeItem(id); p.drinkT = 0; p.anim.drinkColor = ITEMS[id].color || (kind === 'hp' ? '#d42a36' : '#2f6dff');
-  audio.sfxPlay(audio.has?.('potion') === false ? 'pickup' : 'potion');
+  const food = p.anim.eat = eatOf(id); // (Roy 27.11: food is eaten: the same clock and effect, its own pose, sound and crumbs)
+  if (food) eatBites(p, food); else audio.sfxPlay(audio.has?.('potion') === false ? 'pickup' : 'potion');
   setTimeout(() => {
     const got = potionHeal(r, H.maxHp, H.maxMp); // (its number, or its percentage of her pool, potions.js)
     if (got.hp) { const v = got.hp; H.hp = Math.min(H.maxHp, H.hp + v); g.floatAt(p.pos, Math.round(v), 'heal', 2.2); }
@@ -1565,6 +1567,17 @@ function usePotion(kind, pid) {
     syncHud(true);
   }, 380); // half the old 760 ms: the drink is twice as fast (Roy 05.11)
   syncHud(true);
+}
+
+// Roy 27.11: the two bites of a food draught (models.js eatPose: on the food at 37% and 60% of the drink's clock,
+// entities.js DRINK_TIME .383 s): a soft crunch each (no eating sound in the set: the map's crinkle, quieter) and a few
+// crumbs of the food's colours from the pooled particles, in front of her mouth.
+function eatBites(p, food) {
+  const crunch = audio.has?.('map_close') === false ? 'pickup' : 'map_close', cols = [food.c, food.c2, food.c3];
+  for (const ms of [142, 230]) {
+    audio.sfxPlay(crunch, { vol: .7, delay: ms / 1000 });
+    setTimeout(() => { if (p.drinkT < 0 || p.anim.eat !== food) return; const f = p.facing; g.fx.spawn(new THREE.Vector3(p.pos.x + Math.sin(f) * .3, p.pos.y + 1.45, p.pos.z + Math.cos(f) * .3), 5, { colors: cols, speed: 1.1, up: .4, gravity: 5, life: .45, size: .07, spread: .12 }); }, ms);
+  }
 }
 
 // the actor pairs within reach of a shove (see the loop): cells of PP_CELL m, each actor's index filed by where it stands,

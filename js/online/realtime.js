@@ -402,7 +402,7 @@ export function createRealtime({ client = defaultClient, vendor = null } = {}) {
     else if (roll >= 0 && (!(was.roll >= 0) || roll < was.roll)) queueAct('r', .38);
     else if (sk >= 0 && (!(was.sk >= 0) || sk < was.sk || p.skillId !== was.skId) && p.skillAnim && p.skillSerial !== kSerial) queueAct('s', String(p.skillAnim + (p.skillPV ? '~' + p.skillPV : '')).slice(0, 24), round(p.skillDur || .5)); // ('cast~3': the pose and the skill's way of playing it, js/posevar.js)
     else if (cg >= 0 && !(was.cg >= 0) && p.style?.drawHold) queueAct('s', 'chargeHold', ACTS.s); // Roy 05.11: a bow's held charge, drawn and crouching on their side too (until her shot replaces it)
-    else if (dr >= 0 && !(was.dr >= 0)) queueAct('d', .383);
+    else if (dr >= 0 && !(was.dr >= 0)) queueAct('d', .383, ...(p.anim?.eat ? [p.anim.eat.id] : [])); // (Roy 27.11: a food draught's id, so the others see her eat it: avatars.js)
     else if (ch >= 0 && !(was.ch >= 0)) queueAct('c', 1.1);
     was = { atk, roll, sk, dr, ch, cg, move: p.move, skId: p.skillId };
   }

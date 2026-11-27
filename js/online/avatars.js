@@ -19,6 +19,7 @@ import { OFF_WEAPON, catOf } from '../catalog.js';
 import { makeHero, wearGear, gearPiece, GEAR_SLOTS } from './heroes.js';
 import { WEAPON_ITEM as STARTER, OUTFIT_DRESS, safeAppearance } from './appearance.js';
 import { ACTS } from './realtime.js';
+import { eatOf } from '../eatfood.js'; // Roy 27.11: a food draught they eat
 import { createAvLod, avBudget } from './avlod.js';
 import { createRemoteFx } from './remotefx.js';
 import { fastRun as fastRunAt, BASE_SPEED, AUTO_RUN } from '../runblend.js';
@@ -220,7 +221,7 @@ export function createAvatars(g, rt) {
     }
     else if (k === 'r') a.act = { k, t0: now, dur: num(e[2], .2, ACTS.r, .38) };
     else if (k === 's') a.act = typeof e[2] === 'string' ? { k, t0: now, dur: num(e[3], .2, ACTS.s, .5), id: e[2] } : null;
-    else if (k === 'd' || k === 'c') a.act = { k, t0: now, dur: num(e[2], .3, ACTS[k], 1.1) };
+    else if (k === 'd' || k === 'c') a.act = { k, t0: now, dur: num(e[2], .3, ACTS[k], 1.1), eat: k === 'd' ? eatOf(e[3]) : null }; // (Roy 27.11: a food draught is eaten: eatfood.js)
     if (a.act) a.fightAt = now;
   }
   function playAct(a, A, now, moving) {
@@ -231,7 +232,7 @@ export function createAvatars(g, rt) {
     if (X.k === 'a') { A.attackT = u; A.combo = X.combo; A.move = X.move; A.atkDur = X.dur; } // (atkDur: charge65, the Kneeling Shot's rise at the end of its shot, models.js kneelWeight) // (Roy 06.11: a blow on the move keeps their legs walking, models.js)
     else if (X.k === 'r') { A.roll = u; A.moving = false; }
     else if (X.k === 's') { const [id, v] = String(X.id).split('~'); A.skill = { id, t: id === 'chargeHold' ? Math.min(1, u * X.dur / 1.1) : u, walk: moving, v: +v || 0 }; } // (a held charge: built up over 1.1 s as on their side, held until they let go: realtime.js) // ('cast~3': js/posevar.js)
-    else if (X.k === 'd') A.drink = u;
+    else if (X.k === 'd') { A.drink = u; A.eat = X.eat; }
     else if (X.k === 'c') A.cheer = u;
   }
 
