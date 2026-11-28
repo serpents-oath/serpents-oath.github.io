@@ -21,6 +21,7 @@ import { Enemy, Player, ETYPES } from './entities.js';
 import { catOf } from './catalog.js';
 import { BESTIARY } from './bestiary.js';
 import { FISTS } from './weapons.js';
+import { isOnline } from './mode.js';
 
 export const PACK_BASE = "audio/combat/";
 const Q = typeof location < "u" ? location.search : "";
@@ -36,6 +37,18 @@ const FAMILY_GAIN = { sword1: 0.65 };
 // (zbRate / zbGain / zbHp); swing / impact: the levels that keep it about as loud as before. The monster's own sounds (body,
 // hurt, death) and every other weapon family are untouched.
 export const FAMILY_TONE = { dagger: { rate: 1.18, hp: 420, swing: 1.05, impact: 1.1, zbRate: 1.6, zbGain: 0.6, zbHp: 160 } };
+// Roy 27.11 ("the attack sounds need handling so they sound less like a gunshot"; the campaign): a blow was a boom with a hard
+// edge: the pack's impact file (half its energy under 400 Hz, its peak 17 dB over its level within 8 ms) on the pack's thump
+// (makeZbang: a sine falling to 48 Hz with a click, a noise burst and a 1.9 kHz ping, on its first millisecond). In the
+// campaign every weapon family's blow is played softer: the impact faded in over att seconds, through eq (the lows shelved
+// down, a dip where a metal or bone blow cracks, 2-5 kHz), the highs over lp rolled off, the lows under hp cut, and a
+// little louder (impact) to keep its level; the thump made without its click and with a slower rise (makeZbang soft),
+// quieter (zbGain) and above zbHp; the swing (the swish before the blow) a little fuller (swing). Each family keeps its own
+// files, rates and levels against the others; the monsters' own sounds (body, hurt, death) are untouched. Online (and
+// FAMILY_TONE's dagger) as before; ?softhit=0: the campaign as before.
+export const CAMPAIGN_TONE = { att: 0.008, eq: [["lowshelf", 280, 0.707, -7], ["peaking", 3200, 0.9, -6]], comp: [-34, 4, 0.002, 0.09, 0.6], lp: 6000, hp: 90, impact: 1.9, swing: 1.25, zbGain: 0.3, zbHp: 110, zbSoft: true };
+const softOn = (t = Q) => !isOnline() && !/[?&]softhit=0(&|$)/.test(t);
+const toneOf = (f) => FAMILY_TONE[f] || (softOn() ? CAMPAIGN_TONE : null);
 const HEFT = { fists: 0.5, dagger: 0.55, rogPair: 0.6, wand: 0.4, staff: 0.6, bow: 0.5, greatbow: 0.65, sword1: 0.7, dualSword: 0.75, spear2: 0.8, axe1: 0.85, dualAxe: 0.9, sword2: 1, axe2: 1.1 };
 const BUF_MAX = 160;
 export const PACK_ALIAS = { giant_erymanthos: "The Erymanthian Boar", giant_polyphemos: "Polyphemus", giant_lykaon: "Lykaon", giant_talos: "Talos", giant_colossus: "The Wandering Colossus", giant_knight: "The Knight Who Found Peace", heifer: "Damalis' Heifer", krakenArm: "Kraken's arm (x8)" };
@@ -77,14 +90,14 @@ async function fetchBytes(t4) {
 async function fetchManifest() {
   return viaScripts() ? (window.SO_SFX_MANIFEST || await loadScript(scriptOf()), window.SO_SFX_MANIFEST) : (await fetch(PACK_BASE + "manifest.json")).json();
 }
-function makeZbang(t5) {
+function makeZbang(t5, soft = false) {
   let e3 = t5.sampleRate, a2 = Math.round(e3 * 0.11), o2 = new Float32Array(a2), s2 = 0, n2 = 0, r = 0;
   for (let l = 0; l < a2; l++) {
     let c = l / e3, h = 48 + 102 * Math.exp(-c / 0.022);
     s2 += 2 * Math.PI * h / e3;
-    let f = Math.sin(s2) * Math.min(1, c / 12e-4) * Math.exp(-c / 0.034), d = Math.random() * 2 - 1, u = d - n2;
+    let f = Math.sin(s2) * Math.min(1, c / (soft ? 6e-3 : 12e-4)) * Math.exp(-c / 0.034), d = Math.random() * 2 - 1, u = d - n2;
     n2 = d;
-    let p = u * Math.exp(-c / 9e-4) * 0.5 + Math.sin(2 * Math.PI * 1900 * c) * Math.exp(-c / 16e-4) * 0.3;
+    let p = soft ? 0 : u * Math.exp(-c / 9e-4) * 0.5 + Math.sin(2 * Math.PI * 1900 * c) * Math.exp(-c / 16e-4) * 0.3; // (soft: no click)
     o2[l] = f * 0.9 + p, r = Math.max(r, Math.abs(o2[l]));
   }
   for (let l1 = 0; l1 < a2; l1++) o2[l1] *= 0.9 / (r || 1);
@@ -195,8 +208,9 @@ class Pack {
     let o9 = e17.G(1);
     return o9.connect(a11), a11.connect(e17.sfx), this.bus = o9, this.comp = a11, this.busCtx = e17.ctx, o9;
   }
-  zbang() {
+  zbang(soft = false) {
     let e18 = audio.ctx;
+    if (soft) return e18 ? ((!this.zbS || this.zbSCtx !== e18) && (this.zbS = makeZbang(e18, true), this.zbSCtx = e18), this.zbS) : null;
     return e18 ? ((!this.zb || this.zbCtx !== e18) && (this.zb = makeZbang(e18), this.zbCtx = e18), this.zb) : null;
   }
   play(e19, a12, o10, s10 = {}) {
@@ -222,6 +236,19 @@ class Pack {
         let v0 = i2.F("highpass", s10.hp, 0.707);
         w.connect(v0), w = v0;
       }
+      if (s10.eq) for (let [ty, fq, qq, gd] of s10.eq) { // (CAMPAIGN_TONE: the thump's lows and the crack's band lowered)
+        let v3 = i2.F(ty, fq, qq);
+        v3.gain.value = gd, w.connect(v3), w = v3;
+      }
+      if (s10.comp) { // (CAMPAIGN_TONE: the blow's peak held down against its body: a lower crest, a rounder hit)
+        let v5 = l4.createDynamicsCompressor();
+        v5.threshold.value = s10.comp[0], v5.ratio.value = s10.comp[1], v5.attack.value = s10.comp[2], v5.release.value = s10.comp[3], v5.knee.value = 6, w.connect(v5), w = v5;
+        let v6 = i2.G(s10.comp[4] ?? 1); w.connect(v6), w = v6; // (its output level)
+      }
+      if (s10.lp && !(f2 && f2 <= s10.lp)) {
+        let v4 = i2.F("lowpass", s10.lp, 0.6);
+        w.connect(v4), w = v4;
+      }
       if (f2) {
         let v = i2.F("lowpass", f2, 0.6);
         w.connect(v), w = v;
@@ -232,6 +259,7 @@ class Pack {
       }
       w.connect(this.busOf(i2));
       let x = l4.currentTime + 4e-3 + (s10.delay || 0);
+      s10.att && (b.gain.setValueAtTime(0, x), b.gain.linearRampToValueAtTime(c2, x + s10.att)); // (CAMPAIGN_TONE: a slower rise)
       y.start(x);
       let k = x + g1.duration / p1;
       i2.active?.push(k), r3.ok = true, r3.dur = +(g1.duration / p1).toFixed(3), s10.hurtOf && this.hurtEnd.set(s10.hurtOf, [...(this.hurtEnd.get(s10.hurtOf) || []).filter((v2) => v2 > l4.currentTime), k]), y.onended = () => {
@@ -247,14 +275,14 @@ class Pack {
   }
   swing(e20 = "swing") {
     let a13 = this.family(), o11 = this.man?.weapons?.[a13];
-    let T = FAMILY_TONE[a13];
-    return o11 ? (this.play(e20, o11.swing, this.mix.swing * this.fgain(a13) * (T?.swing ?? 1), { fam: a13, rate: T?.rate, hp: T?.hp }), true) : (this.miss("weapon:" + a13), false);
+    let T = toneOf(a13);
+    return o11 ? (this.play(e20, o11.swing, this.mix.swing * this.fgain(a13) * (T?.swing ?? 1), { fam: a13, rate: T?.rate, hp: T === CAMPAIGN_TONE ? void 0 : T?.hp }), true) : (this.miss("weapon:" + a13), false);
   }
   hit(e21, a14, o12) {
     this.hits = (this.hits || 0) + 1;
     let s11 = this.fgain(a14.f), n8 = HEFT[a14.f] ?? 0.7, r4 = { fam: a14.f, mon: a14.m ? a14.m.name : String(e21.type), mat: a14.mat, pos: e21.pos, id: e21._pkId || (e21._pkId = ++Pack.n) };
-    let T = FAMILY_TONE[a14.f];
-    if (this.play("impact", a14.impact, this.mix.impact * s11 * (T?.impact ?? 1), { ...r4, rate: T?.rate, hp: T?.hp }), this.play("zbang", null, this.mix.zbang * n8 * s11 * (o12 ? 1.15 : 1) * (T?.zbGain ?? 1), { ...r4, buffer: this.zbang(), rate: (T?.zbRate ?? 1) / (0.75 + 0.35 * n8), hp: T?.zbHp }), !a14.m) return;
+    let T = toneOf(a14.f);
+    if (this.play("impact", a14.impact, this.mix.impact * s11 * (T?.impact ?? 1), { ...r4, rate: T?.rate, hp: T?.hp, att: T?.att, eq: T?.eq, comp: T?.comp, lp: T?.lp }), this.play("zbang", null, this.mix.zbang * n8 * s11 * (o12 ? 1.15 : 1) * (T?.zbGain ?? 1), { ...r4, buffer: this.zbang(!!T?.zbSoft), rate: (T?.zbRate ?? 1) / (0.75 + 0.35 * n8), hp: T?.zbHp }), !a14.m) return;
     if (this.play("body", a14.m.body_contact, this.mix.body, r4), o12) {
       e21._pkDeath || (e21._pkDeath = true, this.play("death", a14.m.death, this.mix.death, { ...r4, delay: this.mix.deathDelay }));
       return;

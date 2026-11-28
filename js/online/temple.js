@@ -72,9 +72,15 @@ const FQ = 4; // the frieze canvas's pixels per temple pixel
 let emblemImg = null, emblemP = null; // (the art, once loaded; the promise of it)
 const emblemLoad = () => emblemP ||= new Promise((res) => { const im = new Image(); im.onload = () => res(emblemImg = im); im.onerror = () => res(null); im.src = EMBLEM_SRC; });
 
-export function createTemple(canvas, { hour = 21, geo = GEO, frieze = null } = {}) {
+// Roy 27.11 (online select, a wide window: "the characters stand too close to the edge"): pad, scene px drawn on each side of
+// the 640 x 360 picture (sanctuary.js .swide): the temple's left end, the court, the land and the trees carried on. Every
+// pixel of the picture at x 0..640 is as it was; pad 0 (16:9 and narrower) draws exactly what it drew.
+export function createTemple(canvas, { hour = 21, geo = GEO, frieze = null, pad = 0 } = {}) {
   const x = canvas.getContext('2d'); canvas.width = W; canvas.height = H;
   const cache = document.createElement('canvas'); cache.width = W; cache.height = H; const a = cache.getContext('2d');
+  let PAD = 0, WW = W; // (the canvas' width WW = W + 2 PAD; drawn with the picture's x 0 at PAD)
+  const sizePad = (p) => { PAD = Math.max(0, Math.round(p)); WW = W + 2 * PAD; canvas.width = cache.width = WW; canvas.height = cache.height = H; };
+  sizePad(pad);
   let P = null, warm = 0, day = 1, fromRight = true, sunUp = 0, g = tgeo(geo);
   const s = (v) => Math.round(v * g.k);
   // a point of the porch at its back wall (one-point perspective toward the horizon)
@@ -94,7 +100,7 @@ export function createTemple(canvas, { hour = 21, geo = GEO, frieze = null } = {
 
   let slots = [], band = null;
   function drawStone() {
-    a.clearRect(0, 0, W, H);
+    a.setTransform(1, 0, 0, 1, 0, 0); a.clearRect(0, 0, WW, H); a.setTransform(1, 0, 0, 1, PAD, 0);
     const T0 = g.tx, S0 = g.sy, B = templeBox(g), L = B.left, R = B.right;
     const stone = lit(MARBLE), shade = lit(MARBLE, .72), deep = lit(MARBLE, .5), dark = lit(MARBLE, .3);
     const cols = [-100, -60, -20, 20, 60, 100].map((d) => T0 + s(d)), cr = s(5);
@@ -158,10 +164,10 @@ export function createTemple(canvas, { hour = 21, geo = GEO, frieze = null } = {
     const top = S0 + s(13), rock = mix(lit(hex('#857a68'), .62), P.cliff, .35);
     if (g.land) { // (the select's new look) a paved court before the temple, flagstones running toward the viewer, as in Roy's reference
       const pave = lit(hex('#b9ab90'), .78), paveD = mul(pave, .82), paveL = mix(pave, P.light, .12 * day);
-      for (let yy = top; yy < H; yy++) { const v = (yy - top) / (H - top); a.fillStyle = rgb(mix(paveL, pave, v)); a.fillRect(0, yy, W, 1); }
+      for (let yy = top; yy < H; yy++) { const v = (yy - top) / (H - top); a.fillStyle = rgb(mix(paveL, pave, v)); a.fillRect(-PAD, yy, WW, 1); }
       for (let row = 0, yy = top, hh = 4; yy < H; row++, yy += hh, hh = Math.round(hh * 1.35) + 1) { // courses, deeper toward the viewer
-        hline(a, 0, W, yy, rgb(paveD)); const sw = 18 + hh * 3;
-        for (let jx = (row % 2) * sw / 2; jx < W; jx += sw) { a.fillStyle = rgb(paveD); a.fillRect(Math.round(jx), yy, 1, hh); const v = hash(row, Math.round(jx)); if (v > .72) { a.fillStyle = rgb(v > .86 ? mul(pave, 1.05) : mul(pave, .93), .55); a.fillRect(Math.round(jx) + 1, yy + 1, Math.round(sw) - 1, hh - 1); } }
+        hline(a, -PAD, W + PAD, yy, rgb(paveD)); const sw = 18 + hh * 3;
+        for (let jx = (row % 2) * sw / 2 - Math.ceil(PAD / sw) * sw; jx < W + PAD; jx += sw) { a.fillStyle = rgb(paveD); a.fillRect(Math.round(jx), yy, 1, hh); const v = hash(row, Math.round(jx)); if (v > .72) { a.fillStyle = rgb(v > .86 ? mul(pave, 1.05) : mul(pave, .93), .55); a.fillRect(Math.round(jx) + 1, yy + 1, Math.round(sw) - 1, hh - 1); } }
       }
       return;
     }
@@ -285,15 +291,15 @@ export function createTemple(canvas, { hour = 21, geo = GEO, frieze = null } = {
   // open back: far mountains with snow on their peaks, a nearer green range, rolling ground with olives and cypresses, all in
   // the hour's light and haze (farther = more of the sky's air), the lit flank of each slope toward the light
   function landscape() {
-    const img = a.createImageData(W, H), d = img.data;
-    const put = (xq, yq, c) => { const o = (yq * W + xq) * 4; d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; d[o + 3] = 255; };
+    const img = a.createImageData(WW, H), d = img.data;
+    const put = (xq, yq, c) => { const o = (yq * WW + xq + PAD) * 4; d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; d[o + 3] = 255; };
     const air = mix(P.hor, P.isleFar, .4), sgn = fromRight ? 1 : -1;
     const farY = (xq) => HOR - 26 - (noise(xq / 64, 1) * .62 + noise(xq / 21, 2) * .28 + noise(xq / 7, 3) * .1) * 104;
     const midY = (xq) => HOR - 4 - (noise(xq / 46, 5) * .7 + noise(xq / 15, 6) * .3) * 52;
     const grdY = (xq) => HOR + 16 - noise(xq / 90, 9) * 26 - noise(xq / 30, 10) * 8;
     const rockF = hex('#8d8a96'), rockM = hex('#6f7a58'), grass = hex('#7f8a4c'), dry = hex('#a09658');
     const snow = mix([238, 240, 248], P.light, .25);
-    for (let xq = 0; xq < W; xq++) {
+    for (let xq = -PAD; xq < W + PAD; xq++) {
       const f = Math.ceil(farY(xq)), m = Math.ceil(midY(xq)), gq = Math.ceil(grdY(xq));
       const fs = (farY(xq + 1) - farY(xq - 1)) * sgn, ms = (midY(xq + 1) - midY(xq - 1)) * sgn; // a slope that falls toward the light is lit
       for (let yq = Math.max(0, f); yq < H; yq++) {
@@ -348,6 +354,7 @@ export function createTemple(canvas, { hour = 21, geo = GEO, frieze = null } = {
     };
     for (const [tx, kind, sc] of [[150, 'cypress', .6], [178, 'olive', .55], [236, 'cypress', .55], [262, 'cypress', .7], [300, 'olive', .6], [352, 'cypress', .62], [386, 'olive', .55],
       [418, 'cypress', .7], [462, 'olive', .6], [498, 'cypress', .6], [14, 'cypress', 1.2], [34, 'olive', 1.1], [52, 'cypress', .95], [618, 'olive', .9], [600, 'cypress', 1.05]]) tree(tx, kind, sc);
+    if (PAD) for (const [tx, kind, sc] of [[-150, 'olive', .6], [-112, 'cypress', .7], [-60, 'olive', .9], [-34, 'cypress', 1.1], [664, 'cypress', .7], [700, 'olive', .6], [742, 'cypress', 1], [780, 'olive', .85]]) if (tx > -PAD - 20 && tx < W + PAD + 20) tree(tx, kind, sc); // (the sides')
     // bushes and rocks in the near corners, the darkest and largest things in the picture
     for (const [bx0, by0, r, c] of [[6, 352, 14, '#3c5230'], [26, 358, 11, '#4a6238'], [-4, 330, 12, '#34482a'], [634, 356, 12, '#3c5230'], [618, 360, 9, '#4a6238']]) {
       const col = lit(hex(c)), hi = mix(col, P.lip, .3);
@@ -533,13 +540,13 @@ export function createTemple(canvas, { hour = 21, geo = GEO, frieze = null } = {
   const skyY = (xq) => { for (let i = 1; i < SKY.length; i++) if (xq >= SKY[i][0]) { const [x0, y0] = SKY[i - 1], [x1, y1] = SKY[i]; return y0 + (y1 - y0) * (xq - x0) / (x1 - x0); } return H + 1; };
   const ridgeY = (xq) => skyY(xq) - 26 - 16 * noise(xq / 40, 3) - 10 * noise(xq / 13, 7); // the farther ridge
   function hillside() {
-    const img = a.createImageData(W, H), d = img.data;
-    const put = (xq, yq, c) => { const o = (yq * W + xq) * 4; d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; d[o + 3] = 255; };
+    const img = a.createImageData(WW, H), d = img.data;
+    const put = (xq, yq, c) => { const o = (yq * WW + xq + PAD) * 4; d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; d[o + 3] = 255; };
     const air = P.isleNear, hazeK = (yq) => .5 - .3 * Math.min(1, yq / H); // farther up the slope, more of the harbour's air
     const tones = (base, yq) => { const h = hazeK(yq); return [.55, .7, .84, 1, 1.14].map((k) => mix(lit(mul(base, k)), air, h)); };
     const grass = hex('#7f8a4c'), dry = hex('#9a9258'), rockC = hex('#a59d88');
     // the farther ridge: flat, hazy, its own skyline lit
-    for (let xq = 200; xq < W; xq++) {
+    for (let xq = 200; xq < W + PAD; xq++) {
       const top = Math.max(0, Math.ceil(ridgeY(xq))), near = Math.max(0, Math.ceil(skyY(xq)));
       for (let yq = top; yq < Math.min(near, H); yq++) {
         const n = noise(xq / 22, yq / 10), c = mix(lit(mul(grass, .78 + n * .2)), air, .62);
@@ -548,7 +555,7 @@ export function createTemple(canvas, { hour = 21, geo = GEO, frieze = null } = {
     }
     const hf = (xq, yq) => noise(xq / 46, yq / 22) * .62 + noise(xq / 15, yq / 9) * .28 + noise(xq / 5, yq / 4) * .1;
     const sgn = fromRight ? 1 : -1;
-    for (let xq = SKY[SKY.length - 1][0]; xq < W; xq++) {
+    for (let xq = SKY[SKY.length - 1][0]; xq < W + PAD; xq++) {
       const top = Math.max(0, Math.ceil(skyY(xq)));
       for (let yq = top; yq < H; yq++) {
         const dx = hf(xq + 1, yq) - hf(xq - 1, yq), dy = hf(xq, yq + 1) - hf(xq, yq - 1);
@@ -601,8 +608,8 @@ export function createTemple(canvas, { hour = 21, geo = GEO, frieze = null } = {
 
   // each frame: the stone, the light on the chosen plinth (and a fainter one on a hovered plinth), the fire
   function draw(t, { sel = -1, hover = -1, marks = null, occ = null } = {}) {
-    x.clearRect(0, 0, W, H);
-    x.drawImage(cache, 0, 0);
+    x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, WW, H);
+    x.drawImage(cache, 0, 0); x.setTransform(1, 0, 0, 1, PAD, 0);
     const B = templeBox(g), pl = B.plinth;
     // where a hero stands, the shadow of its feet on the plinth's top (soft, a little toward the side away from the light)
     if (occ && g.land) for (const i of occ) {
@@ -658,5 +665,5 @@ export function createTemple(canvas, { hour = 21, geo = GEO, frieze = null } = {
   }
 
   setHour(hour);
-  return { draw, setHour, setGeo(ng) { g = tgeo(ng); drawStone(); }, get emblems() { return slots.length; }, get geo() { return g; }, bayX: (i) => bayX(i, g), get palette() { return P; }, get box() { return templeBox(g); } };
+  return { draw, setHour, setGeo(ng) { g = tgeo(ng); drawStone(); }, setPad(p) { if (Math.round(p) !== PAD) { sizePad(p); drawStone(); } return PAD; }, get pad() { return PAD; }, get emblems() { return slots.length; }, get geo() { return g; }, bayX: (i) => bayX(i, g), get palette() { return P; }, get box() { return templeBox(g); } };
 }

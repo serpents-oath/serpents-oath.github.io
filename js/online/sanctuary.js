@@ -43,6 +43,12 @@ const fightStyle = (c) => ot(safeAppearance(c.appearance).weapon);
 const STAGE_W = 1280, STAGE_H = 720, SLOTS = 5, HOLD_MS = 2000;
 // (Roy 19.11) the band of the stage's height, top and bottom in stage px, that a window may not cut, per screen (sanctuary fit)
 const FIT_SAFE = { select: [196, 596], create: [52, 716] };
+// Roy 27.11 ("the selectable characters stand too close to the edge; they need to be farther from it", a 21:9 window): on the
+// select, a window wider than 16:9 shows at least WIDE_M stage px more on each side than the stage (it no longer fills the
+// width by cutting the top and bottom away), and that side is the scene carried on (.swide: backdrop.js / temple.js pad, at
+// most WIDE_PAD scene px a side), so the leftmost hero and the annex stand WIDE_M further in. 16:9 and narrower, and the
+// creator: as before.
+const WIDE_M = 200, WIDE_PAD = 240, SW = 640, SH = 360; // (SW x SH: the scene's picture, backdrop.js / temple.js W x H)
 // every hero faces us the same way (Roy 27.10: "the way Thalia looks is spot on"): her turn in the round-1 screen
 export const FACING = -.1;
 // a few more 9x9 pixel icons for these screens
@@ -159,7 +165,7 @@ export function openSanctuary(root, opts) {
   registerStaffItems(); // (a staff hero's Seraph set is a real piece here too: drawn, and its wings fly)
   const G = LAYOUT.geo, B = templeBox(G);
   const el = document.createElement('div'); el.id = 'title'; el.className = 'home sanct' + (LAYOUT.win === 'below' ? ' wbelow' : '') + (G.annex ? ' annexed' : '');
-  el.innerHTML = `<div class="hstage" data-screen="select"><canvas class="sea"></canvas><canvas class="ktemple"></canvas><canvas class="kfrieze" aria-hidden="true"></canvas><div class="shade"></div><div class="heroes"></div><div class="scene"></div></div>`;
+  el.innerHTML = `<div class="swide" aria-hidden="true" hidden><canvas class="seaw"></canvas><canvas class="ktw"></canvas><div class="wsh l"></div><div class="wsh r"></div></div><div class="hstage" data-screen="select"><canvas class="sea"></canvas><canvas class="ktemple"></canvas><canvas class="kfrieze" aria-hidden="true"></canvas><div class="shade"></div><div class="heroes"></div><div class="scene"></div></div>`;
   root.appendChild(el);
   const stage = el.querySelector('.hstage'), scene = el.querySelector('.scene'), heroesEl = el.querySelector('.heroes');
   // Roy 19.11 ("the character select must scale with the screen; I see two blue bars at the sides"): the stage fills the
@@ -170,7 +176,8 @@ export function openSanctuary(root, opts) {
   // filled by the scene carried on (its edge rows or columns stretched over the rest, softened: .sfill), never by bare
   // colour. --vy: the stage px cut off at the top (and at the bottom), so the notes and a bottom bar keep their margins.
   const fillC = document.createElement('canvas'); fillC.className = 'sfill'; fillC.setAttribute('aria-hidden', 'true'); el.prepend(fillC);
-  let fitK = 0, fitCover = true;
+  let fitK = 0, fitCover = true, sea = null, temple = null, drawScene = null, lastStill = null;
+  const wide = el.querySelector('.swide');
   const drawFill = () => { // (the stage drawn where it stands, its outer rows and columns stretched over the rest: the scene carries on, softly)
     if (fitCover || !fitK) return; const q = 6, w = Math.max(1, Math.ceil(innerWidth / q)), h = Math.max(1, Math.ceil(innerHeight / q));
     if (fillC.width !== w || fillC.height !== h) { fillC.width = w; fillC.height = h; }
@@ -189,9 +196,15 @@ export function openSanctuary(root, opts) {
   const fit = () => {
     const vw = innerWidth, vh = innerHeight, kc = Math.min(vw / STAGE_W, vh / STAGE_H), kv = Math.max(vw / STAGE_W, vh / STAGE_H);
     const [t, b] = FIT_SAFE[stage.dataset.screen] || FIT_SAFE.select, need = 2 * Math.max(STAGE_H / 2 - t, b - STAGE_H / 2); // (the cut is even, top and bottom)
-    const k = Math.min(kv, Math.max(kc, Math.min(vw / STAGE_W, vh / need)));
-    fitK = k; fitCover = k >= kv - 1e-6;
+    const sel = stage.dataset.screen === 'select';
+    let k = Math.min(kv, Math.max(kc, Math.min(vw / STAGE_W, vh / need)));
+    if (sel) k = Math.min(k, Math.max(kc, vw / (STAGE_W + 2 * WIDE_M))); // (Roy 27.11: WIDE_M more on each side)
+    const over = vw / k - STAGE_W, want = sel && over > 1 ? Math.min(WIDE_PAD, Math.ceil(over / 4) + 2) : 0;
+    if (sea && temple && (sea.pad !== want || temple.pad !== want)) { sea.setPad(want); temple.setPad(want); lastStill = null; drawScene?.(drawScene.t ?? 7); }
+    const pad = temple ? temple.pad : 0;
+    fitK = k; fitCover = k >= kv - 1e-6 || (pad > 0 && STAGE_W + 4 * pad >= vw / k - 1);
     stage.style.transform = `translate(-50%, -50%) scale(${k})`;
+    wide.hidden = !pad; wide.style.transform = stage.style.transform; wide.style.width = `${STAGE_W + 4 * pad}px`; wide.style.setProperty('--side', `${pad * 2}px`);
     stage.style.setProperty('--vy', `${Math.max(0, (STAGE_H - vh / k) / 2)}px`);
     fillC.hidden = fitCover; drawFill();
   };
@@ -207,13 +220,22 @@ export function openSanctuary(root, opts) {
   const forced = Number.isFinite(opts.hour) ? opts.hour : null;
   const hourNow = () => forced ?? opts.clock?.hour() ?? 21;
   let hour = hourNow();
-  const sea = createBackdrop(el.querySelector('.sea'), { hour });
-  const temple = createTemple(el.querySelector('.ktemple'), { hour, geo: G, frieze: el.querySelector('.kfrieze') }); // (kfrieze: the emblems carved along the frieze, temple.js)
+  sea = createBackdrop(el.querySelector('.seaw'), { hour });
+  temple = createTemple(el.querySelector('.ktw'), { hour, geo: G, frieze: el.querySelector('.kfrieze') }); // (kfrieze: the emblems carved along the frieze, temple.js)
+  // (Roy 27.11) the scene is drawn into .swide's canvases (wider than the stage on a wide window); the stage's own .sea and
+  // .ktemple show its middle, 640 x 360 as before
+  const seaC = el.querySelector('.sea'), ktC = el.querySelector('.ktemple'); seaC.width = ktC.width = SW; seaC.height = ktC.height = SH;
+  const seaX = seaC.getContext('2d'), ktX = ktC.getContext('2d'), seaW = el.querySelector('.seaw'), ktW = el.querySelector('.ktw');
+  drawScene = (t, o = drawScene.o || { sel: -1 }) => {
+    drawScene.t = t; drawScene.o = o; sea.draw(t); temple.draw(t, o);
+    seaX.drawImage(seaW, sea.pad, 0, SW, SH, 0, 0, SW, SH); ktX.clearRect(0, 0, SW, SH); ktX.drawImage(ktW, temple.pad, 0, SW, SH, 0, 0, SW, SH);
+  };
+  fit();
   const HS = heroStage({ size: [Math.round(72 * LAYOUT.hk), Math.round(128 * LAYOUT.hk)] });
   // (Roy 2.11: wings never over the hero beside it) the widest a pair may reach either side of its hero, in metres: the bay
   // less the half-width of a hero (and the weapon at its side)
   SEL_WING.half = B.bay / (HS.size[1] / 2.46) - HERO_HALF;
-  const relight = () => { HS.light(temple.palette); stage.dataset.light = temple.palette.dark ? 'dark' : 'light'; };
+  const relight = () => { HS.light(temple.palette); stage.dataset.light = wide.dataset.light = temple.palette.dark ? 'dark' : 'light'; };
   relight();
 
   // ---- where things stand, in stage (css) pixels: the heroes' soles on their plinths
@@ -605,7 +627,7 @@ export function openSanctuary(root, opts) {
   }
 
   // ---- the frame: the harbour's loop, the temple's fire and plinth lights, the chosen hero breathing; the hour every half a minute
-  let lastStill = null, last = performance.now(), lastSea = 0, lastHero = 0, lastHour = performance.now(), lastSharp = 0;
+  let last = performance.now(), lastSea = 0, lastHero = 0, lastHour = performance.now(), lastSharp = 0;
   const t0 = performance.now();
   function setHour(h) { hour = h; sea.setHour(h); temple.setHour(h); relight(); if (st.screen === 'select' && st.loaded) drawHeroes(); st.creator?.relight(); const c = scene.querySelector('.wclock .num'); if (c) c.textContent = fmtHour(h); }
   function frame(now) {
@@ -622,7 +644,7 @@ export function openSanctuary(root, opts) {
     const still1 = still ? `${hour}|${selNow}|${hov}|${marks}` : null; // (still: drawn again only when something it shows changes)
     if (now - lastSea >= 33 && (!still || still1 !== lastStill)) {
       lastSea = now; lastStill = still1; const t = still ? 7 : ((now - t0) / 1000 + 7) % LOOP;
-      sea.draw(t); temple.draw(t, { sel: selNow, hover: hov, marks, occ: st.screen === 'select' && st.loaded ? st.chars.map((c, i) => (c ? i : -1)).filter((i) => i >= 0) : st.screen === 'create' && st.creator ? [st.creator.bay] : [] });
+      drawScene(t, { sel: selNow, hover: hov, marks, occ: st.screen === 'select' && st.loaded ? st.chars.map((c, i) => (c ? i : -1)).filter((i) => i >= 0) : st.screen === 'create' && st.creator ? [st.creator.bay] : [] });
     }
     if (st.screen === 'create') { st.creator?.frame(dt, now); return; }
     if (now - lastSharp >= 250) { lastSharp = now; if (sharpen()) { place(); if (st.loaded) drawHeroes(); } } // (a zoom or a resize: drawn sharp again)
@@ -635,7 +657,7 @@ export function openSanctuary(root, opts) {
       lastHero = now;
     }
   }
-  sea.draw(7); temple.draw(7, { sel: -1 }); sharpen(); place(); requestAnimationFrame(frame);
+  drawScene(7, { sel: -1 }); sharpen(); place(); requestAnimationFrame(frame);
   opts.music?.('home'); // Roy 19.11 / 21.11: the home screen's song (option 1, audio.js HOME_MUSIC) here too; was 'temple'
   // the world clock: asked of the server once; the harbour is redrawn if that moves the hour
   if (forced == null && opts.clock && !opts.clock.synced) opts.clock.sync().then(() => { if (el.isConnected) { lastHour = 0; } });

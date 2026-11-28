@@ -26,9 +26,13 @@ const discAt = (p, top) => { const q = Math.min(1.08, Math.max(-.08, p)); return
 // the hillside's shore under the temple (temple.js SKY below the horizon), where the foam runs
 const SHORE = [[236, HOR], [232, 188 + 8], [198, 210], [168, 236], [146, 258], [126, 280], [112, 300], [100, 330], [94, 362]];
 
-export function createBackdrop(canvas, { hour } = {}) {
+// Roy 27.11 (a wide window): pad, scene px drawn on each side of the picture (sanctuary.js .swide, temple.js pad); pad 0 as before
+export function createBackdrop(canvas, { hour, pad = 0 } = {}) {
   const x = canvas.getContext('2d'); canvas.width = W; canvas.height = H;
   const base = document.createElement('canvas'); base.width = W; base.height = H; const b = base.getContext('2d');
+  let PAD = 0, WW = W;
+  const sizePad = (p) => { PAD = Math.max(0, Math.round(p)); WW = W + 2 * PAD; canvas.width = base.width = WW; canvas.height = base.height = H; };
+  sizePad(pad);
   let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const stars = Array.from({ length: 170 }, () => [rnd() * W, rnd() * (HOR - 24), rnd(), 1 + Math.floor(rnd() * 3)]);
   // clouds: far ones small, high-ish and slow; near ones big, lower and quicker (sp: whole widths per loop)
@@ -38,6 +42,8 @@ export function createBackdrop(canvas, { hour } = {}) {
     for (let k = 0; k < n; k++) { const u = k / (n - 1), r = (near ? 7 : 4) + Math.sin(u * Math.PI) * (near ? 9 : 5) * (.7 + rnd() * .5); puffs.push([u * w, -Math.sin(u * Math.PI) * r * .5 + rnd() * 2, r]); }
     return { x: rnd() * W, y: near ? 70 + rnd() * 50 : 24 + rnd() * 60, w, puffs, sp: near ? 2 : 1, near };
   });
+  let sideSeed = 29; const rs = () => (sideSeed = (sideSeed * 16807) % 2147483647) / 2147483647; // (the sides' stars: their own dice)
+  const sideStars = Array.from({ length: 120 }, (_, i) => [i % 2 ? W + rs() * 240 : -rs() * 240, rs() * (HOR - 24), rs(), 1 + Math.floor(rs() * 3)]);
   const streaks = Array.from({ length: 5 }, () => ({ x: rnd() * W, y: HOR - 8 - rnd() * 26, w: 50 + rnd() * 90 }));
   let P = paletteAt(hour ?? 22), S = P.S, fromRight = true, sun = [0, 0], moon = [0, 0], lightX = null, lightC = [250, 240, 210];
 
@@ -54,12 +60,13 @@ export function createBackdrop(canvas, { hour } = {}) {
 
   // ---- what does not move: the sky, the ranges, the sea's colours, the reflections
   function drawBase() {
-    const img = b.createImageData(W, H), d = img.data;
-    const put = (xq, yq, c) => { const o = (yq * W + xq) * 4; d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; d[o + 3] = 255; };
+    b.setTransform(1, 0, 0, 1, PAD, 0);
+    const img = b.createImageData(WW, H), d = img.data;
+    const put = (xq, yq, c) => { const o = (yq * WW + xq + PAD) * 4; d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; d[o + 3] = 255; };
     // the sky: zenith to horizon in 24 steps, dithered between neighbours; the haze over the last fifth; the glow
     const gx = S.sunP < .5 ? 600 : 40, haze = mix(P.hor, [255, 255, 255], .12 * (1 - P.night));
     const STEPS = 24, ramp = Array.from({ length: STEPS + 1 }, (_, i) => { const v = i / STEPS, k = Math.pow(v, 1.35); let c = mix(P.zen, P.hor, k); if (v > .78) c = mix(c, haze, (v - .78) / .22 * .5); return c; });
-    for (let yq = 0; yq < HOR; yq++) for (let xq = 0; xq < W; xq++) {
+    for (let yq = 0; yq < HOR; yq++) for (let xq = -PAD; xq < W + PAD; xq++) {
       let v = yq / HOR * STEPS; const t = BAYER[(yq & 3) * 4 + (xq & 3)];
       let c = ramp[Math.min(STEPS, Math.floor(v) + (v % 1 > t ? 1 : 0))];
       if (P.glowK > .05) { const dd = Math.hypot(xq - gx, (yq - HOR) * 1.6) / 300; if (dd < 1) { const k = (1 - dd) * (1 - dd) * .55 * P.glowK; c = mix(c, P.glow, k > t * .9 ? k : k * .8); } }
@@ -67,7 +74,7 @@ export function createBackdrop(canvas, { hour } = {}) {
     }
     // the sea: lighter at the horizon, deeper and clearer toward us
     const sea = Array.from({ length: 21 }, (_, i) => { const v = i / 20; return mix(mix(P.seaTop, haze, .25 * (1 - v) * (1 - v)), P.seaLow, Math.pow(v, .8)); });
-    for (let yq = HOR; yq < H; yq++) for (let xq = 0; xq < W; xq++) {
+    for (let yq = HOR; yq < H; yq++) for (let xq = -PAD; xq < W + PAD; xq++) {
       const v = (yq - HOR) / (H - HOR) * 20, t = BAYER[(yq & 3) * 4 + (xq & 3)];
       put(xq, yq, sea[Math.min(20, Math.floor(v) + (v % 1 > t ? 1 : 0))]);
     }
@@ -75,7 +82,7 @@ export function createBackdrop(canvas, { hour } = {}) {
     // three ranges going back into the haze: (far, mid, near isles), each lit on the light's side
     const range = (x0, x1, top, amp, seedR, col, edge, k) => {
       const hgt = (n) => { const u = Math.min(1, Math.max(0, (n - x0) / (x1 - x0))); return (noise1(n / 34, seedR) * .65 + noise1(n / 11, seedR + 1) * .35) * amp * Math.pow(Math.sin(u * Math.PI), .7) + top * Math.sin(u * Math.PI); };
-      for (let xq = Math.max(0, x0); xq < Math.min(W, x1); xq++) {
+      for (let xq = Math.max(-PAD, x0); xq < Math.min(W + PAD, x1); xq++) {
         const hh = hgt(xq), slope = hgt(xq + 1) - hgt(xq - 1), litSide = fromRight ? slope < 0 : slope > 0;
         const y0 = Math.round(HOR - hh);
         for (let yq = y0; yq < HOR; yq++) {
@@ -101,15 +108,15 @@ export function createBackdrop(canvas, { hour } = {}) {
     b.beginPath(); b.moveTo(ix - 2, iy); b.lineTo(ix + 15, iy - 7); b.lineTo(ix + 32, iy); b.fill();
     b.fillStyle = rgb(mix(near, edge, .4)); b.fillRect(fromRight ? ix + 29 : ix, iy + 3, 1, 9);
     // the horizon: a thin bright line where the sky meets the far water
-    b.fillStyle = rgb(mix(haze, [255, 255, 255], .2), .5); b.fillRect(0, HOR, W, 1);
+    b.fillStyle = rgb(mix(haze, [255, 255, 255], .2), .5); b.fillRect(-PAD, HOR, WW, 1);
   }
 
   // ---- each frame
   function draw(t) {
     const u = ((t % LOOP) + LOOP) % LOOP / LOOP, w = u * TAU;
-    x.drawImage(base, 0, 0);
+    x.setTransform(1, 0, 0, 1, 0, 0); x.drawImage(base, 0, 0); x.setTransform(1, 0, 0, 1, PAD, 0);
     // stars
-    if (S.stars > .02) for (const [qx, qy, s, k] of stars) {
+    if (S.stars > .02) for (const [qx, qy, s, k] of PAD ? stars.concat(sideStars) : stars) {
       if (Math.sin(w * k * 7 + s * 40) < .2 - s * .5) continue;
       x.fillStyle = s > .85 ? `rgba(255,246,216,${S.stars})` : `rgba(154,166,232,${S.stars * .9})`; x.fillRect(qx | 0, qy | 0, 1, 1);
       if (s > .96) { x.fillRect((qx | 0) - 1, qy | 0, 3, 1); x.fillRect(qx | 0, (qy | 0) - 1, 1, 3); }
@@ -130,21 +137,21 @@ export function createBackdrop(canvas, { hour } = {}) {
     const body = P.cloud, under = mix(P.cloud, P.zen, .38), lit = mix(P.cloud, lightX != null ? lightC : [255, 255, 255], .45);
     const disc = (cx, cy, r) => { for (let yy = -r; yy <= r; yy++) { const ww = Math.round(Math.sqrt(r * r - yy * yy)); x.fillRect(Math.round(cx - ww), Math.round(cy + yy), ww * 2 + 1, 1); } };
     for (const c of clouds) {
-      const span = W + c.w + 40, cx = ((c.x - u * span * c.sp) % span + span) % span - c.w - 20, al = ca * (c.near ? 1 : .75);
+      const span = WW + c.w + 40, cx = ((c.x - u * span * c.sp) % span + span) % span - c.w - 20 - PAD, al = ca * (c.near ? 1 : .75);
       const lo = fromRight ? 1 : -1;
       x.fillStyle = rgb(under, al); for (const [px, py, r] of c.puffs) disc(cx + px, c.y + py + 2, Math.round(r));
       x.fillStyle = rgb(body, al); for (const [px, py, r] of c.puffs) disc(cx + px + lo * .5, c.y + py, Math.round(r * .9));
       x.fillStyle = rgb(lit, al); for (const [px, py, r] of c.puffs) disc(cx + px + lo * Math.round(r * .3), c.y + py - Math.round(r * .3), Math.round(r * .5));
     }
     for (const st of streaks) {
-      const span = W + st.w, cx = ((st.x - u * span) % span + span) % span - st.w;
+      const span = WW + st.w, cx = ((st.x - u * span) % span + span) % span - st.w - PAD;
       x.fillStyle = rgb(mix(P.cloud, P.hor, .4), .25 + day * .3); x.fillRect(cx | 0, st.y | 0, st.w | 0, 1); x.fillRect((cx + st.w * .2) | 0, (st.y - 1) | 0, (st.w * .5) | 0, 1);
     }
     // the swell: rows opening out toward us; each wave a lit crest over a shaded trough
     const crest = mix(P.seaTop, [255, 255, 255], .22 + day * .2), trough = mul(P.seaLow, .7);
     for (let i = 0, y = HOR + 2; y < H; i++, y += 1 + Math.floor(i * .12)) {
       const k = (y - HOR) / (H - HOR), len = 2 + k * 22, gap = 12 + k * 40;
-      for (let qx = -60; qx < W + 60; qx += gap) {
+      for (let qx = -60 - Math.ceil(PAD / gap) * gap; qx < W + PAD + 60; qx += gap) {
         const ox = qx + Math.sin(w * 15 + y * .31) * 6 * (1 + k) + (y * 37) % gap;
         if (((Math.floor(qx / gap) + i + Math.floor(u * 720)) % 5) >= 3) continue;
         const litW = lightX != null && Math.abs(ox - lightX) < 26 + k * 70;
@@ -182,5 +189,5 @@ export function createBackdrop(canvas, { hour } = {}) {
   }
 
   setHour(hour ?? 22);
-  return { draw, setHour, get palette() { return P; } };
+  return { draw, setHour, setPad(p) { if (Math.round(p) !== PAD) { sizePad(p); drawBase(); } return PAD; }, get pad() { return PAD; }, get palette() { return P; } };
 }
