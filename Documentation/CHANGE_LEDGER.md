@@ -22,6 +22,7 @@ what changed, why, verification. Keep entries to a few lines; details belong in 
 - **Perf:** no draw added (nothing new is drawn); the per-frame work is a few multiplies for rigs that are speaking. Not
   measured with `tools/perf158.mjs` (no scene in it has a conversation).
 - **Verified:** see the hand-back report (prologue played headless, before/after pictures; nearest tests).
+
 ## 2026-11-28 — Entry page wide, select heroes off the edge, softer blows (Roy 27.11 items 15-16; branch `login-sfx`)
 - **Asked (Roy 27.11):** 15. blue areas at the sides of the entry page: widen the landscape to the sides; on the online select the heroes stand too close to the screen's edge. 16. the attack sounds sound like a gunshot (the campaign).
 - **Entry page (`js/home.js`, `js/homescene.js` `pad`/`SIDE_MAX`, `style.css` `.hwide`):** a window wider than 16:9 shows the harbour carried on behind the stage at its scale (sky, stars, clouds, far isles, V's cliff running on to the right, the rail's shade carried on at the left); the stage's own picture is its middle. Up to 32:9. 16:9: the stage's canvas pixel for pixel as on master (hashed). Shared with the online sign-in page (same `createHome`). The faint frieze along the foot stays the stage's width.
