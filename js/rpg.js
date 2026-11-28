@@ -32,6 +32,16 @@ export function setStatLayer(fn) { STAT_LAYER = typeof fn === 'function' ? fn : 
 const NO_STAT = { hp: 0, mp: 0, guard: 0, crit: 0, atkSpeed: 0, speed: 0 };
 // panels83: the same layer as the stats getter reads it, for the stats window's breakdown (charsheet.js); NO_STAT in the campaign
 export const statLayerOf = (hero) => (STAT_LAYER && STAT_LAYER(hero)) || NO_STAT;
+// Roy 27.11 (item 13, CAMPAIGN ONLY): "Val needs to be stronger ... make sure each level gives her more strength". On the campaign's page
+// (main.js setCampGrowth) every level gives her CAMP_GROWTH more on top of the shared curve (pacing.js heroStats: power +.06 and max HP
+// +18 a level): power +.10 and max HP +30 a level in all. The monsters' side (their HP and blows, which read the shared curve) is as
+// before, so each level she gains is a visible step over them. Online never sets it.
+export const CAMP_GROWTH = Object.freeze({ power: .04, hp: 12 });
+let CAMP_GROW = null;
+export function setCampGrowth(on) { CAMP_GROW = on ? CAMP_GROWTH : null; }
+const campGrown = (s, L) => ({ ...s, power: s.power + CAMP_GROW.power * (L - 1), maxHp: s.maxHp + CAMP_GROW.hp * (L - 1) });
+let CAMP_REMAP = null; // Roy 27.11: the campaign's old skill id -> its v4 successor (main.js sets it in the campaign only)
+export function setCampRemap(fn) { CAMP_REMAP = typeof fn === 'function' ? fn : null; }
 export const SKILL_SUCCESSOR = { ember: 'bluearc', frost: 'shuttle' }; // round 31: deleted skill -> the new one in its place
 export class Hero {
   constructor(d = {}) {
@@ -43,6 +53,9 @@ export class Hero {
     // round 31 (Roy): two skills were replaced; a save that knew the old one knows its successor, on the same key
     // (Ember Burst -> Prometheus' Arc, Winter Breath -> Arachne's Shuttle). Shield Charge and Apollo's Arrows are simply gone
     { const sub = (x) => SKILL_SUCCESSOR[x] || x; if ((d.skills || []).some((x) => SKILL_SUCCESSOR[x])) d = { ...d, skills: [...new Set(d.skills.map(sub))], slots: (d.slots || []).map(sub) }; }
+    // Roy 27.11 (CAMPAIGN ONLY, campv4data.js): the campaign's old skills -> their v4 successors (same place on the bar, the ultimate
+    // too); set only by campv4.js's page (setCampRemap), so online saves are never touched
+    if (CAMP_REMAP) { const sub = (x) => (x ? CAMP_REMAP(x) : x); if ((d.skills || []).some((x) => sub(x) !== x) || (d.ult && sub(d.ult) !== d.ult)) d = { ...d, skills: [...new Set((d.skills || []).map(sub))], slots: (d.slots || []).map(sub), ult: sub(d.ult) }; }
     this.level = Math.max(1, Math.min(MAX_LEVEL, d.level | 0 || 1)); this.exp = d.exp || 0;
     this.kills = d.kills | 0; // every monster V ever felled: the wild grows stronger with each one (see killGrowth)
     // a new V sets out with the two-handed spear (Philon gives her his sword in chapter 2); old saves keep what they hold
@@ -141,7 +154,7 @@ export class Hero {
   // round 33: the pipeline's steps 5-8 (catalog.js): the worn pieces summed, the set packages (power and defense as a share of
   // the whole, attack speed and crit added), the weapon family's own static, the skills' blessings, then the caps
   get stats() {
-    const b = this.bonus, eq = this.equip, P = eq.pkg, X = (STAT_LAYER && STAT_LAYER(this)) || NO_STAT, s = statsFor(this.level, X.job); // X: online stat points (step 4, before the caps); X.job: the active job, whose health and mana growth is its own (vitals.js; none: the neutral blend)
+    const b = this.bonus, eq = this.equip, P = eq.pkg, X = (STAT_LAYER && STAT_LAYER(this)) || NO_STAT, s0 = statsFor(this.level, X.job), s = CAMP_GROW ? campGrown(s0, this.level) : s0; // X: online stat points (step 4, before the caps); X.job: the active job, whose health and mana growth is its own (vitals.js; none: the neutral blend)
     return {
       maxHp: (s.maxHp + b.hp) * (1 + X.hp), maxMp: (s.maxMp + b.mp) * (1 + X.mp), power: ((X.power ?? s.power) + b.power) * (1 + P.power), guard: Math.min(CAPS.guard, (s.guard + b.guard) * (1 + P.defense) + X.guard), // (X.power: online JOBS, StatPower in place of the level's, js/online/balance.js statPower)
       // round 30: gear's percentages grow with item level and the ladder now runs to 300, so a stack of them is capped

@@ -721,6 +721,9 @@ Object.assign(FORGE, { gladius: 1, twin_gladii: 2, makhaira: 1, rhomphaia: 1, sp
 // worth a little over Philon's sword carried to the same level (x1.4 Epic, less the GIFT_MUL below)
 const GIFTS = { keres_scythe: 0, tide_trident: 0 };
 const GIFT_MUL = .88;
+// Roy 27.11 (item 11, CAMPAIGN ONLY): a story gift's extra factor so every weapon she gets is a step over the one before
+// (campweapons.js fills it on the campaign's page only; online it stays empty)
+export const CAMP_GIFT_K = {};
 export function forgedWeapon(id) {
   if (typeof id !== 'string') return null;
   if (WEAPONS[id]) return WEAPONS[id];
@@ -732,7 +735,7 @@ export function forgedWeapon(id) {
   const [, base, lv, qq] = id.split('~'), B = WEAPONS[base], g = DIGIT_GRADE[+qq], lvl = Math.max(1, Math.min(MAX_LEVEL, Math.round(+lv) || 1));
   if (!B || g == null || !(base in FORGE || base in GIFTS)) return null;
   const G = GRADES[g], gift = base in GIFTS;
-  const dmg = Math.max(3, weaponDmg(lvl, B.style, B.speed, G.mul * (gift ? GIFT_MUL : 1)));
+  const dmg = Math.max(3, weaponDmg(lvl, B.style, B.speed, G.mul * (gift ? GIFT_MUL * (CAMP_GIFT_K[base] || 1) : 1)));
   const w0 = { ...B, dmg, ilvl: lvl };
   const specials = g ? [...scaleSp(B.specials, dmg / B.dmg), ...extraSpecials(w0, B.specials, G.specials)] : [];
   const w = {

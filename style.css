@@ -1349,6 +1349,15 @@ html[lang="he"] .gsl { font: 700 16px/1.2 var(--font-body); letter-spacing: 0; }
   --rail-ink: #e7e2d4; --rail-dim: rgba(206, 214, 255, .6); --rail-line: rgba(206, 214, 255, .22); --deep: #0a0d1f; }
 #title.home .hstage { position: absolute; left: 50%; top: 50%; width: 1280px; height: 720px; overflow: hidden; transform-origin: 50% 50%; isolation: isolate; }
 #title.home .sea { position: absolute; inset: 0; width: 1280px; height: 720px; image-rendering: pixelated; }
+/* Roy 27.11: a window wider than 16:9: the seascape carried on at both sides, behind the stage at its scale (js/home.js .hwide) */
+#title.home .hwide { position: absolute; left: 50%; top: 50%; height: 720px; transform-origin: 50% 50%; pointer-events: none; }
+#title.home .hwide[hidden] { display: none; }
+#title.home .hwide .seaw { position: absolute; inset: 0; width: 100%; height: 720px; image-rendering: pixelated; }
+#title.home .hwide .wsh { position: absolute; top: 0; bottom: 0; width: var(--side, 0px); }
+#title.home .hwide .wsh.l { left: 0; background: linear-gradient(180deg, rgba(6, 9, 26, .42), transparent 24%), rgba(6, 9, 26, .86); }
+#title.home .hwide .wsh.r { right: 0; background: linear-gradient(180deg, rgba(6, 9, 26, .42), transparent 24%); }
+#title.home .hwide[data-light="light"] .wsh.l { background: linear-gradient(180deg, rgba(8, 12, 34, .5), transparent 26%), rgba(8, 12, 34, .9); }
+#title.home .hwide[data-light="light"] .wsh.r { background: linear-gradient(180deg, rgba(8, 12, 34, .5), transparent 26%); }
 #title.home .val { position: absolute; bottom: 118px; right: 232px; width: 240px; height: 320px; }
 #title.home .val canvas { width: 100%; height: 100%; display: block; image-rendering: pixelated; filter: brightness(.9) saturate(.95); }
 #title.home .frieze { position: absolute; left: 0; bottom: 0; width: 1280px; height: 133px; image-rendering: pixelated; opacity: .1; mix-blend-mode: luminosity; -webkit-mask: linear-gradient(transparent, #000 60%); mask: linear-gradient(transparent, #000 60%); }
@@ -1507,6 +1516,15 @@ html[lang="he"] #title.home .modal .top { letter-spacing: 0; font: 700 18px/1 va
 /* no list on the side here: only a band at the top for the title and the heading, and one at the foot for the buttons, under the heroes */
 #title.sanct .shade, #title.sanct [data-light="light"] .shade { transform: none; background: linear-gradient(180deg, rgba(6, 9, 26, .28), transparent 16%), linear-gradient(0deg, rgba(6, 9, 26, .3), transparent 10%); }
 #title.sanct .ktemple { position: absolute; inset: 0; width: 1280px; height: 720px; image-rendering: pixelated; }
+/* Roy 27.11: a wide window on the select: the scene carried on at both sides, behind the stage at its scale (sanctuary.js .swide) */
+#title.sanct .swide { position: absolute; left: 50%; top: 50%; height: 720px; transform-origin: 50% 50%; pointer-events: none; }
+#title.sanct .swide[hidden] { display: none; }
+#title.sanct .swide canvas { position: absolute; inset: 0; width: 100%; height: 720px; image-rendering: pixelated; }
+#title.sanct .swide .wsh { position: absolute; top: 0; bottom: 0; width: var(--side, 0px); } /* (the stage's shade carried on: #title.home .shade, the plate theme's) */
+#title.sanct .swide .wsh.l { left: 0; background: linear-gradient(180deg, rgba(20, 10, 18, .4), transparent 24%), rgba(20, 10, 18, .82); }
+#title.sanct .swide .wsh.r { right: 0; background: linear-gradient(180deg, rgba(20, 10, 18, .4), transparent 24%); }
+#title.sanct .swide[data-light="light"] .wsh.l { background: linear-gradient(180deg, rgba(24, 12, 22, .46), transparent 26%), rgba(24, 12, 22, .86); }
+#title.sanct .swide[data-light="light"] .wsh.r { background: linear-gradient(180deg, rgba(24, 12, 22, .46), transparent 26%); }
 /* Roy 19.11: the select fills the window (sanctuary.js fit): what the stage cannot cover shows the scene blurred (.sfill), not
    the page's blue; the stage eases to the creator's fit and back with the creator's camera */
 #title.sanct .sfill { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: auto; pointer-events: none; }
@@ -3559,6 +3577,10 @@ html:not([lang="he"]) .qov h2 { font-weight: 700; }
 #title.home { --rail-ink: var(--parch-hi); --rail-dim: rgba(217, 202, 168, .78); --rail-line: rgba(226, 173, 72, .3); --deep: #1a0f17; }
 #title.home .shade { background: linear-gradient(90deg, rgba(20, 10, 18, .82) 0, rgba(20, 10, 18, .5) 34%, transparent 58%), linear-gradient(180deg, rgba(20, 10, 18, .4), transparent 24%); }
 #title.home [data-light="light"] .shade { background: linear-gradient(90deg, rgba(24, 12, 22, .86) 0, rgba(24, 12, 22, .6) 36%, transparent 60%), linear-gradient(180deg, rgba(24, 12, 22, .46), transparent 26%); }
+#title.home .hwide .wsh.l { background: linear-gradient(180deg, rgba(20, 10, 18, .4), transparent 24%), rgba(20, 10, 18, .82); } /* (the rail's shade, as at the stage's left edge) */
+#title.home .hwide .wsh.r { background: linear-gradient(180deg, rgba(20, 10, 18, .4), transparent 24%); }
+#title.home .hwide[data-light="light"] .wsh.l { background: linear-gradient(180deg, rgba(24, 12, 22, .46), transparent 26%), rgba(24, 12, 22, .86); }
+#title.home .hwide[data-light="light"] .wsh.r { background: linear-gradient(180deg, rgba(24, 12, 22, .46), transparent 26%); }
 #title.home kbd { color: var(--gold); font: 600 11px/1 var(--font-num); background: rgba(27, 17, 23, .9); border-radius: var(--gw-rad-chip); box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .45), 0 2px 0 #0d070b; }
 #title.home .hint { color: var(--parch-2); }
 #title.home .cont { background: var(--gw-plate-glass); box-shadow: var(--gw-frame), var(--gw-drop-sm); }
