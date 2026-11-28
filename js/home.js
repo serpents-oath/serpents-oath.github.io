@@ -13,7 +13,7 @@ import { drawTitleArt, ART_H } from './titleart.js';
 import { PLACES, HALF } from './terrain.js';
 import { LANG } from './i18n.js';
 import { LOGOTYPE, LOGOTYPE_W, LOGOTYPE_H } from './logodata.js';
-import { createScene, renderV, LOOP } from './homescene.js';
+import { createScene, renderV, LOOP, SCENE_W, SCENE_H } from './homescene.js';
 import { errorText } from './online/messages.js';
 import { cleanInvite } from './online/client.js';
 import { USERNAME } from './online/names.js';
@@ -157,20 +157,32 @@ export const hint = (keys, label) => `<span class="hint"><kbd>${keys}</kbd>${lab
 // hour: a forced hour (else the computer's clock)
 export function createHome(root, opts) {
   const el = document.createElement('div'); el.id = 'title'; el.className = 'home';
-  el.innerHTML = `<div class="hstage" data-screen="loading"><canvas class="sea"></canvas><div class="val"></div><canvas class="frieze"></canvas><div class="shade"></div><div class="scene" role="presentation"></div></div>`;
+  el.innerHTML = `<div class="hwide" aria-hidden="true" hidden><canvas class="seaw"></canvas><div class="wsh l"></div><div class="wsh r"></div></div><div class="hstage" data-screen="loading"><canvas class="sea"></canvas><div class="val"></div><canvas class="frieze"></canvas><div class="shade"></div><div class="scene" role="presentation"></div></div>`;
   root.appendChild(el);
   const stage = el.querySelector('.hstage'), scene = el.querySelector('.scene');
   stage.style.setProperty('--home-logo', `url("${LOGOTYPE}")`); // (the glint over the logotype is cut to its shape: style.css .logo.art::after)
-  const fit = () => { const k = Math.min(innerWidth / STAGE_W, innerHeight / STAGE_H); stage.style.transform = `translate(-50%, -50%) scale(${k})`; };
+  // Roy 27.11 ("on the entry page there are blue areas at the sides; widen the landscape a bit to the sides"): a window wider
+  // than 16:9 shows the seascape carried on at both sides (.hwide, behind the stage at the stage's scale: homescene.js pad), the
+  // rail's shade carried on at the left; the stage itself (the rail, V, the logo) is where it was. 16:9 and narrower: as before.
+  const wide = el.querySelector('.hwide'), seaW = el.querySelector('.seaw'), seaC = el.querySelector('.sea');
+  let sea = null;
+  const fit = () => {
+    const k = Math.min(innerWidth / STAGE_W, innerHeight / STAGE_H), tf = `translate(-50%, -50%) scale(${k})`;
+    stage.style.transform = tf;
+    const want = innerWidth / k > STAGE_W + 1, pad = sea ? sea.setPad(want ? Math.ceil((innerWidth / k - STAGE_W) / 4) + 2 : 0) : 0;
+    wide.hidden = !pad; wide.style.transform = tf; wide.style.width = `${STAGE_W + pad * 4}px`; wide.style.setProperty('--side', `${pad * 2}px`);
+  };
   addEventListener('resize', fit); fit();
 
   // ---- the seascape at the hour of the clock (or ?hour=), V on the cliff lit by the same light
   const forced = Number.isFinite(opts.hour) ? opts.hour : null;
   const clockHour = () => { const d = new Date(); return d.getHours() + d.getMinutes() / 60; };
   let hour = forced ?? clockHour();
-  const sea = createScene(el.querySelector('.sea'), { hour });
+  sea = createScene(seaW, { hour }); fit();
+  seaC.width = SCENE_W; seaC.height = SCENE_H; const seaX = seaC.getContext('2d');
+  const drawSea = (t) => { sea.draw(t); seaX.drawImage(seaW, sea.pad, 0, SCENE_W, SCENE_H, 0, 0, SCENE_W, SCENE_H); }; // (the stage's own picture: the middle)
   const val = el.querySelector('.val');
-  const putV = () => { const c = renderV(sea.palette); val.replaceChildren(c); stage.dataset.light = sea.palette.dark ? 'dark' : 'light'; stage.style.setProperty('--hour', hour.toFixed(2)); };
+  const putV = () => { const c = renderV(sea.palette); val.replaceChildren(c); stage.dataset.light = wide.dataset.light = sea.palette.dark ? 'dark' : 'light'; stage.style.setProperty('--hour', hour.toFixed(2)); };
   putV();
   // the tablet's lower frieze, faint, along the foot (one still frame of titleart.js)
   try { const art = drawTitleArt({ portrait: false }), fz = el.querySelector('.frieze'); fz.width = art.width; fz.height = 40; fz.getContext('2d').drawImage(art, 0, art.height - 40, art.width, 40, 0, 0, art.width, 40); } catch { /* */ }
@@ -181,9 +193,9 @@ export function createHome(root, opts) {
     requestAnimationFrame(frame);
     if (document.hidden || now - last < 33) return; last = now;
     if (forced == null && now - lastClock > 60000) { lastClock = now; const h = clockHour(); if (Math.abs(h - hour) > .01) { hour = h; sea.setHour(h); if (Math.floor(h * 4) !== Math.floor(+stage.style.getPropertyValue('--hour') * 4)) putV(); } }
-    sea.draw(still ? 7 : ((now - t0) / 1000 + 7) % LOOP);
+    drawSea(still ? 7 : ((now - t0) / 1000 + 7) % LOOP);
   };
-  sea.draw(7); requestAnimationFrame(frame);
+  drawSea(7); requestAnimationFrame(frame);
   // a picture for a save that has none (made on another device, or before pictures): its chapter's panel of the tablet
   let tabArt = null;
   const panelPic = (ch) => {
