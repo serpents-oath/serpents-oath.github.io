@@ -23,6 +23,25 @@ what changed, why, verification. Keep entries to a few lines; details belong in 
   measured with `tools/perf158.mjs` (no scene in it has a conversation).
 - **Verified:** see the hand-back report (prologue played headless, before/after pictures; nearest tests).
 
+## 2026-11-28 — Stutter fixes (Roy 27.11 items 6, 8, 14; branch `stutter-fix`)
+- **Asked:** high FPS but hitches (1% low 24.8 ms, worst 231.6 ms), worse with Ctrl x1.5; "another Val" in the temple where the first skill is bought.
+- **Causes found (headless profile + per-frame timing, `long frame` attribution):**
+  1. The satchel figure (`pvstill.js`, its own scene) was still in the rig batch: every main frame synced it and the pools drew
+     it in the world at that scene's origin, which is where a temple's interior stands (probe: 4 pooled parts of a rig of another
+     scene in view inside the temple, 0 after). The title screen's Val (`homescene.js`) stayed in the batch the same way.
+     Fix: `rigbatch.js` draws/pools only rigs of the scene being drawn (`?rbscene=0` as before); `pvstill.js`/`homescene.js` release theirs.
+  2. `props.js` kept a baked mesh's two materials in `userData` (ctOn/ctOff); three's `clone()` JSON-copies userData, so every
+     town prop clone (`poi.js instance`) wrote the materials out and PNG-encoded their textures (`toDataURL`): 44 encodes on the
+     chapter-1 walk, 3-300 ms each (a 718 ms frame in the profile). Now a WeakMap by geometry (`texArrSet` works on clones too).
+  3. Entering a temple let go of the whole town's people and crowd; walking out built them again in a burst (10-50 ms a villager).
+     Now kept (asleep, out of sight) while inside a realm (`poi.js`, `citykit.js`; `?realmkeep=0` as before).
+  - Ctrl x1.5 (`main.js`): only scales dt (one update per frame, no double step); it makes her cross streaming/town builds faster,
+    so the same build hitches come more often. Shader programs first drawn in play (36 on the walk, `getProgramParameter`
+    waits) were measured but not changed: on SwiftShader they dominate; Roy's GPU needs its own benchmark to size them.
+- **Numbers (headless, DRAW=0, Ctrl x1.5 on, prologue morning: satchel with figure, Elaia temple in and out; master 8574a64 -> branch):**
+  frames >33 ms 17 -> 15, >50 ms 10 -> 8, worst 419.6 -> 302.4 ms; after leaving the temple >33 ms 1 -> 0, worst 53.6 -> 26.2 ms
+  (townsfolk 123 -> 25 ms); frame gaps >50 ms 69 -> 38. One run each (noisy; the start-up town spawn dominates both).
+
 ## 2026-11-28 — Entry page wide, select heroes off the edge, softer blows (Roy 27.11 items 15-16; branch `login-sfx`)
 - **Asked (Roy 27.11):** 15. blue areas at the sides of the entry page: widen the landscape to the sides; on the online select the heroes stand too close to the screen's edge. 16. the attack sounds sound like a gunshot (the campaign).
 - **Entry page (`js/home.js`, `js/homescene.js` `pad`/`SIDE_MAX`, `style.css` `.hwide`):** a window wider than 16:9 shows the harbour carried on behind the stage at its scale (sky, stars, clouds, far isles, V's cliff running on to the right, the rail's shade carried on at the left); the stage's own picture is its middle. Up to 32:9. 16:9: the stage's canvas pixel for pixel as on master (hashed). Shared with the online sign-in page (same `createHome`). The faint frieze along the foot stays the stage's width.

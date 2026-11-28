@@ -9,6 +9,7 @@ import * as THREE from './three.module.min.js';
 import { skyAt } from './sky.js';
 import { createRenderer } from './render.js';
 import { makeV, animateRig } from './models.js';
+import { releaseRig } from './rigbatch.js';
 
 export const SCENE_W = 640, SCENE_H = 360, LOOP = 120;
 const HOR = 196, TAU = Math.PI * 2;
@@ -180,6 +181,7 @@ export function renderV(P, w = 120, h = 160) {
     R.camera.position.set(0, 1.3, 9); R.camera.lookAt(0, .95, 0);
     R.render(scene);
     out.getContext('2d').drawImage(R.renderer.domElement, 0, 0, w, h);
+    releaseRig(v.root); // (stutter2711: her picture is drawn; the rig batch lets her go, or it kept checking her every frame of play)
   } catch (e) { console.warn('home: V', e); }
   try { R?.renderer.dispose(); R?.renderer.forceContextLoss?.(); } catch { /* */ }
   return out;

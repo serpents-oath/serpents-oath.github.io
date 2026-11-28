@@ -29,6 +29,7 @@ export const FIRST = { on: !(typeof location !== 'undefined' && /[?&]rbnobudget\
 export const FLASHB = { on: !(typeof location !== 'undefined' && /[?&]norbflash\b/.test(location.search)) }; // perf86: ?norbflash, a white blink drawn part by part as before (to compare)
 export const PATCH = { on: OPT166.on && !(typeof location !== 'undefined' && /[?&]rbpatch=0\b/.test(location.search)), n: 0 }; // perfmd166 1a: RigBatch.patchIndex
 export const RBFAST = { on: !(typeof location !== 'undefined' && /[?&]norbfast\b/.test(location.search)) }; // (perf-online: ?norbfast, the old full check of every node every frame, to compare)
+export const SCENE1 = { on: !(typeof location !== 'undefined' && /[?&]rbscene=0\b/.test(location.search)) }; // stutter2711: rigs of another scene left out of the view (see the pre hook)
 const WATCH = 12; // frames a new rig is watched before it is batched
 const FLIP_MAX = 6, FLIP_WIN = 90; // a part that changes more than this often in this many frames draws by itself
 const batches = new Set();
@@ -941,7 +942,8 @@ class RigBatch {
     const f = (this.flips.get(o) || []).filter((t) => frameNo - t < FLIP_WIN); f.push(frameNo); this.flips.set(o, f);
     if (f.length > FLIP_MAX) { this.live.add(o); this.liveAt.set(o, frameNo); why('part flips'); } else why('part changed');
   }
-  attached() { let a = this.root; while (a.parent) a = a.parent; return a.isScene; }
+  attached() { return !!this.top(); }
+  top() { let a = this.root; while (a.parent) a = a.parent; return a.isScene ? a : null; } // (the scene it hangs in, null: none)
   // perf86 (Roy 11.11: "when there's COMBAT the FPS really drops"): a monster's white hit blink (entities.js: every one of its
   // parts' materials set to one flash material, userData.rbPause) used to draw the rig part by part for its tenth of a second
   // (a satyr: ~147 draws instead of ~3), and in a fight many monsters blink at once. Now, when every merged part of the rig wears
@@ -1235,9 +1237,19 @@ renderHooks.pre.push((R) => {
   for (const b of batches) {
     if (only && b.root !== only) continue;
     // (rbParked: a player's full rig parked by js/online/avatars.js PARK168, which lets it go itself)
-    if (!b.attached()) { if (frameNo - b.seen > 600 && !b.root.userData.rbParked) { b.release(); batches.delete(b); b.root.userData.rb = null; gone.push(b.root); } continue; }
+    const top = b.top();
+    if (!top) { if (frameNo - b.seen > 600 && !b.root.userData.rbParked) { b.release(); batches.delete(b); b.root.userData.rb = null; gone.push(b.root); } continue; }
     b.seen = frameNo;
     if (!b.root.visible) continue;
+    // stutter2711 (Roy 27.11: "in the temple where you buy the first skill there is another Val standing there"): a rig that
+    // hangs in a scene of its own (the satchel's figure, pvstill.js) was swapped in and joined the pools of the view drawn now,
+    // so the pool drew her in the world at that scene's origin (where a temple's interior stands), and her merge was checked
+    // every frame. A rig of another scene is never drawn here; the main view only keeps its merge up (every 16th frame once
+    // merged), so its own window draws it merged. ?rbscene=0: as before
+    if (SCENE1.on && !only && R.scene && top !== R.scene) {
+      if (check && !R.fixed && (!b.ready || !((frameNo + b.born) & 15))) { try { b.sync(); } catch (e) { console.warn('[rigbatch]', e); b.release(); batches.delete(b); b.root.userData.rb = 'off'; } }
+      continue;
+    }
     const root = b.root;
     if (cull && root.userData.rbCull) {
       const r = root.userData.rbCull, p = root.parent?.isScene ? root.position : root.getWorldPosition(_wp);

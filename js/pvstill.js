@@ -10,6 +10,7 @@
 import * as THREE from './three.module.min.js';
 import { makeV, equipWeapon, equipGear, setDress, animateRig } from './models.js';
 import { GEAR, makeGearModel, makeWeapon, FISTS } from './weapons.js';
+import { releaseRig } from './rigbatch.js';
 
 export const PVSTILL = { on: !/[?&]pvlive=1\b/.test(typeof location < 'u' ? location.search : '') };
 const S = { scene: null, rig: null, gearK: null, viewK: null, draws: 0 };
@@ -37,7 +38,7 @@ export function campaignStill(pv, g, gk) {
   if (viewK === S.viewK && S.rig) return false;
   S.scene ||= new THREE.Scene();
   if (gk !== S.gearK || !S.rig) {
-    S.rig?.root.removeFromParent();
+    if (S.rig) { S.rig.root.removeFromParent(); releaseRig(S.rig.root); } // (stutter2711: its merge let go at once, not 600 frames on)
     S.rig = build(g); S.scene.add(S.rig.root); S.gearK = gk;
     pv.refit();
   }
