@@ -3,6 +3,26 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-28 — Prologue scenes and talking faces (Roy 27.11 list, items 1-5 and 7; branch `scenes-talk`)
+- **1, 2 (Roye's "crossed arms" in the yard and at the washing):** `story.js yardChores`: his hands mend the net each at its own
+  end of the tear (the left hand was always sent to the far end: arms crossed); when the mending stops his upper-arm twist and
+  elbows are eased back (`animateRig` eases only the arm's swing, so the reach's twist stayed: forearms folded across his belly
+  for the rest of the evening).
+- **3 (the blow throws Roye):** a short arc off his feet (arms out, legs up), landing on his back with the thud and dust, a small
+  bounce of the upper body and a skid, instead of sliding sideways while tipping over (`roye.y`, `H.fly`).
+- **4 (the knight shoves Val):** her guard and the stagger are a fighter's crouch (knees bent, hips ~17 cm down, weight forward,
+  fists at the chin, the lead one out); the blow rocks her back only a little.
+- **5 (the knight takes Roye):** he holds Roye out at his right side and a little behind (`DRAG`), so Roye is dragged beside the
+  cape's edge, not through it; the grab spot moves with it.
+- **7 (campaign and ONLINE):** `models.js talkFace` (`TALKFACE`, `?talkface=0` = as before): while a rig's line is on screen
+  (`anim.say` from `main.js lifeSigns` / `poi.js`; online NPCs' `st.talk`) the mouth opens and closes in small irregular beats,
+  brows lift a little on some beats with the eyes a touch wider, an occasional blink; eases back after the line. Moves the
+  existing mouth pivot, brow patches and eye pivots: no mesh, no draw call, no per-frame allocation (one small record per rig
+  on its first line). The dialogue portrait is still shot every 1.5 s with the mouth at rest (unchanged).
+- **Perf:** no draw added (nothing new is drawn); the per-frame work is a few multiplies for rigs that are speaking. Not
+  measured with `tools/perf158.mjs` (no scene in it has a conversation).
+- **Verified:** see the hand-back report (prologue played headless, before/after pictures; nearest tests).
+
 ## 2026-11-28 — Entry page wide, select heroes off the edge, softer blows (Roy 27.11 items 15-16; branch `login-sfx`)
 - **Asked (Roy 27.11):** 15. blue areas at the sides of the entry page: widen the landscape to the sides; on the online select the heroes stand too close to the screen's edge. 16. the attack sounds sound like a gunshot (the campaign).
 - **Entry page (`js/home.js`, `js/homescene.js` `pad`/`SIDE_MAX`, `style.css` `.hwide`):** a window wider than 16:9 shows the harbour carried on behind the stage at its scale (sky, stars, clouds, far isles, V's cliff running on to the right, the rail's shade carried on at the left); the stage's own picture is its middle. Up to 32:9. 16:9: the stage's canvas pixel for pixel as on master (hashed). Shared with the online sign-in page (same `createHome`). The faint frieze along the foot stays the stage's width.

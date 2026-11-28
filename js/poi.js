@@ -2926,6 +2926,7 @@ class Townsfolk {
   step(npc, dt) {
     const g = this.g, a = npc.anim, P = g.player?.pos;
     const dP = P ? Math.hypot(P.x - npc.pos.x, P.z - npc.pos.z) : 99;
+    a.say = !!(npc.talking && g.ui?._adv && g.ui.speaker === npc.key); // (Roy 27.11: the face talks while the line is on screen, models.js talkFace)
     if (npc.talking) {
       a.moving = false; a.sit = false; a.attackT = undefined;
       a.talk = g.ui?.talking && g.ui?.speaker === npc.key;
