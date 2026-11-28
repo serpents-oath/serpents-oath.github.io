@@ -2399,18 +2399,18 @@ function speakerRig(who) {
 }
 const lookV = new THREE.Vector3();
 function lifeSigns(p) {
-  const spk = speakerRig(ui.speaker), talking = ui.talking ? spk : null;
+  const spk = speakerRig(ui.speaker), talking = ui.talking ? spk : null, saying = ui._adv ? spk : null; // (saying: the line is on screen, typed or not: the face talks, models.js talkFace; a choice has no _adv)
   const spkPos = spk ? spk.root.getWorldPosition(lookV) : null;
   const near = (pos, r) => p && Math.hypot(p.pos.x - pos.x, p.pos.z - pos.z) < r;
   const listen = (rig, anim, pos) => {
-    anim.talk = talking === rig;
+    anim.talk = talking === rig; anim.say = saying === rig;
     anim.look = spk && spk !== rig ? spkPos : p && rig !== p.rig && near(pos, 7) ? p.pos : null;
   };
   for (const n of Object.values(g.npcs)) listen(n.rig, n.anim, n.pos);
   for (const a of g.allies) listen(a.rig, a.anim, a.pos);
   for (const x of g.extraRigs) listen(x.rig, x.anim, x.rig.root.position);
   if (p) {
-    p.anim.talk = talking === p.rig;
+    p.anim.talk = talking === p.rig; p.anim.say = saying === p.rig;
     let look = spk && spk !== p.rig ? spkPos : null;
     if (!look) for (const n of Object.values(g.npcs)) if (near(n.pos, 4)) { look = n.pos; break; }
     p.anim.look = look;

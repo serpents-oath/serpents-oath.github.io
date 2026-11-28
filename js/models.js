@@ -2970,6 +2970,33 @@ const wrap = (a) => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI)
 const ease = (t) => 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 3);
 // round 33: V's braids are simulated after every pose is done (her body as it will be drawn this frame)
 export const ANIM_HOLD = { on: false }; // perfmd166: the owner benchmark (perfbench.js test C) holds every pose still for a few seconds
+// ---------- talking faces (Roy 27.11, item 7: "a bit of mouth and eye movement when characters talk, nothing extreme, small") ----------
+// While a rig speaks (st.talk: its line is typing out; st.say: its line is on screen, main.js lifeSigns / poi.js; the online
+// NPCs' st.talk is the whole line) the mouth opens and closes in small irregular beats (syllables of 70-180 ms, gaps of
+// 50-170 ms, now and then a short pause, each opening its own size: a pixel face shows its open mouth only on the wider
+// ones), the brows lift a little on some beats (about half a texel, eased) with the eyes a touch wider, and a blink comes
+// now and then on such a beat. When the line ends it all eases back and the rig is left alone (r._tf.rest). Moves the parts
+// the face already has (the mouth pivot, the brow patches, the eye pivots): no new mesh, no draw call, no allocation after
+// the rig's first line (r._tf). ?talkface=0: the mouth flaps as before (2.6x at a fixed beat while the text types) and the
+// brows stay still.
+export const TALKFACE = { on: !(typeof location !== "undefined" && /[?&]talkface=0\b/.test(location.search)), lift: .005 };
+function talkFace(r, dt, on) {
+  const F = r._tf ||= { t: 0, op: 0, o: 0, amp: 1, bt: .4, bw: 0, b: 0, by: 0, rest: false };
+  F.rest = false;
+  if (on) {
+    if ((F.t -= dt) <= 0) {
+      if (F.op) { F.op = 0; F.t = Math.random() < .14 ? .22 + Math.random() * .3 : .05 + Math.random() * .12; }
+      else { F.op = 1; F.t = .07 + Math.random() * .11; F.amp = .35 + Math.random() * .75; }
+    }
+    if ((F.bt -= dt) <= 0) { F.bt = .7 + Math.random() * 1.6; F.bw = Math.random() < .5 ? .5 + Math.random() * .5 : 0; if (F.bw && Math.random() < .3 && r.blink > .3) r.blink = .1; }
+  } else { F.op = 0; F.bw = 0; }
+  F.o += ((F.op ? F.amp : 0) - F.o) * Math.min(1, dt * 28);
+  F.b += (F.bw - F.b) * Math.min(1, dt * 7);
+  if (!on && F.o < .01 && F.b < .01) { F.o = 0; F.b = 0; F.rest = true; }
+  const B = r.hd && r.hd.brows, y = TALKFACE.lift * F.b;
+  if (B && y !== F.by) { for (let i = 0; i < B.length; i++) B[i].m.position.y += y - F.by; F.by = y; } // (by the change: a brow fitted under a band keeps its own place)
+  return F.o * 1.1;
+}
 export function animateRig(r, dt, st0) { if (ANIM_HOLD.on) return; if (!r.root?.userData.rb) batchRig(r); const out = animateRig0(r, dt, st0); if (r.hands) updateHands(r, st0); if (RIG_DBG && r.hands) wristDebugDraw(r); if (r.cape) r._capeSt = st0; if (r.ropes) simRopes(r, dt, st0 || {}); if (r.vbr) simBraids(r, dt, st0); return out; } // (v31b: the ropes first, so a cape is where it is now when the braids lie on it)
 function animateRig0(r7, dt2, st0) {
   pxRig(r7.root);
@@ -2994,10 +3021,11 @@ function animateRig0(r7, dt2, st0) {
   let slip = st6.slip > 0.01 && !st6.block ? st6.slip : 0;
   slip && (aLz -= slip * 0.85, aRz += slip * 0.85, aL -= slip * 0.25, aR -= slip * 0.25), r7.torso.rotation.z += ((slip ? Math.sin(r7.phase * 0.7 + 1) * 0.08 * slip : 0) - r7.torso.rotation.z) * k3, r7.talkT = st6.talk ? r7.talkT + dt2 : 0, st6.talk && idle2 && !st6.block && !r7.isV && (aR = -0.35 + Math.sin(r7.talkT * 2.3) * 0.22, aRz = 0.2);
   let bare2 = !!(r7.unarmed || r7._stowed);
-  if (r7.mouth && (r7.mouthH ??= r7.mouth.scale.y, r7.mouth.scale.y = r7.mouthH * (st6.talk && Math.sin(r7.talkT * 19) > -0.2 || st6.eat && on(st6.drink) && eatOpen(st6.drink) ? 2.6 : 1)), r7.hdLips) for (let l2 of r7.hdLips) l2.scale.y = r7.mouthH / r7.mouth.scale.y;
+  let tf = TALKFACE.on && (st6.talk || st6.say || r7._tf && !r7._tf.rest) ? talkFace(r7, dt2, !!(st6.talk || st6.say)) : -1;
+  if (r7.mouth && (r7.mouthH ??= r7.mouth.scale.y, r7.mouth.scale.y = r7.mouthH * (st6.eat && on(st6.drink) && eatOpen(st6.drink) ? 2.6 : tf >= 0 ? 1 + tf : !TALKFACE.on && st6.talk && Math.sin(r7.talkT * 19) > -0.2 ? 2.6 : 1)), r7.hdLips) for (let l2 of r7.hdLips) l2.scale.y = r7.mouthH / r7.mouth.scale.y;
   if (r7.blink -= dt2, r7.eyes && r7.eyes.length) {
-    let shut = r7.blink < 0.11;
-    for (let e2 of r7.eyes) e2.scale.y = shut ? 0.15 : 1;
+    let shut = r7.blink < 0.11, wide = !shut && tf >= 0 ? 1 + 0.07 * r7._tf.b : 1;
+    for (let e2 of r7.eyes) e2.scale.y = shut ? 0.15 : wide;
     r7.blink < 0 && (r7.blink = 2.2 + Math.random() * 3);
   }
   if (r7.hd && r7.hd.px) {

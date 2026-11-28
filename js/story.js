@@ -937,21 +937,31 @@ function yardChores(S, g, rain, { net, olive, gy, F }) {
   const jug = new THREE.Group(); vr.handR.add(jug); jug.position.set(0, -.08, .05);
   ball(jug, .14, '#b0643a', 0, -.1, 0, 1).scale.set(1, 1.15, 1); tcyl(jug, .045, .07, .13, '#9a5430', 0, .08, 0, 6); tcyl(jug, .07, .055, .04, '#9a5430', 0, .16, 0, 6);
   box(jug, .03, .16, .04, '#8a4a28', 0, .0, -.14, { noShadow: true }); // its handle
-  let k = 1, t = 0, drip = 0; const a = V3(), b = V3(), pour = V3(), jp = V3();
+  let k = 1, t = 0, drip = 0; const a = V3(), b = V3(), pour = V3(), jp = V3(), sh = V3();
   const n0 = off(net, along, -.22), n1 = off(net, along, .22), toV = angOf(olive, g.player.pos);
   const tickR = rr.tick, tickV = vr.tick;
+  // Roy 27.11 (1): each hand takes the end of the tear on its own side (the left hand was always sent to n0, wherever he
+  // stood: from where he stands n0 is on his right, so his arms crossed over in front of him and the net read as nothing)
+  let lFar = null;
   rr.tick = (r, dt, st) => { tickR?.(r, dt, st); if (k <= .001) return; t += dt;
-    a.set(n0.x, gy + 1.12 + Math.sin(t * 1.3) * .05, n0.z); b.set(n1.x, gy + 1.05, n1.z); // one hand holds the mesh, the other works the needle through it
+    if (lFar === null) { r.armL.getWorldPosition(sh); const dA = Math.hypot(sh.x - n0.x, sh.z - n0.z), dB = Math.hypot(sh.x - n1.x, sh.z - n1.z); lFar = dA > dB; }
+    const hold = lFar ? n1 : n0, work = lFar ? n0 : n1;
+    a.set(hold.x, gy + 1.12 + Math.sin(t * 1.3) * .05, hold.z); b.set(work.x, gy + 1.05, work.z); // one hand holds the mesh, the other works the needle through it
     poseReach(r, 'L', a, k); poseReach(r, 'R', b, k, { stroke: .05, t: t * 1.4 }); r.head.rotation.x += (.3 - r.head.rotation.x) * Math.min(1, dt * 4) * k; };
+  // Roy 27.11 (1, 2): the reach turns his upper arms about their own length and bends the elbows, and animateRig eases back
+  // only the arm's swing (x, z), so once the reach had faded he stood the rest of the evening with his forearms folded
+  // across his belly (the "crossed arms" by the net and at the washing basket). As the reach lets go, his arms are eased
+  // back to hanging at his sides.
+  const relax = (r, w) => { for (const A of [r.armL, r.armR]) A.rotation.y *= 1 - w; for (const E of [r.elbowL, r.elbowR]) if (E) { E.rotation.x *= 1 - w; E.rotation.y *= 1 - w; E.rotation.z *= 1 - w; } };
   vr.tick = (r, dt, st) => { tickV?.(r, dt, st); if (k <= .001) return;
     const q = off(olive, toV, .2); pour.set(q.x, gy + .82 + Math.sin(t * 2.1) * .03, q.z); poseReach(r, 'R', pour, k, { crouch: .3 });
     if ((drip -= dt) < 0 && k > .9) { drip = .28; jug.getWorldPosition(jp); jp.y -= .05; S.fx(jp, 2, { colors: ['#9fd0ff', '#e0f4ff'], speed: .3, life: .45, gravity: 7, size: .04 }); } };
   const done = { set: false };
   return {
-    stop() { const u = { fn: (dt) => { k = Math.max(0, k - dt * 2.5); if (k > 0) return true; rr.tick = tickR; vr.tick = tickV; return false; } }; g.updaters.push(u);
+    stop() { const u = { fn: (dt) => { k = Math.max(0, k - dt * 2.5); relax(rr, Math.min(1, dt * 6) * (1 - k)); if (k > 0) return true; rr.tick = tickR; vr.tick = tickV; let e = 0; g.updaters.push({ fn: (d) => { e += d; relax(rr, Math.min(1, d * 6)); return e < .8; } }); return false; } }; g.updaters.push(u);
       // the jug goes down on the paving by the pot
       const at = off(olive, toV + .9, .55); jug.removeFromParent(); jug.position.set(at.x, gy + .26, at.z); jug.rotation.set(0, 0, 0); g.scene.add(jug); done.set = true; },
-    clear() { if (!done.set) { rr.tick = tickR; vr.tick = tickV; } jug.removeFromParent(); },
+    clear() { if (!done.set) { rr.tick = tickR; vr.tick = tickV; relax(rr, 1); } jug.removeFromParent(); },
   };
 }
 
@@ -1311,7 +1321,7 @@ export class Story {
     // rigs face): H.kn the knight's hands on Rain's shoulders (1 = both, .5 = one, the other on his spear),
     // H.hands V's and Rain's hands locked between them, H.reach Rain's free arm stretched out toward her, H.push the
     // knight's arm driving into her chest
-    const H = { kn: 0, hands: 0, reach: 0, sob: 0, push: 0, guard: 0, wind: 0, lie: 0, hair: 0, drag: 0, gh: 'L' }, hw = { kn: 0, hands: 0, reach: 0, push: 0, guard: 0, wind: 0, lie: 0, hair: 0 }, vr0 = vr.tick, rt0 = rain.rig.tick, kt0 = kn.rig.tick;
+    const H = { kn: 0, hands: 0, reach: 0, sob: 0, push: 0, guard: 0, wind: 0, lie: 0, hair: 0, drag: 0, fly: 0, gh: 'L' }, hw = { kn: 0, hands: 0, reach: 0, push: 0, guard: 0, wind: 0, lie: 0, hair: 0 }, vr0 = vr.tick, rt0 = rain.rig.tick, kt0 = kn.rig.tick;
     const ease = (k, dt) => { for (const n of ['kn', 'hands', 'reach', 'push', 'guard', 'wind', 'lie', 'hair']) hw[n] += (H[n] - hw[n]) * Math.min(1, dt * (n === 'push' ? 18 : n === 'wind' ? 12 : 7)); };
     const wp = (o, dy = 0) => { const v = o.getWorldPosition(V3()); v.y += dy; return v; };
     // pair each of a rig's two hands with the nearer of two world points
@@ -1352,6 +1362,14 @@ export class Story {
         if (r.kneeL) { r.kneeL.rotation.x = m(r.kneeL.rotation.x, .5 + Math.sin(ct * 9 + 1) * .45 * kick); r.kneeR.rotation.x = m(r.kneeR.rotation.x, .5 + Math.sin(ct * 9 + 3.4) * .45 * kick); }
         r.torso.rotation.x = m(r.torso.rotation.x, H.drag ? .12 + Math.sin(ct * 5) * .1 : .3); r.torso.rotation.z = Math.sin(ct * 6) * .14 * kick * k;
         if (H.drag) { const h = wp(kn.rig.handR); poseReach(r, 'L', V3(h.x + Math.sin(ct * 8) * .06, h.y - .04, h.z), k); poseReach(r, 'R', V3(h.x, h.y - .04 + Math.sin(ct * 7) * .06, h.z), k); }
+        if (H.fly > .01) { // Roy 27.11 (3): thrown off his feet, his arms fly out and up, his legs swing up off the ground
+          const f = H.fly * k;
+          r.armL.rotation.x = mixTo(r.armL.rotation.x, -1.9, f); r.armR.rotation.x = mixTo(r.armR.rotation.x, -1.6, f);
+          r.armL.rotation.z = mixTo(r.armL.rotation.z, -.7, f); r.armR.rotation.z = mixTo(r.armR.rotation.z, .7, f);
+          if (r.elbowL) { r.elbowL.rotation.x = mixTo(r.elbowL.rotation.x, -.5, f); r.elbowR.rotation.x = mixTo(r.elbowR.rotation.x, -.35, f); }
+          r.legL.rotation.x = mixTo(r.legL.rotation.x, -.8, f); r.legR.rotation.x = mixTo(r.legR.rotation.x, -.45, f);
+          r.torso.rotation.x = mixTo(r.torso.rotation.x, .45, f); r.head.rotation.x = mixTo(r.head.rotation.x, .35, f);
+        }
       }
     };
     const mixTo = (a, b, k) => a + (b - a) * k, blow = { k: 0, u: 0, base: 0 };
@@ -1401,15 +1419,19 @@ export class Story {
       if (hw.guard > .01) { const h = wp(H.gh === 'L' ? rain.rig.handL : rain.rig.handR); poseReach(r, wp(r.armL).distanceTo(h) < wp(r.armR).distanceTo(h) ? 'L' : 'R', h, hw.guard); } // her hand in his
       dn.sk += (dn.stag - dn.sk) * Math.min(1, dt * 12); dn.k += (dn.on - dn.k) * Math.min(1, dt * (dn.on ? 9 : 3));
       dn.rk += (dn.reach - dn.rk) * Math.min(1, dt * 6); dn.tk += (dn.trip - dn.tk) * Math.min(1, dt * 12); dn.gk += (dn.guard - dn.gk) * Math.min(1, dt * (dn.guard ? 14 : 4));
-      if (dn.sk > .01) { // round 30 (Roy): driven back by the blow, on her feet: braced, leaning back a little, one foot behind the other
-        const k = dn.sk; r.torso.rotation.x = mixTo(r.torso.rotation.x, -.28, k); r.head.rotation.x = mixTo(r.head.rotation.x, .22, k);
-        r.legL.rotation.x = mixTo(r.legL.rotation.x, -.38, k); r.legR.rotation.x = mixTo(r.legR.rotation.x, .32, k);
-        if (r.kneeL) { r.kneeL.rotation.x = mixTo(r.kneeL.rotation.x, .45, k); r.kneeR.rotation.x = mixTo(r.kneeR.rotation.x, .25, k); }
-        r.hip.position.y = mixTo(r.hip.position.y, r.hip.position.y - .07, k);
+      if (dn.sk > .01 || dn.gk > .01) { // round 30 (Roy): driven back by the blow, on her feet, one foot behind the other.
+        // Roy 27.11 (4): low and ready rather than upright: from the moment her guard comes up she sinks into a fighter's
+        // crouch (knees bent, hips down, the weight forward over the front foot); the blow rocks her back only a little
+        const k = Math.max(dn.sk, dn.gk), kb = dn.sk;
+        r.torso.rotation.x = mixTo(r.torso.rotation.x, .16 - .26 * kb, k); r.head.rotation.x = mixTo(r.head.rotation.x, -.06 + .16 * kb, k);
+        r.legL.rotation.x = mixTo(r.legL.rotation.x, -.62, k); r.legR.rotation.x = mixTo(r.legR.rotation.x, .3, k);
+        if (r.kneeL) { r.kneeL.rotation.x = mixTo(r.kneeL.rotation.x, .82, k); r.kneeR.rotation.x = mixTo(r.kneeR.rotation.x, .62, k); }
+        r.hip.position.y = mixTo(r.hip.position.y, r.hip.position.y - .17, k);
       }
-      if (dn.gk > .01) { // round 30 (Roy): she sees it coming and gets her forearms up in front of her face
+      if (dn.gk > .01) { // round 30 (Roy): she sees it coming and gets her forearms up in front of her face (27.11: fists at the
+        // chin, the lead one a little further out, as a fighter holds them)
         const hd = wp(r.head), f = g.player.facing, fx = Math.sin(f), fz = Math.cos(f), lx = Math.sin(f + Math.PI / 2), lz = Math.cos(f + Math.PI / 2);
-        const c = V3(hd.x + fx * .3, hd.y - .1, hd.z + fz * .3), pl = V3(c.x + lx * .07, c.y, c.z + lz * .07), pr = V3(c.x - lx * .07, c.y - .06, c.z - lz * .07);
+        const c = V3(hd.x + fx * .3, hd.y - .16, hd.z + fz * .3), pl = V3(c.x + lx * .09 + fx * .08, c.y + .02, c.z + lz * .09 + fz * .08), pr = V3(c.x - lx * .09, c.y - .05, c.z - lz * .09);
         const dl = wp(r.armL).distanceTo(pl) + wp(r.armR).distanceTo(pr), dr = wp(r.armL).distanceTo(pr) + wp(r.armR).distanceTo(pl);
         poseReach(r, 'L', dl <= dr ? pl : pr, dn.gk); poseReach(r, 'R', dl <= dr ? pr : pl, dn.gk);
       }
@@ -1473,13 +1495,13 @@ export class Story {
     await knGo;
     // Rain laid on the ground: feet at roye.at, the body tilted up phi off the ground toward roye.dir (his head's way)
     const Lb = Math.max(1.2, wp(rain.rig.head).y - rain.pos.y + .1);
-    const roye = { on: false, at: { x: 0, z: 0 }, dir: 0, phi: .06 };
+    const roye = { on: false, at: { x: 0, z: 0 }, dir: 0, phi: .06, y: 0 };
     S.every(() => {
       if (!live || rain.rig.root.parent !== g.scene) return false;
       if (!roye.on) return true;
       const r = rain.rig.root; r.rotation.order = 'YXZ'; r.rotation.x = -(Math.PI / 2 - roye.phi) * Math.min(1, hw.lie * 1.2);
       rain.facing = r.rotation.y = roye.dir + Math.PI; rain.anim.moving = false;
-      rain.pos.set(roye.at.x, W.ground(roye.at.x, roye.at.z) + .12 * hw.lie, roye.at.z);
+      rain.pos.set(roye.at.x, W.ground(roye.at.x, roye.at.z) + .12 * hw.lie + (roye.y || 0), roye.at.z);
       return true;
     });
     guard = false; rain.rig.noTurn = true; H.guard = 0; hw.guard = 0; H.hands = 0; hw.hands = 0;
@@ -1501,18 +1523,28 @@ export class Story {
     S.sfx('hit_bash'); S.shake(.6);
     swing(0, 1, .2).then(() => S.wait(.35)).then(() => { let t = 0; S.every((dt) => { t += dt; blow.k = Math.max(0, 1 - t / .45); if (blow.k <= 0 && !kn.walkTarget) kn.rig.root.rotation.y = kn.facing = blow.base; return blow.k > 0; }); });
     const fling = off(off(rain.pos, kL, 2.7), ka, .6), fdir = angOf(fling, dragTo);
-    {
-      const s0 = { x: rain.pos.x, z: rain.pos.z }, y0 = rain.rig.root.rotation.y; let t = 0;
-      roye.on = true; roye.dir = fdir; H.lie = 1;
-      await S.until((dt = 1 / 60) => {
-        t = Math.min(.5, t + 1 / 60); const e = 1 - Math.pow(1 - t / .5, 2);
-        roye.at.x = s0.x + (fling.x - s0.x) * e; roye.at.z = s0.z + (fling.z - s0.z) * e;
-        const da = fdir + Math.PI - y0; roye.dir = y0 - Math.PI + Math.atan2(Math.sin(da), Math.cos(da)) * e; roye.phi = .06 + .9 * (1 - e);
-        return t >= .5;
+    { // Roy 27.11 (3): he no longer slides off sideways while tipping over: the blow takes him off his feet (a short arc,
+      // arms thrown out, the body going over as he flies), he lands on his back with a thud, the upper body bounces up a
+      // little and he skids the last of the way on the stones
+      const s0 = { x: rain.pos.x, z: rain.pos.z }, y0 = rain.rig.root.rotation.y, T1 = .42, T2 = .3, LAND = .84; let t = 0, down = false;
+      roye.on = true; roye.dir = fdir; H.lie = 1; H.fly = 1;
+      await S.until(() => {
+        t = Math.min(T1 + T2, t + 1 / 60);
+        let e, f;
+        if (t < T1) { const u = t / T1; f = LAND * (1 - (1 - u) * (1 - u)); roye.y = Math.sin(u * Math.PI) * .36; roye.phi = .06 + 1.05 * Math.pow(1 - u, 1.4); e = u; }
+        else {
+          const u = (t - T1) / T2; f = LAND + (1 - LAND) * (1 - (1 - u) * (1 - u)); roye.y = 0; roye.phi = .06 + .2 * Math.sin(u * Math.PI) * (1 - u); e = 1; H.fly = Math.max(0, 1 - u * 1.6);
+          if (!down) { // the thud as his back meets the stones
+            down = true; S.sfx('rock_land'); S.shake(.35);
+            S.fx(V3(roye.at.x, W.ground(roye.at.x, roye.at.z) + .15, roye.at.z), 18, { colors: ['#6a5a4a', '#8a7a64', '#a89874'], speed: 2.4, life: .7, gravity: 4, spread: .6 });
+          }
+          if (Math.random() < .35) S.fx(V3(roye.at.x, W.ground(roye.at.x, roye.at.z) + .08, roye.at.z), 2, { colors: ['#6a5a4a', '#8a7a64'], speed: 1, life: .45, gravity: 4 });
+        }
+        roye.at.x = s0.x + (fling.x - s0.x) * f; roye.at.z = s0.z + (fling.z - s0.z) * f;
+        const da = fdir + Math.PI - y0; roye.dir = y0 - Math.PI + Math.atan2(Math.sin(da), Math.cos(da)) * (1 - (1 - e) * (1 - e));
+        return t >= T1 + T2;
       });
-      roye.dir = fdir; roye.phi = .06;
-      S.sfx('rock_land'); S.shake(.35);
-      S.fx(V3(fling.x, W.ground(fling.x, fling.z) + .15, fling.z), 18, { colors: ['#6a5a4a', '#8a7a64', '#a89874'], speed: 2.4, life: .7, gravity: 4, spread: .6 });
+      roye.dir = fdir; roye.phi = .06; roye.y = 0; H.fly = 0;
     }
     S.sfx('v_hurt', { pitch: .7 });
     rain.rig.noTurn = false;
@@ -1558,7 +1590,11 @@ export class Story {
     }
     dn.reach = 1; dn.at = () => wp(rain.rig.torso, .2);
     // he walks to where Rain lies, stands over his head with his back to him, reaches down and takes him by the hair
-    const phiUp = Math.asin(Math.min(.9, 1.0 / Lb)), grabAt = off(fling, fdir, Lb * Math.cos(phiUp) + .45);
+    // Roy 27.11 (5): Rain used to be held straight behind the knight, where his cape hangs, and went through it all the way
+    // to the car. Now the fist is out at his right side and a little behind (DRAG.side, DRAG.back), so Rain is dragged along
+    // beside the cape's edge, not inside it. rs: which way his right hand is (+1: the rig's +x)
+    const DRAG = { side: .58, back: .25 }, rs = kn.rig.root.worldToLocal(wp(kn.rig.armR)).x >= 0 ? 1 : -1;
+    const phiUp = Math.asin(Math.min(.9, 1.0 / Lb)), grabAt = off(off(fling, fdir, Lb * Math.cos(phiUp) + DRAG.back), fdir - rs * Math.PI / 2, DRAG.side);
     await S.walk(kn, grabAt, 2.2);
     S.face(kn, dragTo); H.hair = 1;
     await S.wait(.25);
@@ -1576,7 +1612,7 @@ export class Story {
       if (d < .12) { kn.dragging = false; kn.anim.moving = false; return false; }
       kn.pos.x += Math.sin(a) * st; kn.pos.z += Math.cos(a) * st; kn.pos.y = W.ground(kn.pos.x, kn.pos.z);
       kn.facing = kn.rig.root.rotation.y = a; kn.anim.moving = true; kn.anim.speed = .45;
-      const hand = off(kn.pos, a + Math.PI, .45), c = Lb * Math.cos(roye.phi);
+      const hand = off(off(kn.pos, a + Math.PI, DRAG.back), a + rs * Math.PI / 2, DRAG.side), c = Lb * Math.cos(roye.phi);
       roye.dir = a; roye.at.x = hand.x - Math.sin(a) * c + Math.sin(ct * 6) * .05; roye.at.z = hand.z - Math.cos(a) * c;
       if (Math.random() < dt * 6) S.fx(V3(roye.at.x, W.ground(roye.at.x, roye.at.z) + .1, roye.at.z), 2, { colors: ['#6a5a4a', '#8a7a64'], speed: 1, life: .5, gravity: 4 });
       // weighted to the two of them (Val stays at the edge of the frame), from a little behind them so the team isn't in the way
