@@ -24,8 +24,8 @@ export const ACTIONS = [
   { id: 'down', group: 'move', name: { he: 'תנועה למטה', en: 'Move down' }, short: { he: '▼', en: '▼' } },
   { id: 'right', group: 'move', name: { he: 'תנועה ימינה', en: 'Move right' }, short: { he: '▶', en: '▶' } },
   // combat57 (Roy 09.11): online she has no sprint on foot (Shift does nothing for her); the action stays (never unbound by a migration) for a mount's / boat's boost
-  ONLINE ? { id: 'sprint', group: 'move', name: { he: 'האצה ברכוב / בסירה (בהחזקה)', en: 'Mount / boat boost (hold)', es: 'Impulso de montura / barco (mantener)' }, short: { he: 'האצה', en: 'BOOST', es: 'IMPULSO' }, pi: 'chevrons' }
-    : { id: 'sprint', group: 'move', name: { he: 'ריצה (בהחזקה)', en: 'Sprint (hold)' }, short: { he: 'ריצה', en: 'RUN' }, pi: 'chevrons' },
+  // Roy 27.11 (item 9): the campaign has no sprint on foot either now (she always runs outside towns), so it reads as the online boost too
+  { id: 'sprint', group: 'move', name: { he: 'האצה ברכוב / בסירה (בהחזקה)', en: 'Mount / boat boost (hold)', es: 'Impulso de montura / barco (mantener)' }, short: { he: 'האצה', en: 'BOOST', es: 'IMPULSO' }, pi: 'chevrons' },
   { id: 'dodge', group: 'fight', name: { he: 'גלגול', en: 'Roll' }, short: { he: 'גלגול', en: 'ROLL' }, pi: 'chevrons' },
   // charge65 (Roy 10.11): online the held, charged blow is the archer's only (the Kneeling Shot, js/online/kneelshot.js)
   { id: 'attack', group: 'fight', name: ONLINE ? { he: 'מכה (קשתים עם קשת, בהחזקה: הירייה המכריעה)', en: 'Strike (archers with a bow, hold: Kneeling Shot)', es: 'Golpe (arqueros con arco, mantener: disparo de rodilla)' } : { he: 'מכה (בהחזקה: מכה טעונה)', en: 'Strike (hold: charged blow)' }, short: { he: 'מכה', en: 'ATK' }, pi: 'sword' },

@@ -13,6 +13,7 @@
 // Roy 20.11 (shopstock.js): beside those lists, a town's weaponsmith and armourer show a few random pieces of the level of the
 // monsters round the town, every job's, new every 4 hours on a fixed clock (state() adds them after the list, buy() checks the
 // window); towns of level 120 and above show none. The lists above are exactly as they were.
+import { LESSONS } from './campv4data.js'; // Roy 27.11 (campaign only): the temples' v4 lessons
 import * as PR from './props.js';
 import { L } from './text.js';
 import { t } from './i18n.js';
@@ -269,7 +270,11 @@ export class Shops {
     const out = [];
     if (role === 'priest') {
       // three or four skills of the region's grade and the next (see templeBook)
-      const pool = templeBook().get(npc.place) || templePool(lv, npc.place).slice(0, 3 + (seed % 2));
+      // Roy 27.11 (item 10, CAMPAIGN ONLY): the temples teach the campaign's v4 lessons (campv4data.js LESSONS) up to six levels over
+      // her level or the town's, in place of the old book and the Path of Ascent; online (no g.campOld) is as before
+      const camp = !!g.campOld;
+      const pool = camp ? LESSONS.filter(([id, l]) => SKILLS[id] && l <= Math.max(H.level, lv) + 6).map(([id]) => SKILLS[id])
+        : templeBook().get(npc.place) || templePool(lv, npc.place).slice(0, 3 + (seed % 2));
       for (const s of pool) {
         const own = H.skills.includes(s.id), cost = skillCost(s);
         out.push({ key: 's:' + s.id, id: s.id, kind: 'skill', name: s.name, desc: s.desc, icon: iconFor(s.id), rarity: 'epic', mana: s.mana, cd: s.cd,
@@ -278,7 +283,7 @@ export class Shops {
       out.sort((a, b) => a.min - b.min);
       // v31: the Path of Ascent: every temple teaches its next steps (a ready skill whose prerequisites she has; the side skill
       // too), and shows the next ones her level does not reach yet; never a skill whose behaviour is still a placeholder
-      out.push(...pathOffers(H));
+      if (!camp) out.push(...pathOffers(H));
       // Roy 1.11: ten tiers of each draught (potions.js): a temple sells the tier of its town's level and the one below it (a
       // town under level 10: only the first), the lower one first; the first tier's prices are what they always were
       // Roy 08.11: EVERY temple sells the whole ladder, ten tiers of each kind, cheap (potions.js price); a tier whose band she has
@@ -321,7 +326,7 @@ export class Shops {
       const near = (x) => (x.minLevel || 1) <= H.level + 4 && (x.minLevel || 1) >= H.level - 8;
       const named = catalogNear(H.level, isWeaponType, 8).map((id) => WEAPONS[id]).filter(near);
       const gear = catalogNear(H.level, (c) => !isWeaponType(c), 8).map((id) => GEAR[id]).filter(near);
-      const skills = Object.values(SKILLS).filter((s) => teachable(s) && !s.templeOnly && (s.unlock || 1) > lv + 3); // round 23: Pegasus' Bound is a temple's to teach
+      const skills = g.campOld ? [] : Object.values(SKILLS).filter((s) => teachable(s) && !s.templeOnly && (s.unlock || 1) > lv + 3); // (Roy 27.11: in the campaign the temples alone teach, campv4data.js) // round 23: Pegasus' Bound is a temple's to teach
       const pickG = (arr, n) => { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rS() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a.slice(0, n); };
       for (const x0 of pickG(named, 2)) { const gr = rS() < .3 ? 2 : 1, id = withGrade(x0.id, gr), w = WEAPONS[id];
         out.push({ key: 'w:' + id, id, kind: 'weapon', name: w.name, desc: w.desc, icon: iconFor(id), rarity: w.rarity, style: w.style,

@@ -22,6 +22,10 @@ export const speedPct = (up) => Math.round((up - 1) * 1000) / 10;
 export const BASE_SPEED = 6.534 * .95; // her base speed on foot, m/s; entities.js re-exports it
 const AR_MAX = 1.3;
 export const WALK_UP = 1.1, SPRINT_CAMPAIGN = 8.91 / BASE_SPEED;
+// Roy 27.11 (item 9, CAMPAIGN ONLY): "Val only runs, no other option (inside a town she walks); and run 10% slower". Outside a
+// town (and a temple) she runs from the first step at 90% of the old top run (AR_MAX x .9 of the walk: 8.07 -> 7.26 m/s); no walk,
+// no 3 s wait and ramp, no Shift sprint on foot. In a town she walks (BASE_SPEED), no run. Online is untouched (entities.js ONLINE).
+export const CAMP_RUN = AR_MAX * .9;
 // the auto-run ramp (entities.js Player: runT / autoK): after `wait` s of running the speed eases up over `ramp` s to `max` x
 // trailRef: the factor her auto-run is read against for the trailing-weapon line (fastRun), the same point of the ramp as before
 // (81.5% of the way up, was 1.65 of 2); online/avatars.js reads the other players' run against the same reference

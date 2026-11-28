@@ -47,31 +47,42 @@ export function lightAt(P) {
 }
 const discAt = (p, top) => { const q = Math.min(1.08, Math.max(-.08, p)); return [610 - q * 320, HOR + 8 - Math.min(1, Math.sin(Math.min(1, Math.max(0, q)) * Math.PI) * 1.8) * top]; };
 
-export function createScene(canvas, { hour } = {}) {
+// Roy 27.11 ("on the entry page there are blue areas at the sides; widen the landscape a bit to the sides"): pad, scene px
+// added on each side (even, at most SIDE_MAX: a 32:9 window), for a window wider than 16:9 (home.js). The 640 x 360 picture
+// keeps its place and every pixel it had with pad 0; the sides carry the sky, the sea, more far isles and V's cliff on.
+export const SIDE_MAX = 336;
+export function createScene(canvas, { hour, pad = 0 } = {}) {
   const x = canvas.getContext('2d'); canvas.width = SCENE_W; canvas.height = SCENE_H;
   let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const stars = Array.from({ length: 150 }, () => [rnd() * SCENE_W, rnd() * (HOR - 30), rnd(), 1 + Math.floor(rnd() * 3)]);
   const clouds = Array.from({ length: 7 }, (_, i) => ({ x: rnd() * SCENE_W, y: 20 + rnd() * 110, w: 40 + rnd() * 70, h: 4 + Math.floor(rnd() * 4), sp: 1 + (i % 2) })); // sp: whole widths per cycle
-  let P = paletteAt(hour ?? 22);
+  // the sides' own stars and clouds (their own dice, so the middle's stay as they were)
+  let sideSeed = 31; const rs = () => (sideSeed = (sideSeed * 16807) % 2147483647) / 2147483647;
+  const sideStars = Array.from({ length: 160 }, (_, i) => [i % 2 ? SCENE_W + rs() * SIDE_MAX : -rs() * SIDE_MAX, rs() * (HOR - 30), rs(), 1 + Math.floor(rs() * 3)]);
+  const sideClouds = Array.from({ length: 4 }, (_, i) => ({ x: rs() * (SCENE_W + 2 * SIDE_MAX), y: 20 + rs() * 110, w: 40 + rs() * 70, h: 4 + Math.floor(rs() * 4), sp: 1 + (i % 2) }));
+  let P = paletteAt(hour ?? 22), L = 0, WD = SCENE_W; // L: the canvas' left edge in scene x (-pad), WD: its width
+  const setPad = (p) => { p = Math.max(0, Math.min(SIDE_MAX, Math.round(p / 2) * 2)); if (-p === L && canvas.width === SCENE_W + 2 * p) return p; L = -p; WD = SCENE_W + 2 * p; canvas.width = WD; canvas.height = SCENE_H; return p; };
+  setPad(pad);
   const band = (y0, y1, a, b, n, dither = true) => {
-    for (let i = 0; i < n; i++) { x.fillStyle = rgb(mix(a, b, i / (n - 1))); const ya = y0 + (y1 - y0) * i / n, yb = y0 + (y1 - y0) * (i + 1) / n; x.fillRect(0, Math.floor(ya), SCENE_W, Math.ceil(yb - ya)); }
-    if (dither) for (let i = 1; i < n; i++) { const y = Math.floor(y0 + (y1 - y0) * i / n); x.fillStyle = rgb(mix(a, b, i / (n - 1))); for (let k = 0; k < SCENE_W; k += 2) x.fillRect(k + (y & 1), y - 1, 1, 1); }
+    for (let i = 0; i < n; i++) { x.fillStyle = rgb(mix(a, b, i / (n - 1))); const ya = y0 + (y1 - y0) * i / n, yb = y0 + (y1 - y0) * (i + 1) / n; x.fillRect(L, Math.floor(ya), WD, Math.ceil(yb - ya)); }
+    if (dither) for (let i = 1; i < n; i++) { const y = Math.floor(y0 + (y1 - y0) * i / n); x.fillStyle = rgb(mix(a, b, i / (n - 1))); for (let k = L; k < WD + L; k += 2) x.fillRect(k + (y & 1), y - 1, 1, 1); }
   };
   const isle = (x0, y, w, h) => { x.beginPath(); x.moveTo(x0, y); for (let i = 0; i <= 12; i++) { const u = i / 12; x.lineTo(x0 + u * w, y - Math.sin(u * Math.PI) * h * (.75 + .25 * Math.sin(u * 9 + x0))); } x.lineTo(x0 + w, y); x.fill(); };
 
   function draw(t) {
     const u = ((t % LOOP) + LOOP) % LOOP / LOOP, w = u * TAU; // w: one turn per cycle; every motion is sin(k*w) with a whole k
     const S = P.S;
+    x.setTransform(1, 0, 0, 1, -L, 0); // (the 640 x 360 picture at its place; the sides at x < 0 and x >= 640)
     // sky: zenith down to the haze, the glow banked on the sun's side at dawn and dusk
     band(0, HOR, P.zen, P.hor, 10);
     const [sx, sy] = discAt(S.sunP, 130), [mx, my] = discAt(S.moonP, 124);
     if (P.glowK > .05) {
       const gx = S.sunP < .5 ? 600 : 40, g = x.createRadialGradient(gx, HOR, 4, gx, HOR, 300);
       g.addColorStop(0, rgb(P.glow, .55 * P.glowK)); g.addColorStop(.5, rgb(P.glow, .18 * P.glowK)); g.addColorStop(1, rgb(P.glow, 0));
-      x.fillStyle = g; x.fillRect(0, 0, SCENE_W, HOR);
+      x.fillStyle = g; x.fillRect(L, 0, WD, HOR);
     }
     // stars
-    if (S.stars > .02) for (const [qx, qy, s, k] of stars) {
+    if (S.stars > .02) for (const [qx, qy, s, k] of L ? stars.concat(sideStars) : stars) {
       if (Math.sin(w * k * 7 + s * 40) < .2 - s * .5) continue;
       x.fillStyle = s > .85 ? `rgba(255,246,216,${S.stars})` : `rgba(154,166,232,${S.stars * .9})`; x.fillRect(qx | 0, qy | 0, 1, 1);
       if (s > .96) { x.fillRect((qx | 0) - 1, qy | 0, 3, 1); x.fillRect(qx | 0, (qy | 0) - 1, 1, 3); }
@@ -88,13 +99,14 @@ export function createScene(canvas, { hour } = {}) {
     }
     // clouds drifting right to left, each a whole number of widths per cycle (they come round to where they began)
     const ca = .25 + (1 - P.night) * .45;
-    for (const c of clouds) {
-      const span = SCENE_W + c.w, cx = ((c.x - u * span * c.sp) % span + span) % span - c.w; // (a whole span per turn: where it began)
+    for (const c of L ? clouds.concat(sideClouds) : clouds) {
+      const span = WD + c.w, cx = ((c.x - u * span * c.sp) % span + span) % span - c.w + L; // (a whole span per turn: where it began)
       x.fillStyle = rgb(P.cloud, ca); x.fillRect(cx | 0, c.y | 0, c.w | 0, c.h); x.fillRect((cx + c.w * .2) | 0, (c.y - 2) | 0, (c.w * .45) | 0, 2);
       x.fillStyle = rgb(mix(P.cloud, P.zen, .4), ca * .8); x.fillRect((cx + 3) | 0, (c.y + c.h) | 0, (c.w - 6) | 0, 1);
     }
     // far isles and the temple on one of them
     x.fillStyle = rgb(P.isleFar); isle(40, HOR, 150, 18); isle(250, HOR, 90, 10); isle(560, HOR, 120, 22);
+    if (L) { isle(-300, HOR, 130, 14); isle(-150, HOR, 70, 8); isle(690, HOR, 110, 16); isle(850, HOR, 150, 12); } // (the sides' far isles)
     x.fillStyle = rgb(P.isleNear); isle(-10, HOR, 120, 30);
     x.fillStyle = rgb(mix(P.isleFar, P.hor, .18)); x.fillRect(80, HOR - 26, 30, 3); for (let i = 0; i < 5; i++) x.fillRect(82 + i * 6, HOR - 23, 2, 9);
     x.beginPath(); x.moveTo(78, HOR - 26); x.lineTo(95, HOR - 33); x.lineTo(112, HOR - 26); x.fill();
@@ -104,7 +116,7 @@ export function createScene(canvas, { hour } = {}) {
     const crest = mix(P.seaTop, [255, 255, 255], .25 + (1 - P.night) * .2);
     for (let y = HOR + 2; y < SCENE_H; y += 3) {
       const k = (y - HOR) / (SCENE_H - HOR), len = 3 + k * 18, gap = 14 + k * 30;
-      for (let qx = -40; qx < SCENE_W + 40; qx += gap) {
+      for (let qx = -40 - Math.ceil(-L / gap) * gap; qx < WD + L + 40; qx += gap) {
         const ox = qx + Math.sin(w * 15 + y * .3) * 6 * (1 + k) + (y * 37) % gap;
         const lit = lightX != null && Math.abs(ox - lightX) < 30 + k * 60;
         if (((qx + y + Math.floor(u * 720)) % 5) >= 3) continue;
@@ -119,10 +131,14 @@ export function createScene(canvas, { hour } = {}) {
     }
     serpent(w);
     // the cliff in the foreground (right), where V stands, and its lit lip
-    x.fillStyle = rgb(P.cliff); x.beginPath(); x.moveTo(370, SCENE_H); x.lineTo(392, 300); x.lineTo(410, 294); x.lineTo(470, 286); x.lineTo(540, 288); x.lineTo(590, 296); x.lineTo(640, 290); x.lineTo(640, SCENE_H); x.fill();
+    x.fillStyle = rgb(P.cliff); x.beginPath(); x.moveTo(370, SCENE_H); x.lineTo(392, 300); x.lineTo(410, 294); x.lineTo(470, 286); x.lineTo(540, 288); x.lineTo(590, 296); x.lineTo(640, 290);
+    if (L) { for (const [a1, b1] of CLIFF_ON) x.lineTo(a1, b1); x.lineTo(SIDE_MAX + SCENE_W, SCENE_H); } // (her cliff runs on to the right)
+    x.lineTo(640, SCENE_H); x.fill();
     x.fillStyle = rgb(P.lip); x.fillRect(392, 299, 18, 1); x.fillRect(410, 294, 60, 1); x.fillRect(470, 286, 70, 1); x.fillRect(540, 288, 50, 1); x.fillRect(590, 295, 50, 1);
+    if (L) for (let i = 0; i < CLIFF_ON.length - 1; i++) { const [a1, b1] = CLIFF_ON[i], [a2, b2] = CLIFF_ON[i + 1]; x.fillRect(a1, Math.max(b1, b2), a2 - a1, 1); }
     x.fillStyle = rgb(mul(P.cliff, .7)); for (const [a1, b1, w1, h1] of [[404, 300, 30, 8], [470, 290, 40, 12], [530, 292, 36, 6], [600, 299, 28, 10], [430, 318, 22, 6], [500, 312, 50, 4]]) x.fillRect(a1, b1, w1, h1);
     x.fillStyle = rgb(mix(P.cliff, P.lip, .5)); for (const [a1, b1, w1] of [[404, 300, 30], [470, 290, 40], [530, 292, 36], [600, 299, 28]]) x.fillRect(a1, b1, w1, 1);
+    if (L) { x.fillStyle = rgb(mul(P.cliff, .7)); for (const [a1, b1, w1, h1] of [[668, 292, 34, 9], [742, 296, 28, 7], [812, 288, 44, 10], [890, 294, 30, 8], [700, 318, 40, 5], [850, 312, 36, 6]]) x.fillRect(a1, b1, w1, h1); }
     // spray at the cliff's foot
     for (let i = 0; i < 18; i++) { const qx = 380 + (i * 13) % 60, qy = 330 + Math.sin(w * 36 + i) * 6; if (Math.sin(w * 24 + i * 1.3) > .4) { x.fillStyle = rgb(mix(crest, [255, 255, 255], .4), .55); x.fillRect(qx, qy | 0, 1, 1); } }
   }
@@ -134,8 +150,10 @@ export function createScene(canvas, { hour } = {}) {
     x.fillStyle = '#34d1bf'; x.fillRect(297, (base - 51 + rise) | 0, 2, 1);
     x.fillStyle = shine; for (const cx of [290, 318, 348, 380]) { const ww = 18 + Math.sin(w * 30 + cx) * 3; x.fillRect((cx - ww / 2) | 0, base + 1, ww | 0, 1); }
   }
-  return { draw, setHour: (h) => { P = paletteAt(h); }, get palette() { return P; } };
+  return { draw, setHour: (h) => { P = paletteAt(h); }, setPad, get pad() { return -L; }, get palette() { return P; } };
 }
+// the cliff's top beyond x 640 (the sides, pad > 0): low and broken, as at V's end of it
+const CLIFF_ON = [[672, 286], [706, 291], [748, 284], [790, 289], [818, 282], [868, 287], [910, 283], [944, 288], [SCENE_W + SIDE_MAX, 285]];
 
 // V on the cliff, seen from behind looking out to sea: the game's own model and pixel look (render.js), lit by the hour's light
 // She turns to the light that is up (lightAt): the body toward its side, the head a little further and up toward its height.

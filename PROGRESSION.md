@@ -124,3 +124,12 @@ shared by all characters" and "no cooldown, but a skill is never cast faster tha
 - **The server.** No server rule reads a skill's cooldown or damage (the server never sees a cast; the anticheat's exp_rate
   watches EXP over 30 minutes), so there is no SQL for this change.
 - Tests: `tests/skills_cd.mjs`.
+
+## Campaign hero growth (Roy 27.11, CAMPAIGN ONLY)
+Roy: "Val needs to be stronger somehow. The monsters appear at level 6+ while she starts around level 3. Make sure each level gives her more strength."
+- The shared curve (pacing.js heroStats: power 1 + .06 (L - 1), max HP 100 + 18 (L - 1)) is what the monsters are built against and stays.
+- In the campaign the hero gets rpg.js CAMP_GROWTH on top: power +.04 and max HP +12 a level, so a level is power +.10 and HP +30
+  (L3 -> L4: +8.3% damage, +16% HP). Chosen as the least intrusive lever: one place, her side only; the chapters' foe levels, the
+  monsters' numbers and online are untouched.
+- What it does (boar, a weapon of her level, a blow every 1.6 s from the foe; tools: the sim in the hand-back): Val 3 against a level-6
+  foe falls after 1.2 such foes before, 1.6 after; Val 5 vs 7: 1.7 -> 2.5; on level at 20: 3.1 -> 6.3.

@@ -3,6 +3,30 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-28 — Entry page wide, select heroes off the edge, softer blows (Roy 27.11 items 15-16; branch `login-sfx`)
+- **Asked (Roy 27.11):** 15. blue areas at the sides of the entry page: widen the landscape to the sides; on the online select the heroes stand too close to the screen's edge. 16. the attack sounds sound like a gunshot (the campaign).
+- **Entry page (`js/home.js`, `js/homescene.js` `pad`/`SIDE_MAX`, `style.css` `.hwide`):** a window wider than 16:9 shows the harbour carried on behind the stage at its scale (sky, stars, clouds, far isles, V's cliff running on to the right, the rail's shade carried on at the left); the stage's own picture is its middle. Up to 32:9. 16:9: the stage's canvas pixel for pixel as on master (hashed). Shared with the online sign-in page (same `createHome`). The faint frieze along the foot stays the stage's width.
+- **Online select (`js/online/sanctuary.js` `WIDE_M`/`WIDE_PAD`, `temple.js` / `backdrop.js` `pad`, `style.css` `.swide`):** wider than 16:9 the select shows at least 200 stage px more on each side instead of filling the width by cutting top and bottom; the sides are the temple's left end, the court, the land and the sky drawn on (not the blurred fill). Heroes' centres, 1720x720 (21:9): leftmost 119 -> 296 px from the edge, rightmost 399 -> 509 (3440x1440 is the same picture at 2x); 2560x720 (32:9): 439 / 756 as before (it was already height-bound) but the blurred sides are now drawn scene. 16:9 and the creator: as before (temple and backdrop canvases hashed identical to master). The temple's 21.11 right shift (`tdx 28`) is kept. Not drawn on the sides: the Medusa emblems in the metopes left of the stage.
+- **Blows (`js/combatsfx.js` `CAMPAIGN_TONE`, `makeZbang(ctx, soft)`, `Pack.play` `att`/`eq`/`comp`; `?softhit=0` = as before):** campaign only (`isOnline()`; the pack is shared with online, which is unchanged, as is FAMILY_TONE's dagger). The impact: 8 ms fade-in, low shelf -7 dB at 280 Hz, -6 dB at 3.2 kHz, high-pass 90 Hz, low-pass 6 kHz, a per-voice compressor (-34 dB, 4:1, 2 ms) then 0.6; the thump without its click, slower rise, 0.3 of its level, high-pass 110 Hz; the swing 1.25x. Monsters' body/hurt/death untouched. Measured (OfflineAudioContext through `Pack.play`, 8 families (all but the dagger), blow on fur / flesh, mean): energy under 200 Hz 22.5 -> 11.1% / 21.8 -> 11.9%, 2-5 kHz 1.0 -> 0.5% / 2.1 -> 1.1%, crest 17.2 -> 14.7 / 16.7 -> 14.8 dB, peak -7.8 -> -9.1 dB, RMS -25.0 -> -23.8 dB, length .40 s both; swing RMS -16.3 -> -15.6 dB. Families keep their own files and spectra (centroids on fur 453-505 -> 507-543 Hz). `?softhit=0` and `mode=online`: identical numbers to master.
+- **For Roy:** `/mnt/project-files/serpents-oath/login-1127/` (entry and select at 21:9 before/after; `attack_sound_{before,after}.ogg`: sword, great axe, spear, each a swing and a blow on a boar).
+## 2026-11-27 — Campaign balance, Roy's items 9-13 (CAMPAIGN ONLY; branch `camp-balance`, not merged)
+- **9, run only:** outside towns (and temples) Val always runs, from the first step, at 90% of the old top run (8.07 -> 7.26 m/s,
+  `runblend.js CAMP_RUN`); in a town she walks (6.21 m/s); no Shift sprint on foot, no 3 s ramp (`entities.js CAMP_ONLY_RUN`). The
+  Shift action's name reads "Mount / boat boost" in the campaign too (`keys.js`). Online: `ONLINE` paths unchanged.
+- **10, skills:** the campaign's skills are v4 skills (`js/campv4data.js` the map, `js/campv4.js` the runtime, loaded by main.js only
+  when not online): 30 skills (23 warrior, 7 wizard damage calling): 18 story / quest gifts in the old ones' places, 12 temple lessons,
+  numbers by the campaign's Path-of-Ascent rule at a campaign level, all locked under 10; old saves convert on load (`rpg.js
+  setCampRemap`), grants by an old id give the successor (`main.js learnSkill`), temples teach the lessons in place of the old book
+  and the Path (`shops.js`), the skills window lists only the new set. Charge and RISE kept. `installWA` runs in the campaign with no
+  server (Brothers of the Phalanx).
+- **11, weapons:** the story's weapons in order, each ~6% over the last by the catalog's damage a second (`js/campweapons.js`;
+  `weapons.js CAMP_GIFT_K` for the forged Scythe of the Keres).
+- **12, damage numbers:** hidden in the campaign (`main.js DMG_NUMS_OFF`: dmg / crit / hurt / burn / poison numbers); EXP, heals,
+  words and the monsters' health bars stay. Online follows the dmgNums pref as before.
+- **13, levels:** every level gives her power +.10 and max HP +30 (was +.06 / +18; `rpg.js CAMP_GROWTH`, set by main.js in the campaign);
+  monsters unchanged. PROGRESSION.md "Campaign hero growth".
+- **Tests:** see the hand-back (campaign_play FAIR=1 / GOD=0 options added).
+
 ## 2026-11-27 — Version 1.271126 (round 55), launcher 1.7.9 (unchanged)
 - **Asked (Roy 27.11):** build our package and give all the SQL to run.
 - **Changed:** `js/update.js` `BUILD_VERSION` 1.251126 -> 1.271126 (named for the day it is published), `BUILD_ROUND` 54 -> 55. The launcher did not change.

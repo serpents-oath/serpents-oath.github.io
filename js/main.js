@@ -58,7 +58,7 @@ import { installStaff } from './online/staff.js'; // BETA ONLINE, STAFF (Roy 31.
 import { isAdmin as staffAdmin, isStaff as staffAny } from './online/staffrole.js';
 import { CombatFx } from './fx.js';
 import { installHitFx } from './hitfx.js'; // v31b (Roy 27.10): a blow's effect on a monster, delicate, at the contact point
-import { Hero, REG_SLOTS, isRegSlot, swingDamage, skillBase, critRoll, lootFor, monsterLevel, weaponEdge, killGrowth, WEAPONS, ITEMS, SKILLS, GEAR } from './rpg.js';
+import { Hero, REG_SLOTS, isRegSlot, swingDamage, skillBase, critRoll, lootFor, monsterLevel, weaponEdge, killGrowth, setCampRemap, setCampGrowth, WEAPONS, ITEMS, SKILLS, GEAR } from './rpg.js';
 import { expBoost } from './pacing.js'; // (Roy 2.11: x1.5 EXP up to level 10)
 import { drawTitleArt } from './titleart.js';
 import { makeItemModel, makeGearModel, makeWeapon, iconFor, RARITY, meetsNeeds, specialText, ULTS, cleaveFor, forgedWeapon, gradeOf, OUTFITS, swingLook, heroicOnly } from './weapons.js';
@@ -187,7 +187,10 @@ function toScreen(x, y, z) { projV.set(x, y, z).project(R.camera); if (projV.z >
 // Roy 02.11 (prefs.js dmgNums off): no numbers over the heads for blows dealt, taken or blocked; words (MISS, Open!) and
 // EXP, healing and levels still show
 const COMBAT_NUM = /^(dmg|crit|hurt|miss|burn|poison)\b/;
-const hideNum = (text, kind) => !pref('dmgNums') && COMBAT_NUM.test(kind || 'dmg') && (typeof text === 'number' || /^[\d.,]+[kM]?$/.test(String(text)));
+// Roy 27.11 (item 12, CAMPAIGN ONLY): "no need to show DMG at all in the campaign, only the monsters' health bar": the campaign hides
+// these numbers always (as the dmgNums pref does); online they follow the pref as before
+const DMG_NUMS_OFF = !isOnline();
+const hideNum = (text, kind) => (DMG_NUMS_OFF || !pref('dmgNums')) && COMBAT_NUM.test(kind || 'dmg') && (typeof text === 'number' || /^[\d.,]+[kM]?$/.test(String(text)));
 g.floatAt = (pos, text, kind, h = 2, o) => { if (hideNum(text, kind)) return; const s = toScreen(pos.x, pos.y + h, pos.z); if (s) ui.floatText(s[0], s[1], text, kind === 'burn' || kind === 'poison' ? 'dmg' : kind, kind === 'burn' || kind === 'poison' ? { up: true, ...o } : o); }; // o.up: straight up, no drift (a skill's ticks, round 31)
 g.shake = (s) => { if (s > .12) rumble(Math.min(1, s * 1.6), 70 + Math.min(.6, s) * 300); return (g.cam.shake = Math.max(g.cam.shake, s)); }; // (Roy 05.11: the controller rumbles with a heavy blow, gamepad.js)
 // round 33 (SHIP): an impact jolt (the Kraken's arm on the deck): the frame is knocked down and rings out in a few quick,
@@ -747,6 +750,7 @@ g.satchelFullHere = (id) => { const now = performance.now(); if (now - satToldT 
 g.satchel = SAT;
 installQuestItems(g); // Roy 30.10: quest-only items (drops for the quest's holder only, capped at the count, gone at hand-in)
 g.learnSkill = (id, quiet) => {
+  if (g.campOld) id = g.campOld(id); // Roy 27.11 (campaign only): a grant by an old skill's id gives its v4 successor (campv4data.js)
   if (!g.hero.learn(id)) return;
   // round 30 (Roy: unlimited places): no keyed place free, so the new skill takes a key nothing sits on (keys.js freeKey)
   { const H = g.hero, s = SKILLS[id], at = H.slots.indexOf(id);
@@ -2570,7 +2574,7 @@ function invData() {
     gear: [...H.gearOwned.map((id) => ({ ...GEAR[id], id, copies: H.copies(id), icon: iconFor(id), equipped: H.gear[GEAR[id].slot] === id, locked: !H.canWear(id), lockWhy: H.lockText?.(id) || null, reqs: g.jobs?.gearReqs?.(id) || null, weak: g.jobs?.gearWeak?.(id) ? g.jobs.weakText(id) : null, isNew: H.newGear.has(id) })), ...(g.vehicles?.mountList?.() || [])], // round 30: the mounts (vehicles.js, mounts.js)
     equippedGear: { ...H.gear, mount: g.vehicles?.equipped || null },
     items: Object.entries(H.items).filter(([, n]) => n > 0).map(([id, n]) => ({ ...ITEMS[id], id, icon: iconFor(id), count: n })),
-    skills: Object.values(SKILLS).map((s) => { const has = H.skills.includes(s.id), jl = has && g.jobs?.skillLock?.(s.id), ll = has && !jl && levelLocked(s, H.level); return { ...s, icon: iconFor(s.id), learned: has && !jl && !ll, unlocked: has && !jl && !ll, note: jl ? g.jobs.lockText(s.id) : ll ? lockLvlText(s) : has ? null : s.source, slot: H.slots.indexOf(s.id) }; }) // (ll: Roy 05.11, owned under the level it opens at now: grey, "opens at level 10") // (jl: BETA ONLINE JOBS, a skill of another job stays known but grey, spec 7.3 / 17.4)
+    skills: Object.values(SKILLS).filter((s) => !g.campOld || g.campOld(s.id) === s.id).map((s) => { const has = H.skills.includes(s.id), jl = has && g.jobs?.skillLock?.(s.id), ll = has && !jl && levelLocked(s, H.level); return { ...s, icon: iconFor(s.id), learned: has && !jl && !ll, unlocked: has && !jl && !ll, note: jl ? g.jobs.lockText(s.id) : ll ? lockLvlText(s) : has ? null : s.source, slot: H.slots.indexOf(s.id) }; }) // (ll: Roy 05.11, owned under the level it opens at now: grey, "opens at level 10") // (jl: BETA ONLINE JOBS, a skill of another job stays known but grey, spec 7.3 / 17.4)
       .sort((a, b) => (b.learned - a.learned) || ((a.ult ? 1 : 0) - (b.ult ? 1 : 0)) || ((a.rank || 0) - (b.rank || 0)) || ((a.unlock || 1) - (b.unlock || 1))),
     slots: H.slots.slice(),
     keys: input.touch ? undefined : H.slots.map((_, i) => actionKey('skill' + i)), // each skill place's key as the player bound it (keys.js); touch: the arc's I..IV
@@ -2586,7 +2590,7 @@ function invData() {
 function skillData() {
   const H = g.hero, d = invData();
   // v31: the Path of Ascent's skills that are not taught yet (their behaviour is still a placeholder) are shown in the tree, locked
-  const soon = CATALOG.filter((e) => !SKILLS[e.id]).map((e) => ({ ...catSkill(e), icon: iconFor(e.id), learned: false, unlocked: false, soon: true, note: null, slot: -1 }));
+  const soon = CATALOG.filter((e) => !SKILLS[e.id] && !g.campOld).map((e) => ({ ...catSkill(e), icon: iconFor(e.id), learned: false, unlocked: false, soon: true, note: null, slot: -1 }));
   return { level: H.level, skills: [...d.skills, ...soon], slots: d.slots, keys: d.keys, bar: d.bar, bindKeys: d.bindKeys, cds: H.cds };
 }
 function openSkillsWin() {
@@ -3290,6 +3294,11 @@ async function startGame(sv) {
   // with no weapon (rpg.js Hero.bare: the morning's sword is her first) and with Charge learnt and on the bar (skillrules.js:
   // "the CHARGE you get at the start", the only skill before level 10); the morning's list no longer sends her to the temple for it
   const newJourney = !sv.hero && !sv.online && (!sv.story?.ch || sv.story.ch === 'prologue');
+  // Roy 27.11 (item 10, CAMPAIGN ONLY): the campaign's skills are v4 skills (campv4.js); registered before the hero is made so her
+  // old ones turn into their successors as she loads (rpg.js setCampRemap). Never online.
+  if (!isOnline()) setCampGrowth(true); // Roy 27.11 (item 13, campaign only): more strength with every level (rpg.js CAMP_GROWTH)
+  if (!isOnline()) { try { (await import('./campweapons.js')).installCampWeapons(); } catch (e) { console.warn('campweapons', e); } } // Roy 27.11 (item 11, campaign only): the story's weapons, each a step over the last
+  if (!isOnline()) { try { const [m, d] = await Promise.all([import('./campv4.js'), import('./campv4data.js')]); await m.installCampV4(g); setCampRemap(d.campOld); g.campOld = d.campOld; } catch (e) { console.warn('campv4', e); } }
   g.hero = new Hero(sv.hero || (newJourney ? { bare: true } : {}));
   if (sv.hero?.devKit) g.hero.devKit = true; // Roy 29.10: the lvl= test start owns every weapon and piece: no satchel slot limit for it (satchel.js free), as the MAX code
   initItems(g); // round 33 (passives.js)
