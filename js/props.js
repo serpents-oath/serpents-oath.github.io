@@ -119,7 +119,11 @@ function ctaMat(shadowSide, src) { // (the kit's material with the array; its ma
   return m;
 }
 // (tests: the kit's baked meshes drawn with the array, or tile by tile with their own materials as before)
-export function texArrSet(on, root) { root.traverse((o) => { if (o.userData.ctOn) o.material = on ? o.userData.ctOn : o.userData.ctOff; }); }
+// stutter2711: a baked mesh's two looks are kept by its geometry (shared by its clones), not in userData: three's clone copies
+// userData through JSON, and a material there was written out whole, its textures as PNGs (toDataURL), at every clone of a
+// town's prop (poi.js instance): 3-300 ms a prop on the main thread while a town was built
+const CTSET = new WeakMap();
+export function texArrSet(on, root) { root.traverse((o) => { const c = o.geometry && CTSET.get(o.geometry); if (c) o.material = on ? c.on : c.off; }); }
 const BOC0 = THREE.Material.prototype.onBeforeCompile;
 const ctOk = (m, g) => TEXARR.on && m.userData.ctKind && m.isMeshToonMaterial && m.vertexColors && m.onBeforeCompile === BOC0 && !m.transparent && m.opacity === 1 && !m.alphaTest && m.side === THREE.FrontSide && m.gradientMap === toonRamp() && m.fog && !m.emissive.getHex() && Object.keys(m.defines || {}).join() === 'TOON' && !m.flatShading && !m.wireframe && m.depthTest && m.depthWrite && !m.polygonOffset && m.toneMapped && g.attributes.color && (m.map ? m.map === cityTex(m.userData.ctKind) && g.attributes.uv : m.userData.ctKind === 'flat') && m.map?.matrixAutoUpdate !== false && (!m.map || (m.map.repeat.x === 1 && m.map.repeat.y === 1 && !m.map.offset.x && !m.map.offset.y && !m.map.rotation));
 export function bake(group, opts = {}) {
@@ -210,7 +214,7 @@ export function bake(group, opts = {}) {
       const off = []; let i0 = 0, cur = null, n0 = 0;
       for (const m of b.items) { const n = m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count; if (m.material !== cur) { if (cur) { geo.addGroup(i0, n0 - i0, off.length); off.push(cur); } cur = m.material; i0 = n0; } n0 += n - n % 3; }
       if (cur) { geo.addGroup(i0, n0 - i0, off.length); off.push(cur); }
-      mesh.userData.ctOn = b.material; mesh.userData.ctOff = off;
+      CTSET.set(geo, { on: b.material, off });
     }
     mesh.castShadow = !!b.cs; mesh.receiveShadow = RECEIVE_SHADOWS; mesh.userData.baked = true;
     group.add(mesh);

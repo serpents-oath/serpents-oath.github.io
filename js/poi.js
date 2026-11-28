@@ -3013,7 +3013,11 @@ class Townsfolk {
       this.acc = 0;
       const inRealm = !!g.world.realm;
       // which towns are close enough to be lived in
+      // stutter2711 (Roy 27.11, hitches in the temple where she buys her first skill): inside a realm (a town's temple) the town's
+      // people are kept, out of sight and asleep (the distance below), instead of all let go and built again one a frame
+      // (10-50 ms each) the moment she walks out. ?realmkeep=0: as before
       for (const S of this.towns) {
+        if (inRealm && CK.REALMKEEP) break;
         const d = Math.hypot(P.x - S.cx, P.z - S.cz);
         if (!inRealm && d < S.r + 85) { if (!S.live) { S.live = true; for (const f of S.folk) if (!S.npcs.some((n) => n.f === f)) this.queue.push([S, f]); } }
         else if (S.live && (inRealm || d > S.r + 150)) { S.live = false; this.queue = this.queue.filter((q) => q[0] !== S); for (const n of [...S.npcs]) this.despawn(n); }

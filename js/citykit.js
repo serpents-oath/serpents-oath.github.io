@@ -13,6 +13,7 @@ import { vegKit } from './chunks.js';
 import { FolkSet, folkIndex, folkLook, folkTick } from './folk.js'; // round 33 (CHARS): the crowd from the townsfolk's kit
 import { isOnline } from './mode.js';
 import { regionOf, REGIONS, ARCHETYPES } from './npcs.js'; // round 33 (NPC): each land's own crowd
+export const REALMKEEP = !(typeof location !== 'undefined' && /[?&]realmkeep=0\b/.test(location.search)); // stutter2711 (citykit crowds, poi.js townsfolk)
 
 const TAU = Math.PI * 2, HP = Math.PI / 2;
 const P = PR.PAL;
@@ -1418,7 +1419,10 @@ export class Crowds {
     this.acc += dt; this.t = (this.t || 0) + dt;
     if (this.acc > .5) {
       this.acc = 0;
+      // stutter2711 (Roy 27.11, hitches in the temple): a town's crowd stays built while she is inside one of its rooms (a
+      // realm: out of sight, not placed, nothing drawn), so walking out does not build it again in one frame. ?realmkeep=0: as before
       for (const T of this.towns) {
+        if (g.world.realm && REALMKEEP) continue;
         const d = Math.hypot(p.x - T.cx, p.z - T.cz), want = !g.world.realm && d < T.r + 90;
         if (want && !T.set) { this.build(T); this.live.add(T); } else if (!want && T.set && d > T.r + 130 || g.world.realm && T.set) { this.drop(T); this.live.delete(T); }
       }
