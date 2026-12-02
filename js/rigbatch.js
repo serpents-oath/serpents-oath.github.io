@@ -16,7 +16,7 @@
 // of their own, transparency, skinning or morphs, or children other than their outline hull are never merged.
 // ?nobatch turns it off (to compare).
 import * as THREE from './three.module.min.js';
-import { outlineMat, renderHooks, OPT166 } from './render.js';
+import { outlineMat, renderHooks, OPT166, pxTwin } from './render.js';
 import { freeUnused } from './gpufree.js';
 import { thawTree } from './freeze.js';
 import { viewBegin } from './viewcull.js';
@@ -27,6 +27,12 @@ const OFF = typeof location !== 'undefined' && /[?&]nobatch\b/.test(location.sea
 // first merges per frame (sync): at most this many ms of them a frame, the rest wait (?rbnobudget: no limit, to compare)
 export const FIRST = { on: !(typeof location !== 'undefined' && /[?&]rbnobudget\b/.test(location.search)), ms: 3, spent: 0, waited: 0 };
 export const FLASHB = { on: !(typeof location !== 'undefined' && /[?&]norbflash\b/.test(location.search)) }; // perf86: ?norbflash, a white blink drawn part by part as before (to compare)
+// opt2811 (Roy 28.11: "optimize the game to the max"): her faint white glow when hit (entities.js Player.flashBody) used to swap
+// every part's material for an emissive copy and back, so every hit re-merged her bones ("part changed") and after a few hits in
+// a row her parts were left to draw by themselves ("part flips": ~500 draws). Now the merged parts keep their materials and the
+// merged meshes draw in an emissive twin of their own material (glowOn: the same emissive white x the glow's strength, no
+// emissive map, the same program); the parts not merged swap as before. ?norbglow: as before (to compare)
+export const GLOWB = { on: !(typeof location !== 'undefined' && /[?&]norbglow\b/.test(location.search)) };
 export const PATCH = { on: OPT166.on && !(typeof location !== 'undefined' && /[?&]rbpatch=0\b/.test(location.search)), n: 0 }; // perfmd166 1a: RigBatch.patchIndex
 export const RBFAST = { on: !(typeof location !== 'undefined' && /[?&]norbfast\b/.test(location.search)) }; // (perf-online: ?norbfast, the old full check of every node every frame, to compare)
 export const SCENE1 = { on: !(typeof location !== 'undefined' && /[?&]rbscene=0\b/.test(location.search)) }; // stutter2711: rigs of another scene left out of the view (see the pre hook)
@@ -92,6 +98,17 @@ const skinTwins = new WeakMap(); let twinIds = 2e6;
 function skinTwin(m) {
   let t = skinTwins.get(m);
   if (!t) { t = Object.create(m); Object.defineProperties(t, { id: { value: twinIds++ }, uuid: { value: THREE.MathUtils.generateUUID() }, version: { get: () => m.version, set: (v) => { m.version = v; } } }); t._listeners = {}; Object.defineProperty(t, '__rbShared', { value: true }); skinTwins.set(m, t); }
+  return t;
+}
+// (opt2811 GLOWB) a merged mesh's material with her glow on: every setting read from that material (its version too), with the
+// flash copy's emissive (entities.js flashMat: white, its strength set each frame, no emissive map)
+const glowTwins = new WeakMap();
+function glowTwin(m) {
+  let t = glowTwins.get(m);
+  if (!t) {
+    t = Object.create(m); Object.defineProperties(t, { id: { value: twinIds++ }, uuid: { value: THREE.MathUtils.generateUUID() }, version: { get: () => m.version, set: (v) => { m.version = v; } } });
+    t._listeners = {}; t.emissive = new THREE.Color(1, 1, 1); t.emissiveIntensity = 0; t.emissiveMap = null; glowTwins.set(m, t);
+  }
   return t;
 }
 const hullMat = () => HULL || (HULL = Object.assign(new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: outlineMat.uniforms, vertexShader: HULL_VS, fragmentShader: outlineMat.fragmentShader }), { shadowSide: THREE.BackSide, __rbShared: true }));
@@ -961,6 +978,16 @@ class RigBatch {
     for (const m of this.proxies) if (m.userData.rbSrc) { m.userData.rbMat = m.material; m.material = tw; }
     this.flashed = true; return true;
   }
+  // (opt2811 GLOWB) her glow: the merged meshes of the materials the flash copies (every one with an emissive) drawn in their
+  // glow twin this frame; flashOff puts them back after the frame, and a glowing rig leaves the pool for the frame as a blink does
+  glowOn(k) {
+    if (!this.ready || !this.proxies.length) return;
+    for (const m of this.proxies) {
+      const pm = m.material; if (!m.userData.rbSrc || m.userData.rbShadow || !pm || Array.isArray(pm) || !pm.emissive || pm.transparent) continue;
+      const t = glowTwin(pm); t.emissiveIntensity = k; m.userData.rbMat = pm; m.material = t;
+    }
+    this.flashed = true;
+  }
   flashOff() { if (!this.flashed) return; this.flashed = false; for (const m of this.proxies) if (m.userData.rbMat) { m.material = m.userData.rbMat; m.userData.rbMat = null; } }
   show(on) {
     for (const m of this.proxies) m.visible = on && !m.userData.rbShadow;
@@ -1258,7 +1285,7 @@ renderHooks.pre.push((R) => {
     }
     if (b.culled && root.userData.rbCull) { if (!Object.prototype.hasOwnProperty.call(root, 'updateMatrixWorld')) root.updateMatrixWorld = rigMW; root.visible = false; root.userData.rbSkip = true; hid.push(root); continue; }
     if (root.userData.rbPause) { if (b.flashOn()) { b.show(true); shown.push(b); } continue; } // a passing look on the whole rig (entities.js: a monster's white hit blink): unchecked, and the merge carries on unchanged after it; drawn merged in the blink's material when it covers every merged part (flashOn), else part by part as before
-    try { if (check && !(root.userData.rbLazy && b.ready && (frameNo + b.born) & 15)) { const t0 = performance.now(); b.sync(); ST.syncMs += performance.now() - t0; } b.show(true); shown.push(b); } catch (e) { console.warn('[rigbatch]', e); b.show(false); b.release(); batches.delete(b); b.root.userData.rb = 'off'; }
+    try { if (check && !(root.userData.rbLazy && b.ready && (frameNo + b.born) & 15)) { const t0 = performance.now(); b.sync(); ST.syncMs += performance.now() - t0; } b.show(true); shown.push(b); if (root.userData.rbGlow != null) b.glowOn(root.userData.rbGlow); } catch (e) { console.warn('[rigbatch]', e); b.show(false); b.release(); batches.delete(b); b.root.userData.rb = 'off'; }
   }
   if (!only && !R.fixed && R.scene) poolPre(R.scene, check, R.camera); // (items 2, 5: the main view only; a portrait or a preview draws each rig's own)
 });
@@ -1304,3 +1331,40 @@ export function rigBatchWhy(root) {
   }
   return { sample, why, detail, anchors: b.cache.size, moving: b.moving.size, live: b.live.size, proxies: b.proxies.length };
 }
+
+// opt2811 (Roy 28.11: "optimize the game to the max"): the shaders a rig's merge draws with (its parts' pixel-shaded twins drawn
+// by themselves, their skinned twins and atlas looks on the merged meshes, the merged outline, the shadow's depth) were made the
+// first time a merged rig was drawn, 0.5-2 s into play: a stall each. rigProbes(roots) gives tiny probes of exactly those
+// materials, skinned where the merge's meshes are, casting as they do, for main.js warmWorld to draw under the loading screen
+// (main pass and the sun's shadow pass) and keep (a program lives while a material using it does). Nothing of the rigs changes.
+export function rigProbes(roots) {
+  const grp = new THREE.Group(); grp.name = 'rbwarm'; if (OFF) return grp;
+  const bone = new THREE.Bone(); grp.add(bone); const skel = new THREE.Skeleton([bone]);
+  const geo = (skin) => {
+    const g = new THREE.BufferGeometry(), n = 3, f = (k, s) => g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(n * s), s));
+    f('position', 3); f('normal', 3); f('uv', 2);
+    if (skin) { f('color', 3); f('atlasRect', 4); f('atlasMip', 2); f('lift', 1); g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(new Uint16Array(n * 4), 4)); f('skinWeight', 4); g.attributes.skinWeight.array.fill(.25); }
+    return g;
+  };
+  const gP = geo(false), gS = geo(true), seen = new Set();
+  const add = (mat, skin, cast, depth) => {
+    const m = skin ? new THREE.SkinnedMesh(gS, mat) : new THREE.Mesh(gP, mat);
+    if (skin) m.bind(skel, I4);
+    m.frustumCulled = false; m.castShadow = cast; m.receiveShadow = true; if (depth) m.customDepthMaterial = depth; m.raycast = () => {};
+    grp.add(m);
+  };
+  for (const root of roots) root?.traverse((o) => {
+    if (!o.isMesh || o.userData.outline || o.userData.rbProxy || Array.isArray(o.material) || o.isSkinnedMesh || o.isInstancedMesh) return;
+    const m = pxTwin(o.material); if (!m || m.transparent || seen.has(m)) return; seen.add(m);
+    const cut = m.alphaTest > 0 || m.alphaToCoverage;
+    add(m, false, o.castShadow); // (a part drawn by itself)
+    if (canAtlas(m, o.geometry)) { // (merged with an atlas: a copy as atlasMat makes it)
+      const t = m.clone(); t.color.set(1, 1, 1); t.vertexColors = true; t.defines = Object.assign({}, m.defines, { RB_ATLAS: '' }); t.onBeforeCompile = atlasCompile; t.customProgramCacheKey = atlasKey; t.name = 'rbatlas';
+      t.map = white(); add(t, true, o.castShadow, cut ? new CutDepth() : skinDepth());
+    }
+    add(skinTwin(m), true, o.castShadow, cut ? null : skinDepth()); // (merged as it is)
+  });
+  add(hullMat(), true, true, skinDepth()); add(shadowMat(THREE.BackSide), true, true, skinDepth()); add(shadowMat(THREE.FrontSide), true, true, skinDepth());
+  return grp;
+}
+

@@ -95,6 +95,38 @@ if (b) {
   ok('b. six glint flickers: no rig merged again', b.builds === 0, b);
   ok('b. the glint draws when shown (drawn when shown, not when hidden)', b.glintDraws.every((n, i) => (i % 2 === 0 ? n >= 1 : n === 0)), { glintDraws: b.glintDraws, calls: b.calls });
 }
+// c. opt2811: her faint glow when hit (entities.js Player.flashBody) is drawn by her merged meshes in an emissive twin of their
+//    material (rigbatch.js GLOWB), her merged parts keeping theirs: the same picture as her parts in the flash copies (the old
+//    way, which re-merged her at every hit and after a few hits left her parts to draw by themselves), and no re-merge
+const glow = (mode, I = .12) => page.evaluate(async ([mode, I]) => {
+  const g = __g, root = g.player.rig.root, b = root.userData.rb, { pxTwin } = await import('/js/render.js');
+  const C = window.__glowC ||= new Map(), list = window.__glowL ||= (() => { const L = []; root.traverse((o) => { if (o.isMesh && !o.userData.outline && !o.userData.fx && !o.material?.transparent && !Array.isArray(o.material) && o.material.emissive) L.push([o, o.material]); }); return L; })();
+  const fl = (m) => { let f = C.get(m); if (!f) { f = m.clone(); f.copy(m); f.emissive.set('#ffffff'); f.emissiveMap = null; f.onBeforeCompile = m.onBeforeCompile; f.customProgramCacheKey = m.customProgramCacheKey; C.set(m, f); } f.emissiveIntensity = I; return pxTwin(f); };
+  root.userData.rbGlow = null;
+  for (const [o, m] of list) o.material = mode === 'old' ? fl(m) : mode === 'new' && !(b?.ready && b.sources.has(o)) ? fl(m) : m;
+  if (mode === 'new') root.userData.rbGlow = I;
+  return { parts: list.length, merged: list.filter(([o]) => b?.sources?.has(o)).length };
+}, [mode, I]);
+const gOff = await frame(true, 'gOff');
+const gi = await glow('old'); await settle();
+const gOldA = await frame(true, 'gOldA'), gOldB = await frame(true, 'gOldB');
+await glow('off'); await settle();
+const builds0 = await page.evaluate(async () => (await import('/js/rigbatch.js')).ST.builds);
+const gNew = await (async () => { await glow('new'); return frame(true, 'gNew'); })();
+// ten glows on and off, a frame each, the new way: her merge is left as it is
+const reb = await page.evaluate(async () => {
+  const RB = await import('/js/rigbatch.js'), b0 = RB.ST.builds, root = __g.player.rig.root, ren = __g.R;
+  for (let i = 0; i < 20; i++) { root.userData.rbGlow = i % 2 ? null : .12; ren.render(__g.scene); }
+  root.userData.rbGlow = null; return RB.ST.builds - b0;
+});
+const builds1 = await page.evaluate(async () => (await import('/js/rigbatch.js')).ST.builds);
+await glow('off'); await settle();
+const gNoise = await diff(gOldA, gOldB), gd = await diff(gOldA, gNew), gShown = await diff(gOff, gNew);
+console.log(`glow: parts ${gi.parts}, merged ${gi.merged}; draw calls off ${gOff.calls}, old ${gOldA.calls}, new ${gNew.calls}; pixels differing: old vs old ${gNoise}, old vs new ${gd}, glow vs none ${gShown}; merges during the new glow ${builds1 - builds0}, over ten glows ${reb}`);
+ok('c. her glow is drawn (the frame changes)', gShown > 20, gShown);
+ok('c. her glow looks the same as the flash copies (pixels differing no more than two identical frames + 0.1%)', gd <= gNoise + gNew.area * .001, { gNoise, gd });
+// (the glow's first frame may merge once: her parts not merged change to the flash copies, as before; the merged ones never do)
+ok('c. her glow re-merges nothing (ten glows on and off; at most one merge as it starts)', reb === 0 && builds1 - builds0 <= 1, { reb, builds: builds1 - builds0 });
 ok('no page errors', !errors.length, errors.slice(0, 2));
 const { pass, fail } = tally(); console.log(`\n${pass} passed, ${fail} failed`);
 await browser.close(); srv.close(); process.exit(fail ? 1 : 0);
