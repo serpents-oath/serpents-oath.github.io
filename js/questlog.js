@@ -258,7 +258,7 @@ export function installQuestLog(g, ui) {
   // plain words (the HUD's objective), and how the way is shown. The quests' lists below are as they were.
   function storySec(s) {
     if (!s) return '';
-    return `<div class="qlsec"><h3 class="qlh">${tx(UI.storySec)}</h3><div class="qlsbody"><b class="qlsch">${K.ico('star', 2)}<span>${tx(s.name)}</span></b>
+    return `<div class="qlsec"><h3 class="qlsech">${tx(UI.storySec)}</h3><div class="qlsbody"><b class="qlsch">${K.ico('star', 2)}<span>${tx(s.name)}</span></b>
       <p class="qlsnow"><em>${tx(UI.storyNow)}</em> ${tx(s.objective || UI.storyOn)}</p>${s.marked ? `<p class="qlshint">${tx(UI.storyMark)}</p>` : ''}</div></div>`;
   }
   function detail(a, v) {
