@@ -4,6 +4,7 @@ import { online } from './online/client.js';
 import { updateWind } from './wind.js';
 import * as THREE from './three.module.min.js';
 import { createRenderer, LOOK, pxRig, GFX, GFX_LEVELS, setGfx } from './render.js';
+import { rigProbes } from './rigbatch.js'; // (opt2811: warmWorld)
 import { seeThruFrame, seeThruCount, seeThruGhosts, seeThruSettle } from './seethru.js'; // Roy 03.11: nothing may hide her or a cave sign
 import { fpsOn, setFps, markFrame } from './fpsmeter.js';
 import { pref, setPref, PREF_TEXT, SPEED_RANGE, frameDue, SENS_RANGE, PAD_LAYOUTS, AIM_ASSIST } from './prefs.js'; // Roy 02.11: the general settings (camera lock, speeds, shake, numbers, frame cap)
@@ -208,7 +209,7 @@ function idleWarm() {
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   (async () => {
     await wait(1200);
-    try {
+    if (!g.fxProbes) try { // (opt2811: already compiled under the loading screen, warmWorld)
       const probes = g.cfx.probes(); g.scene.add(probes); g.fxProbes = probes; // (kept: it holds the programs)
       await R.renderer.compileAsync(probes, R.camera, g.scene);
       probes.removeFromParent();
@@ -3217,8 +3218,17 @@ function veilOut() {
 // then one frame drawn, black through the game's fade, so lifting the veil shows black and the fade in starts without a hitch
 async function warmWorld() {
   g.fadeV = g.fadeTarget = 1; R.post.uniforms.fade.value = 1;
+  // opt2811: the crowd of the town she starts in is built now, hidden, its meshes shown to these frames only (citykit.js prebuild)
+  let unwarm = null; try { unwarm = g.poiCrowds?.prebuild?.(); } catch (e) { console.warn('crowd prebuild', e); }
+  // opt2811: the effects' probes (idleWarm's, 1.2 s into play before) compiled with the world, under the loading screen
+  let probes = null; try { probes = g.cfx.probes(); g.scene.add(probes); } catch (e) { console.warn('warm', e); probes = null; }
+  // opt2811: the programs the rigs' merges draw with (rigbatch.js rigProbes), for her, the people and any monster here, drawn by these frames
+  let rbw = null; try { rbw = rigProbes([g.player?.rig?.root, ...Object.values(g.npcs || {}).map((n) => n?.rig?.root), ...g.enemies.map((e) => e.rig?.root)]); g.scene.add(rbw); } catch (e) { console.warn('rig warm', e); rbw = null; }
   try { await Promise.race([R.renderer.compileAsync(g.scene, R.camera), new Promise((r) => setTimeout(r, WARM_CAP))]); } catch { /* drawn below anyway */ }
   await frame(); await frame();
+  if (unwarm) { await frame(); unwarm(); await frame(); } // (a third frame: the sun's shadow map is not drawn every frame, render.js SHADOW_EVERY)
+  if (probes) { probes.removeFromParent(); g.fxProbes = probes; } // (kept: it holds the programs)
+  if (rbw) { rbw.removeFromParent(); g.rbProbes = rbw; } // (kept likewise)
 }
 const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
 // Roy 19.11 ("while the game loads after choosing a character, the music gets stuck"): the world's build blocks the main

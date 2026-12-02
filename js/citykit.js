@@ -1312,6 +1312,7 @@ export function routeAround(C, x0, z0, x1, z1, r = .4, wet = null) {
 // and the campaign's crowd are untouched
 export const IDLE_KEEP = .4;
 export const thinIdle = (idle) => (isOnline() ? idle.filter((_, i) => i % 5 === 1 || i % 5 === 3) : idle);
+const CROWDPRE = !(typeof location !== 'undefined' && /[?&]crowdpre=0\b/.test(location.search)); // (opt2811: Crowds.prebuild)
 export class Crowds {
   constructor(g) { this.g = g; this.towns = []; this.live = new Set(); this.acc = 0; }
   // paths: [{pts: [[x, z]...], loop, w}] polylines to walk; n: how many citizens
@@ -1352,7 +1353,31 @@ export class Crowds {
     T.set = { M, folk, fk: PXART ? new FolkSet(g, folk, T.cx, g.world.ground(T.cx, T.cz), T.cz, T.r, pool) : null };
     this.place(T, 0, 0);
   }
-  drop(T) { for (const im of T.set.M) { im.removeFromParent(); im.dispose(); } T.set.fk?.dispose(); T.set = null; }
+  // opt2811 (Roy 28.11: "optimize the game to the max"): the crowd of the town she starts in used to be built 0.5 s into play
+  // (update's first check), and its shaders (the crowd's and its figures' looks, outlines and their shadows) were made the
+  // first time it was drawn: a stall of their own as the game faded in. Under the loading screen (main.js warmWorld) the
+  // crowds update() will want first are built now and left hidden and out of play (T.pre); warm() shows their meshes to the
+  // loading screen's frames (main pass and the sun's shadow pass, every caster drawn whatever its bounds) and hides them again.
+  // update() then takes such a crowd into play at the moment it would have built it, placed as build() leaves it. ?crowdpre=0: as before
+  prebuild() {
+    if (!CROWDPRE) return null;
+    const g = this.g, p = g.player?.pos; if (!p || g.world.realm) return null;
+    const meshes = [];
+    for (const T of this.towns) {
+      if (T.set || Math.hypot(p.x - T.cx, p.z - T.cz) >= T.r + 90) continue;
+      T.fr0 = T.fr; this.build(T); T.pre = true; // (fr0: its frame count as before the build, so taking it into play counts as building it did)
+      meshes.push(...T.set.M); const fk = T.set.fk;
+      if (fk) { fk.batchSwitch(); if (fk.fb) { fk.batch(1); fk.batch(2); } } // (its figures' batches, made when first needed otherwise: hidden until they hold someone)
+      if (fk) { if (fk.fb) for (const e of fk.fb) if (e) { meshes.push(e.bm); if (e.hull) meshes.push(e.hull); } for (const e of fk.all) { meshes.push(e.im); if (e.hull) meshes.push(e.hull); } }
+    }
+    if (!meshes.length) return null;
+    const fc = meshes.map((m) => m.frustumCulled); for (const m of meshes) { m.visible = true; m.frustumCulled = false; }
+    return () => {
+      meshes.forEach((m, i) => { m.frustumCulled = fc[i]; m.visible = false; });
+      for (const T of this.towns) if (T.pre) T.set.fk?.visible(false);
+    };
+  }
+  drop(T) { T.pre = false; for (const im of T.set.M) { im.removeFromParent(); im.dispose(); } T.set.fk?.dispose(); T.set = null; }
   // everyone walks, but only those near the camera's point of interest are drawn: packed to the front of the instance
   // buffers (the carriers on their own) so a big city's crowd costs the few dozen in view, not all of it
   place(T, dt0, t) {
@@ -1424,7 +1449,8 @@ export class Crowds {
       for (const T of this.towns) {
         if (g.world.realm && REALMKEEP) continue;
         const d = Math.hypot(p.x - T.cx, p.z - T.cz), want = !g.world.realm && d < T.r + 90;
-        if (want && !T.set) { this.build(T); this.live.add(T); } else if (!want && T.set && d > T.r + 130 || g.world.realm && T.set) { this.drop(T); this.live.delete(T); }
+        if (want && T.pre) { T.pre = false; T.fr = T.fr0; this.place(T, 0, 0); this.live.add(T); } // (opt2811: built under the loading screen, see prebuild: now as build() would leave it)
+        else if (want && !T.set) { this.build(T); this.live.add(T); } else if (!want && T.set && d > T.r + 130 || g.world.realm && T.set) { this.drop(T); this.live.delete(T); }
       }
     }
     folkTick();
