@@ -10,6 +10,7 @@
 //   4. the catalog's whole-combo time (comboTime) is longer for every style, by 1.25 x on its moves and pause (the hit-stops
 //      are per blow and stay), and a blow's damage (blowOf, every base's power, its skill-equal blow) is exactly what the
 //      model gives at BLOW_SLOW: the same as before
+//   combat1201 (Roy 01.12): the move itself plays in combatfeel.js SNAP.k of its slot; the slot (atkGapT, blowGap) is what is checked
 //   PORT=9793 node tests/attack_rate.mjs
 import { ok, tally, serve, browserUp, openGame, ROOT } from './jobs_testkit.mjs';
 
@@ -39,7 +40,7 @@ try {
     out.swordPower = st.power;
     // the engine itself: her move's length at the sword in hand vs the same at the old slow
     const p = __g.player, W = __g.hero.W, S = E.STYLE[W.style] || E.STYLE.blade;
-    p.startMove(S, 0, { move: { x: 0, y: 0 } }, { x: 0, y: 0 }, false); out.engine = { atkDur: p.atkDur, want: S.steps[0].dur / (C.paceOf(W) / C.ATK_SLOW), old: S.steps[0].dur / (C.paceOf(W) / OLD) }; p.cancelAttack();
+    p.startMove(S, 0, { move: { x: 0, y: 0 } }, { x: 0, y: 0 }, false); const F = await import('/js/combatfeel.js'); out.engine = { atkDur: p.atkDur / F.SNAP.k, want: S.steps[0].dur / (C.paceOf(W) / C.ATK_SLOW), old: S.steps[0].dur / (C.paceOf(W) / OLD), gap: p.atkGapT, wantGap: C.blowGap(W.style, C.paceOf(W)) }; p.cancelAttack();
     return out;
   });
   const near = (a, b, eps = 1e-9) => Math.abs(a - b) <= eps;
@@ -50,7 +51,7 @@ try {
   for (const [style, X] of Object.entries(r.combo)) ok(`${style}: comboTime ${X.old.toFixed(3)} -> ${X.now.toFixed(3)} s: its moves and pause x1.4375, the hit-stops as they were`, near(X.k, 1.4375, 1e-6), X.k);
   ok('every category\'s blow (blowOf) is exactly the model\'s at the old cadence: damage per hit unchanged', Object.values(r.blow).every((b) => near(b.now, b.want, 1e-9)), r.blow);
   ok('a level-40 sword\'s power is a number (itemStats still works)', r.swordPower > 0, r.swordPower);
-  ok(`the engine: her first move's atkDur is M.dur / (paceOf(W) / ATK_SLOW) = ${r.engine.want.toFixed(3)} s (was ${r.engine.old.toFixed(3)})`, near(r.engine.atkDur, r.engine.want, 1e-9) && near(r.engine.atkDur / r.engine.old, 1.4375, 1e-9), r.engine);
+  ok(`the engine: her first move's atkDur is M.dur / (paceOf(W) / ATK_SLOW) = ${r.engine.want.toFixed(3)} s (was ${r.engine.old.toFixed(3)})`, near(r.engine.atkDur, r.engine.want, 1e-9) && near(r.engine.atkDur / r.engine.old, 1.4375, 1e-9) && near(r.engine.gap, r.engine.wantGap, 1e-9), r.engine); // (combat1201: the move itself plays in SNAP.k of that, the gap between blows is blowGap)
   ok('no page errors', errors.length === 0, errors.slice(0, 2));
 } finally { await browser.close(); srv.close(); }
 const { pass, fail } = tally(); console.log(`ATTACK RATE: ${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

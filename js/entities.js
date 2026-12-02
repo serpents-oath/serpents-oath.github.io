@@ -29,7 +29,7 @@ import { bladeAt, HIT_TINT } from './hitfx.js'; // v31b (Roy 27.10): a blow's ef
 import { boostType } from './monstersize.js'; // Roy 09.11 (lvl51): monsters 10% bigger
 import { CAVE } from './aggression.js'; // Roy 09.11 (lvl51): caves a little more aggressive
 import { phaseOf, FACE, MASTERY, rollCost, turnRate, jobOfStyle, motionOf, ATK_QUEUE, canCancel } from './attackfeel.js'; // the attack's feel: phases, turning, the press queue
-import { lungeDist, softLock } from './combatfeel.js'; // feel62 (Roy 09.11): the step in closes on a foe ahead; a mouse click a little off a foe takes it
+import { lungeDist, softLock, SNAP, DASH } from './combatfeel.js'; // feel62 (Roy 09.11): the step in closes on a foe ahead; a mouse click a little off a foe takes it
 import { MP_REGEN_PCT } from './vitals.js'; // Roy 08.11: max health and mana by job; mana regen has a small share of the pool
 import { applyDot, dotTicks } from './dotticks.js'; // dmg155 (Roy 13.11): a damage-over-time in 4 ticks, one every half second
 
@@ -236,6 +236,7 @@ export class Player extends Actor {
   constructor(g, x, z, hero) {
     super(g, g.heroRig?.() || makeV(), x, z); // (BETA ONLINE: an online character's own body, js/online/play.js)
     this.hero = hero; this.speed = BASE_SPEED; this.devSpeedMul = DEV_SPD; // (online only: Player.speedK)
+    this.anim.big = ONLINE ? 1 : DASH.drama; // combat1201: the campaign's blows played bigger (models.js drama / bodySwing; combatfeel.js DASH)
     this.anim.legFree = true; // run173: her legs step the way she really goes, whatever way she faces (models.js gaitPhase; online/avatars.js too)
     this.atk = -1; this.combo = 0; this.comboWin = 0; this.atkCd = 0; this.hitDone = false; this.atkBuf = 0; this.atkQ = 0; this.atkGapT = 0;
     this.roll = -1; this.rollCd = 0; this.rollDir = new THREE.Vector3(); this.inv = 0;
@@ -302,7 +303,7 @@ export class Player extends Actor {
   // start combo move i of style st (cm > 1: the charged strike, which uses the style's heavy move)
   startMove(st6, i2, ctl, mv2, moving, cm = 1) {
     let M13 = this.atk < 0, M13_2 = this.move = cm > 1 ? st6.heavy : st6.steps[i2];
-    this.combo = i2, this.charged = cm > 1, this.chargeMul = cm, this.block = false, this.atkWalk = this.atkWalkK(st6), this.atk = 0, this.hitIx = 0, this.atkInst = newAttackInstance(), this.atkSp = paceOf(this.W) / (cm > 1 ? 1 : ATK_SLOW), this.atkDur = M13_2.dur / this.atkSp, this.atkGapT = cm > 1 ? 0 : blowGap(this.W.style, paceOf(this.W)), this.chainAt = cm > 1 ? M13_2.h[M13_2.h.length - 1][0] + 0.12 : Math.min(1, Math.max(M13_2.h[M13_2.h.length - 1][0] + 0.02, this.atkGapT / this.atkDur)), this.atkQ = cm > 1 ? 0 : Math.max(0, (this.atkQ || 0) - 1), this.atkBuf = 0;
+    this.combo = i2, this.charged = cm > 1, this.chargeMul = cm, this.block = false, this.atkWalk = this.atkWalkK(st6), this.atk = 0, this.hitIx = 0, this.atkInst = newAttackInstance(), this.atkSp = paceOf(this.W) / (cm > 1 ? 1 : ATK_SLOW), this.atkDur = M13_2.dur / this.atkSp * (this.anim.snap = cm > 1 || st6.ranged || this.g.basicIsSpell?.() ? 1 : SNAP.k), this.atkGapT = cm > 1 ? 0 : blowGap(this.W.style, paceOf(this.W)), this.chainAt = cm > 1 ? M13_2.h[M13_2.h.length - 1][0] + 0.12 : Math.min(1, Math.max(M13_2.h[M13_2.h.length - 1][0] + 0.02, this.atkGapT / this.atkDur)), this.atkQ = cm > 1 ? 0 : Math.max(0, (this.atkQ || 0) - 1), this.atkBuf = 0;
     let face0 = this.facing;
     moving && !ctl.aim && (this.facing = Math.atan2(mv2.x, mv2.y));
     let melee = !st6.ranged && !this.g.basicIsSpell?.();
@@ -311,12 +312,14 @@ export class Player extends Actor {
       let near2 = this.g.nearestEnemy?.(this.pos, 4.5);
       near2 && this.faceTo(near2.pos);
     }
-    let D4 = moving ? 0 : M13_2.step ?? st6.step ?? 0.4, foe = this.g.nearestEnemy?.(this.pos, Math.max(D4, 1.1) + 2.5);
+    let dash = !ONLINE && cm <= 1 && melee && !this.mounted && !this.boat, D4 = moving ? 0 : M13_2.step ?? st6.step ?? 0.4; // combat1201: the campaign's mini dash (combatfeel.js DASH)
+    if (dash) { const d0 = moving ? DASH.walk : Math.max(D4, DASH.stand), w = this.g.world; w?.depthAt && (w.depthAt(this.pos.x, this.pos.z) > DASH.wet || w.depthAt(this.pos.x + Math.sin(this.facing) * d0, this.pos.z + Math.cos(this.facing) * d0) > DASH.wet) ? dash = false : D4 = d0; }
+    let foe = this.g.nearestEnemy?.(this.pos, Math.max(D4, 1.1) + 2.5);
     if (foe) {
       let dx = foe.pos.x - this.pos.x, dz = foe.pos.z - this.pos.z;
       D4 = (melee ? lungeDist : (b3, f3) => f3.dx * Math.sin(this.facing) + f3.dz * Math.cos(this.facing) > f3.d * 0.5 ? Math.max(0, Math.min(b3, f3.d - f3.r - 0.75)) : b3)(D4, { dx, dz, d: Math.hypot(dx, dz), r: foe.radius || 0.5 }, Math.sin(this.facing), Math.cos(this.facing));
     }
-    if (this.stepD = D4, this.stepDone = 0, this.stepEnd = M13_2.h[M13_2.h.length - 1][0] + 0.15, this.atkFace = this.facing, this.atkAim = moving && ctl.look && !this.mounted ? angTo(this.pos, ctl.look) : null, this.atkVar = null, this.closeBash = false, st6.ranged && this.W?.style === "wand" && cm <= 1 && !this.mounted && !this.g.basicIsSpell?.() && foe) {
+    if (this.stepD = D4, this.stepDone = 0, this.stepEnd = M13_2.h[M13_2.h.length - 1][0] + (dash ? DASH.end : 0.15), this.atkFace = this.facing, this.atkAim = moving && ctl.look && !this.mounted ? angTo(this.pos, ctl.look) : null, this.atkVar = null, this.closeBash = false, st6.ranged && this.W?.style === "wand" && cm <= 1 && !this.mounted && !this.g.basicIsSpell?.() && foe) {
       let n_u = foe.pos.x - this.pos.x, n_p = foe.pos.z - this.pos.z, n_m = Math.hypot(n_u, n_p), n_g = Math.abs(Math.atan2(Math.sin(Math.atan2(n_u, n_p) - this.facing), Math.cos(Math.atan2(n_u, n_p) - this.facing)));
       n_m - (foe.radius || 0.5) <= BASH_RANGE && n_g < 1.2 && (this.closeBash = true, this.atkVar = "bash");
     }

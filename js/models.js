@@ -4106,6 +4106,7 @@ export const DRAMA_STYLE = { blade: 1, twohand: 1.2, dual: 1.1, spear: .9, polea
 // an arm through its IK seam (the elbow's plane flips: tests/motion.mjs caught one-frame turns of 70-80 degrees): those keep combat57's
 export const DRAMA_MOVE = { bash: { hand: 1.1, dir: 1.05, p: 1.3, wind: .06, through: .04 } }; // (the shield bash's stab: its sword arm turned over ~80 degrees in a frame at x1.22 / a deeper chest)
 const _dm = {};
+let _bigK = 1; // combat1201 (Roy 01.12, campaign: "the attack animation a bit more dramatic"): st.big of the rig being posed (entities.js anim.big, combatfeel.js DASH.drama)
 const DRAMA_ARMS = new Set(['bow', 'greatbow']);
 // swing73 (Roy 10.11: "the movement with the weapon isn't good enough; in MapleStory / MU Online it answers the click better and it is a bit
 // longer"): SWING_SHAPE, laid on every keyed melee blow (not the bows' draw, whose arms bowDraw sets; not on horseback):
@@ -4130,19 +4131,19 @@ function sweepDir(keys, h) {
 // a damage event at move fraction h (-1..1; 0: straight ahead). combatcore.js collisionOf turns this into the event's swept arc,
 // so the hit test follows the very motion the rig plays (R->L, L->R, a straight thrust, an overhead chop)
 export function sweepOf(style, move3, pose3, h3, s = null, keys3 = null) {
-  let L66 = KEYS[style]?.length || 1, i = move3 ? MOVE_KEYS[move3] : (s && ARCH_KEYS[s]?.[style] || KEYS[style])?.[(pose3 | 0) % L66];
+  let L66 = KEYS[style]?.length || 1, i = move3 ? MOVE_KEYS[move3] : (s && (KIND_KEYS[s]?.[style] || ARCH_KEYS[s]?.[style]) || KEYS[style])?.[(pose3 | 0) % L66];
   if (keys3 === "bash" && BASH_KEYS[style] && (i = BASH_KEYS[style][(pose3 | 0) % BASH_KEYS[style].length]), !i) return 0;
   if (i = keyToHit(i, style, move3, (pose3 | 0) % L66), keys3 && ATK_VARS[keys3]) {
     let l = attackDef(style, move3, (pose3 | 0) % L66);
     l && (i = keyVariant(i, keys3, l.hitTimes[0]));
   }
-  return BODY_NOSWEEP.has(style + ":" + (move3 || "p" + (pose3 | 0) % L66)) || style === "polearm" && !move3 && (pose3 | 0) % L66 >= 3 ? 0 : sweepDir(i, Math.max(0.05, h3));
+  return BODY_NOSWEEP.has(style + ":" + (move3 || "p" + (pose3 | 0) % L66)) || style === "polearm" && !move3 && (pose3 | 0) % L66 >= 3 && s !== "reap" || i.nosweep ? 0 : sweepDir(i, Math.max(0.05, h3));
 }
 const swingWarp = (t, h) => { if (!(h > .05) || t >= h) return t; const u = t / h; return h * (u + SWING_SHAPE.hang * Math.sin(2 * Math.PI * u) / (2 * Math.PI)); };
 function drama(K, E, t, hit, style, mv, sw = 0) {
   const D0 = DRAMA; if (!D0.on) return K;
   const D = DRAMA_MOVE[mv] ? Object.assign(_dm, D0, DRAMA_MOVE[mv]) : D0; // (one scratch object: nothing allocated a frame)
-  const x = DRAMA_STYLE[style] ?? 1, F = (f) => 1 + (f - 1) * x; // (a family's share of the extra)
+  const x = (DRAMA_STYLE[style] ?? 1) * _bigK, F = (f) => 1 + (f - 1) * x; // (a family's share of the extra; _bigK: combat1201, the campaign's bigger blow)
   const up = (j, f) => { if (K[j] === K[j] && E[j] === E[j]) K[j] = E[j] + (K[j] - E[j]) * F(f); };
   const y0 = K[7];
   up(7, D.y); up(8, D.p); up(10, D.dr); up(11, D.fb); up(12, D.fb); up(14, D.hz); up(15, D.j);
@@ -4220,7 +4221,8 @@ function bodySwing(r, K, keys, t, style, def, st, walk) {
   const S = r._bs ||= { keys: null, t: 0, b0: 0, add: 0, hx: 0, fn: -9 };
   if (S.keys !== keys || t < S.t - .02) { S.keys = keys; S.b0 = r._fn - S.fn <= 2 ? S.add : 0; } // a new move: it starts from where the last one left her (chained), else from rest
   S.t = t; S.fn = r._fn;
-  const kA = clamp((st.atkDur || B.ref) / B.ref, B.minK, B.maxK); // (a very fast move: a little smaller; a slow one: a little fuller)
+  const kA = clamp((st.atkDur || B.ref) / (st.snap || 1) / B.ref, B.minK, B.maxK) * (st.big || 1); // (a very fast move: a little smaller; a slow one: a little fuller; combat1201: sized by
+  // the blow's slot, not its snappier move (st.snap, combatfeel.js SNAP), and the campaign's blow bigger (st.big))
   const H = def.hitTimes, n = H.length, h1 = H[n - 1];
   let add = 0, dip = 0, drive = 0, lead = 0;
   if (P.draw) { // the archer: the weight back onto the rear foot through the draw, a small recoil at the loose, then settle
@@ -4230,7 +4232,7 @@ function bodySwing(r, K, keys, t, style, def, st, walk) {
     for (let i = 0; i < n; i++) { // one swing segment per damage event (a pair's cross: right blade R->L, left blade L->R)
       const h = H[i], a = i ? (H[i - 1] + h) / 2 : 0, b = i < n - 1 ? (h + H[i + 1]) / 2 : 1;
       if (t < a || t > b) continue;
-      const d = BODY_NOSWEEP.has(def.id) ? 0 : sweepDir(keys, Math.max(.05, h)), s = Math.abs(d) < .45 ? 0 : d; // (a straight thrust has no side: no sweep)
+      const d = BODY_NOSWEEP.has(def.id) || keys.nosweep ? 0 : sweepDir(keys, Math.max(.05, h)), s = Math.abs(d) < .45 ? 0 : d; // (a straight thrust has no side: no sweep)
       const dur = st.atkDur || B.ref, sk = clamp((b - a) * dur / B.seg, .4, 1); // (a short segment, a flurry's stab: a smaller turn, never a whip)
       const f = bsCurve(t, a, h, b, P) * sk;
       add = s * f; lead = s * P.lead * bell(t - h, Math.max(.08, (b - a) * .45));
@@ -4297,7 +4299,7 @@ function keyToHit(t, e, a, o) {
   return c || (c = t.map((h) => {
     let f = h.slice(), d = h[0];
     return f[0] = d <= s ? d * r / s : r + (d - s) * (1 - r) / (1 - s), f;
-  }), c.kh = r, c.both = t.both, c.carry = t.carry, i.set(l, c)), c;
+  }), c.kh = r, c.both = t.both, c.carry = t.carry, c.nosweep = t.nosweep, i.set(l, c)), c;
 }
 function keyVariant(t, e, a) {
   let o = e + ":" + a.toFixed(3), s = _varKeys.get(t);
@@ -4308,11 +4310,11 @@ function keyVariant(t, e, a) {
   return n = t.map((h) => {
     let f = h.slice(), d = f[0], u = hump(d - a, r.w);
     return e === "run" ? (f[3] += r.reach * u, f[14] += r.hz * u, f[8] += r.p * u, f[10] += r.dr * u, f[7] *= 1 - (1 - r.turn) * u) : (f[7] = clamp(f[7] * (1 + (r.turn - 1) * u), -1.9, 1.9), f[16] += r.spin * c * (smooth01((d - a + r.w) / (2 * r.w)) * 2 - 1) * Math.sin(Math.PI * d), f[28] += r.wide * u, f[11] += r.fb * u, f[12] += r.fb * u), f;
-  }), n.kh = t.kh, n.both = t.both, n.carry = t.carry, s.set(o, n), n;
+  }), n.kh = t.kh, n.both = t.both, n.carry = t.carry, n.nosweep = t.nosweep, s.set(o, n), n;
 }
 function attackKeys(t, e, a, o) {
   if (e.ride) return a === "blade" ? null : KEYS[a]?.[o % KEYS[a].length];
-  let s = keyToHit(e.move ? MOVE_KEYS[e.move] : (t.geo && ARCH_KEYS[t.geo]?.[a] || KEYS[a])?.[o % (KEYS[a]?.length || 1)], a, e.move, o % (KEYS[a]?.length || 1));
+  let s = keyToHit(e.move ? MOVE_KEYS[e.move] : (KIND_KEYS[t.wkind]?.[a] || t.geo && ARCH_KEYS[t.geo]?.[a] || KEYS[a])?.[o % (KEYS[a]?.length || 1)], a, e.move, o % (KEYS[a]?.length || 1));
   if (e.atkVar === "bash" && BASH_KEYS[a]) return keyToHit(BASH_KEYS[a][o % BASH_KEYS[a].length], a, e.move, o % (KEYS[a]?.length || 1));
   if (!s || !e.atkVar || !ATK_VARS[e.atkVar]) return s;
   let n = attackDef(a, e.move, o % (KEYS[a]?.length || 1));
@@ -4402,6 +4404,24 @@ KEYS.dual[4] = keyCut(MOVE_KEYS.cross, 0, 0.5, 0.28);
 KEYS.dual[5] = keyCut(MOVE_KEYS.cross, 0.5, 1, 0.78);
 KEYS.dual[6] = keyCut(MOVE_KEYS.flurry, 0, 0.3, 0.15);
 KEYS.dual[7] = keyCut(MOVE_KEYS.flurry, 0.3, 0.6, 0.45);
+// combat1201 (Roy 01.12: "sort out how the weapons attack: the scythe should attack from side to side, not a stab, because it doesn't
+// stab"): KIND_KEYS, a weapon kind's own keys for a style's basic blows (rig.wkind, set in equipWeapon from the weapon's id; attackKeys
+// plays them, sweepOf reads the same keys for the hit test, so the hit follows the motion). The hit frames, reach, arc and damage are the
+// style's (entities.js STYLE): only the motion between them changes.
+//   reap   a scythe (a polearm with a blade across the head, rig.reap): its loop's thrusts (poses 3-6) become wide sweeps, forehand and
+//          backhand in turn (3 fore, 4 back, 6 fore, 5 back: the loop's order), from the polearm's own sweep (pose 1) and that sweep
+//          played back the other way, so the hands only pass through places the polearm's keys already reach. The charged spin is kept.
+//   chop   a one-handed axe (the sword's style): the loop's straight stab (pose 3, the shield bash's tail) becomes a downward chop
+//          (the sword's charged chop, its keys), since an axe does not stab; its other blows are the sword's diagonal cuts. nosweep: the
+//          overhead chop takes no body sweep (BODY_NOSWEEP, the same reason as the charged chop: the wrist's seam)
+const REAP_A = { h: [0.105, 0.2, -0.18], d: [0.56, 0.12, 0.81], y: 1.9, p: 0.05, dr: 0.13, f: 0.26, b: 0.28, g: 0.72, hz: 0, l: 0.04 },
+  REAP_B = { h: [0.2, 0.24, 0], d: [-0.13, 0.1, 0.98], y: 1.15, p: 0.14, dr: 0.17, f: 0.44, b: 0.3, g: 0.66, hz: 0.12, l: 0, e: 2 },
+  REAP_C = { h: [0.25, 0.24, 0.17], d: [-0.77, 0.1, 0.63], y: 0.4, p: 0.14, dr: 0.16, f: 0.44, b: 0.3, g: 0.62, hz: 0.12, l: 0 };
+const REAP_FORE = keyHit(seq(P_GUARD, [0, {}], [0.18, REAP_A], [0.38, REAP_B], [0.52, { ...REAP_C, e: 1 }], [1, P_GUARD]), 0.38),
+  REAP_BACK = keyHit(seq(P_GUARD, [0, {}], [0.18, { ...REAP_C, p: 0.05, dr: 0.13, f: 0.26, b: 0.28, hz: 0, l: 0.04 }], [0.38, REAP_B], [0.52, { ...REAP_A, y: 1.6, p: 0.14, dr: 0.16, f: 0.44, b: 0.3, hz: 0.12, l: 0, e: 1 }], [1, P_GUARD]), 0.38);
+const CHOP = keyHit(KEYS.blade[2].map((k) => k.slice()), 0.45); CHOP.nosweep = true;
+const KIND_KEYS = { reap: { polearm: [KEYS.polearm[0], KEYS.polearm[1], KEYS.polearm[2], REAP_FORE, REAP_BACK, REAP_BACK, REAP_FORE] }, chop: { blade: [KEYS.blade[0], KEYS.blade[1], KEYS.blade[2], CHOP, KEYS.blade[4]] } };
+const AXE_ID = /axe|labrys|hatchet|cleaver|pelekys/i;
 const ARCH_KEYS = {};
 const ARCH_CARRY = {};
 const BASH_KEYS = {};
@@ -4654,8 +4674,9 @@ function animateExt(r7, dt2, st6, style, k3) {
   } else if (atk2 >= 0 && (keys3 = attackKeys(r7, st6, style, combo))) {
     let walk2 = !!st6.moving && !st6.ride && !legsDone, E2 = keys3[keys3.length - 1], fw = !walk2 && st6.feet && !st6.ride ? (_fwc.F = st6.feet, _fwc.E = E2, _fwc.atk = atk2, _fwc) : null;
     r7._blow = keys3.both ? 2 : 1;
+    _bigK = st6.big || 1;
     let shp = SWING_SHAPE.on && !st6.ride && !DRAMA_ARMS.has(style), hit5 = st6.feet?.hit, ta3 = shp && st6.feet?.n === 1 ? swingWarp(atk2, hit5) : atk2, sw = shp && st6.feet?.n === 1 ? sweepDir(keys3, Math.max(0.15, hit5 || 0.4)) : 0, bsDef = st6.ride ? null : attackDef(style, st6.move, combo % (KEYS[style]?.length || 1)), S = r7._wbc ||= { keys: null, t: 0, fn: -9, w0: 0, w: 0 };
-    (S.keys !== keys3 || atk2 < S.t - 0.02) && (S.keys = keys3, S.w0 = style === "polearm" && !st6.ride && r7._fn - S.fn <= 2 && keys3.carry ? S.w : 0), S.t = atk2, S.fn = r7._fn, r7._wbw = S.w = st6.ride || DRAMA_ARMS.has(style) ? 0 : Math.max(S.w0, smooth(atk2 / WRIST.fadeIn)) * smooth((1 - atk2) / WRIST.fade), applyPose(r7, chase(r7, bodySwing(r7, drama(sampleKeys(keys3, ta3), E2, ta3, hit5, style, st6.ride ? "" : st6.move || style + combo % (KEYS[style]?.length || 1), sw), keys3, ta3, style, bsDef, st6, walk2), Math.max(1 - Math.exp(-dt2 * (10 + 300 * atk2)), smooth(atk2 / 0.2))), style, !legsDone && !walk2, dt2, st6.ride, 0, fw), r7._blow = 0, r7._wbg = r7._wbw, r7._wbw = 0, armsDone = spun = true, walk2 || (legsDone = true);
+    (S.keys !== keys3 || atk2 < S.t - 0.02) && (S.keys = keys3, S.w0 = style === "polearm" && !st6.ride && r7._fn - S.fn <= 2 && keys3.carry ? S.w : 0), S.t = atk2, S.fn = r7._fn, r7._wbw = S.w = st6.ride || DRAMA_ARMS.has(style) ? 0 : Math.max(S.w0, smooth(atk2 / WRIST.fadeIn)) * smooth((1 - atk2) / WRIST.fade), applyPose(r7, chase(r7, bodySwing(r7, drama(sampleKeys(keys3, ta3), E2, ta3, hit5, style, st6.ride ? "" : st6.move || style + combo % (KEYS[style]?.length || 1), sw), keys3, ta3, style, bsDef, st6, walk2), Math.max(1 - Math.exp(-dt2 * (10 + 300 * atk2)), smooth(atk2 / 0.2))), style, !legsDone && !walk2, dt2, st6.ride, 0, fw), r7._blow = 0, r7._wbg = r7._wbw, r7._wbw = 0, armsDone = spun = true, walk2 || (legsDone = true), _bigK = 1;
   } else if (st6.block && !st6.ride && !st6.sit && (G11 = guardPose(r7, style))) {
     let legs = !legsDone && !st6.moving && !on(st6.roll);
     applyPose(r7, chase(r7, guardTarget(G11, st6), 1 - Math.exp(-dt2 * GUARD_IN)), G11.style, legs, dt2, false, 0), legs && (legsDone = true), armsDone = true;
@@ -5094,7 +5115,7 @@ export function equipWeapon(rig, w2 = {}, style = "blade") {
     let [h, f] = ud2.hilt, d = Math.max(Math.min((h + f - rig.grip2) / 2, f - GS_GRIP.under), h + GS_GRIP.end - rig.grip2);
     d <= f - 0.05 && -d < rig.gripZ && (rig.gripZ = -d);
   }
-  return w2.right && (w2.right.position.z = rig.gripZ), rig.geo = w2.right?.userData?.geo || null, seatGrip(rig, w2.right, "R"), seatGrip(rig, rig.weaponL, "L"), rig.reap = style === "polearm" && /scythe/.test(ud2.weapon || ""), rig._drinkHid && (rig._drinkHid = false, rig.flask && (rig.flask.visible = false)), rig;
+  return w2.right && (w2.right.position.z = rig.gripZ), rig.geo = w2.right?.userData?.geo || null, seatGrip(rig, w2.right, "R"), seatGrip(rig, rig.weaponL, "L"), rig.reap = style === "polearm" && /scythe/.test(ud2.weapon || ""), rig.wkind = rig.reap ? "reap" : style === "blade" && AXE_ID.test(ud2.weapon || "") ? "chop" : null, rig._drinkHid && (rig._drinkHid = false, rig.flask && (rig.flask.visible = false)), rig;
 }
 
 // her own shield (V's built-in one) and where it sits on her arm, remembered the first time anything is equipped
