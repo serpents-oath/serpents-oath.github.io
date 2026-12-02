@@ -12,7 +12,7 @@ import { underLevelMul } from './pacing.js';
 import { ATK_SLOW, paceOf, ATK_WALK_MELEE, ATK_WALK_RANGED, blowGap, loopTiming } from './catalog.js'; // v31 T5: normal attacks 30% slower
 import { pxRig } from './render.js';
 import { bindStyles } from './attackdefs.js'; // combat81: the attacks as data (read-only view of STYLE: models.js BODY_SWING, tests)
-import { batchRig } from './rigbatch.js';
+import { batchRig, GLOWB } from './rigbatch.js';
 import { COMBAT_TEXT_K } from './combattext.js'; // combat57: combat text x1.4
 import { animLod } from './animlod.js';
 import { fxRamp, fxCount } from './pxfx.js';
@@ -629,11 +629,16 @@ export class Player extends Actor {
     if (!this._flash) {
       const list = this._flash = [], used = new Set();
       this.rig.root.traverse((o) => { if (o.isMesh && !o.userData.outline && !o.userData.fx && !o.material?.transparent && !Array.isArray(o.material)) { const f = flashMat(o.material); if (f) { list.push([o, o.material, f]); used.add(f); } } });
-      for (const [o, , f] of list) o.material = f;
+      // opt2811 (rigbatch.js GLOWB): a part the rig batch has merged keeps its material (its merged mesh draws the glow, root.userData.rbGlow
+      // = its strength); the others wear the copy as before. Checked every frame: a part merged or let go meanwhile changes sides
+      const root = this.rig.root, glow = GLOWB.on, merged = (o) => { const b = root.userData.rb; return !!b && typeof b === 'object' && b.ready && b.sources.has(o); };
+      for (const [o, , f] of list) if (!glow || !merged(o)) o.material = f;
+      if (glow) root.userData.rbGlow = 0;
       this.g.updaters.push({ fn: (dt) => {
-        const t = this._flashT += dt, done = t >= this._flashDur, k = done ? 0 : 1 - t / this._flashDur;
-        for (const f of used) f.emissiveIntensity = this._flashPeak * k * k;
-        if (done) { for (const [o, m, f] of list) if (o.material === f) o.material = m; this._flash = null; return false; }
+        const t = this._flashT += dt, done = t >= this._flashDur, k = done ? 0 : 1 - t / this._flashDur, I = this._flashPeak * k * k;
+        for (const f of used) f.emissiveIntensity = I;
+        if (glow && !done) { root.userData.rbGlow = I; for (const [o, m, f] of list) { if (merged(o)) { if (o.material === f) o.material = m; } else if (o.material === m) o.material = f; } }
+        if (done) { for (const [o, m, f] of list) if (o.material === f) o.material = m; if (glow) root.userData.rbGlow = null; this._flash = null; return false; }
       } });
     }
     this._flashT = 0; this._flashDur = FLASH_DUR * (heavy ? 1.3 : 1); this._flashPeak = FLASH_PEAK * (heavy ? 1.25 : 1);

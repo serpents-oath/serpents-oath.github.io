@@ -39,6 +39,28 @@ what changed, why, verification. Keep entries to a few lines; details belong in 
   multihit (SKL-091 lines), guard_pose (3) and motion (9, identical numbers); hitreact crashes on both (needs its own server).
   Strips: `/mnt/project-files/serpents-oath/combat-1201/{sword,axe,spear,scythe}_{before,after}.png`.
 
+## 2026-12-02 — Optimisation: shader warm-up under the loading screen, hit glow kept merged (branch `optimize`)
+- **Asked (Roy 28.11):** "optimize the game to the max" (frame time and hitches); nothing may look or play different.
+- **1. Programs made in play (`main.js warmWorld`, `citykit.js Crowds.prebuild`, `rigbatch.js rigProbes`):** under the loading
+  screen the start town's crowd and its figure batches are built (hidden, out of play until `update()` would have built them;
+  `?crowdpre=0`), the effects' probes (idleWarm's, 1.2 s into play before) are compiled with the world, and tiny probes of every
+  material the rigs' merges draw with (pixel-shaded twins, skinned twins, atlas looks, merged outline, merged shadow depth) are
+  drawn by the loading screen's frames (main and shadow pass) and kept. Chapter-1 walk from Elaia (scratch `hitch.mjs`,
+  SwiftShader, 60 s): programs linked inside a game frame and blocking it (frames with >100 ms of link waits) 19 programs in
+  12 frames (~7.0 s of stalls) -> 10 in 8 (~3.9 s); all programs made in play 34 -> 25 (the rest: see-through twins, compiled
+  async; rig looks of rigs not there at load; a cut-out caster's shadow; an effect's points).
+- **2. Her hit glow (`entities.js Player.flashBody`, `rigbatch.js GLOWB`, `?norbglow` = as before):** the glow swapped every part's
+  material for an emissive copy and back, re-merging her at every hit and, after a few hits, leaving her parts to draw by
+  themselves. Merged parts now keep their material and the merged meshes draw in an emissive twin (same emissive white x the
+  glow's strength, no emissive map, same program). Glow every 8 frames for 240 frames (Larisa field, 4 monsters): draws median
+  143 / p90 151 / max 153 -> 44 / 51 / 59 (idle 38-39). Monsters' white blink was already drawn merged (perf86) and is unchanged
+  (47 / 50 / 53 during sustained hits, before and after). `tests/perf_combat.mjs` c: same pixels as the flash copies, no re-merge.
+- **3. Shadow-merge upload spread:** not done (time).
+- **Verified:** perf_combat 12/12 (new c: glow pixels old vs new 22 px of 230k, noise 0; no re-merge over ten glows), perfhud
+  40/40, loadfade 11/11, freeze 13/13, city_levels 62/62 (a first run failed the online cave count once, flaky), see_through
+  24/24 (two earlier runs under a busy lock failed 3 timing checks; master and this branch passed on rerun), skills_*_data
+  pass. Failing the same on master: rigbatch_scene221 (title-scene pools 0), npc_overlap (online rhodos), vitals (campaign HP).
+
 ## 2026-11-28 — Prologue scenes and talking faces (Roy 27.11 list, items 1-5 and 7; branch `scenes-talk`)
 - **1, 2 (Roye's "crossed arms" in the yard and at the washing):** `story.js yardChores`: his hands mend the net each at its own
   end of the tear (the left hand was always sent to the far end: arms crossed); when the mending stops his upper-arm twist and
