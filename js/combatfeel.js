@@ -52,6 +52,21 @@ export function lungeDist(base, foe, fx, fz) {
   return Math.min(base, gap); // ahead but off the cone: the old cut only
 }
 
+// ---------------------------------------------------------------- combat1201 (Roy 01.12)
+// SNAP ("the blows themselves (the animation) should be faster; the attack speed, the gap between blows, stays the same"): a basic
+// melee blow's MOVE (entities.js startMove atkDur: the keyed motion, its hit frames, its step in) plays in SNAP.k of the time
+// between blows; the time between blows (atkGapT, catalog.js blowGap) is untouched, so she holds the end of the blow for the rest
+// of the gap and the cadence, the hits per second and the damage are exactly what they were. The hit lands on the keyed strike as
+// before (the hit frames are fractions of the move). Bows and the mage's orbs (ranged styles, the basic spell online) keep theirs.
+// The charged strike keeps its own length. Campaign and online alike (shared code).
+export const SNAP = Object.freeze({ k: .68 });
+// DASH (campaign only: "the attack animation a bit more dramatic, and the character advances a bit with every attack, like a mini
+// dash"): the step in of every basic melee blow grows to DASH.stand m standing (DASH.walk on the move, where her own steps used to
+// carry her alone), on the same path as before (Actor.moveBy: walls, slopes and the edge stop it; lungeDist still stops her short of
+// a foe ahead), and is done by the strike (stepEnd: the last hit + DASH.end of the move). Never into deep water (DASH.wet m: the old
+// step instead). drama: the campaign's blow is played DASH.drama x bigger (models.js DRAMA extra and BODY_SWING). Online: none of it.
+export const DASH = Object.freeze({ stand: .85, walk: .45, end: .05, wet: .35, drama: 1.3 });
+
 // ---------------------------------------------------------------- the soft lock (mouse aim, entities.js Player.startMove)
 export const SOFTLOCK = Object.freeze({ cone: 26 * Math.PI / 180, reach: 1.4 }); // a foe within 26 degrees of the aim and (weapon reach + 1.4 m) takes the blow
 const wrap = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };

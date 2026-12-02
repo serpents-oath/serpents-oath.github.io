@@ -413,7 +413,7 @@ g.combatSweep = (p, M, t0, t1) => {
     _ledger.prune(p.atkInst - 4);
     const pose = M.pose ?? p.combo;
     C = p._cw = { inst: p.atkInst, wins: M.h.map((h, i) => {
-      const [a, b] = windowOf(M, i), dir = sweepOf(st.anim || W.style, cm > 1 ? null : M.move, pose, h[0], p.rig?.geo || null, cm > 1 ? null : p.atkVar || null);
+      const [a, b] = windowOf(M, i), dir = sweepOf(st.anim || W.style, cm > 1 ? null : M.move, pose, h[0], p.rig?.wkind || p.rig?.geo || null, cm > 1 ? null : p.atkVar || null); // (combat1201: wkind, the weapon's own keys: models.js KIND_KEYS)
       const prof = collisionOf(M, i, st, dir, { reach: (W.reach || 2.3) + ((h[2] || {}).reach || 0) + (cm > 1 ? 1.4 : 0), charged: cm > 1 });
       if (p.closeBash && prof.shape === 'ranged') Object.assign(prof, { shape: 'bash', r1: REACH.bash, w: REACH.bashW, arc: 1 }); // (a ranged weapon's blow at close quarters: a bash)
       if (W.stance === 'mastery' && prof.arc) prof.arc *= MASTERY_ARC; // (spec 9.2: 2H + shield, shorter arcs)

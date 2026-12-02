@@ -17,6 +17,28 @@ what changed, why, verification. Keep entries to a few lines; details belong in 
   ch19 "Climb the trail"; ch20 "The Gate of Hours", "Go to him".
 - **Tests:** see the hand-back (questmarks, quest_ui, campaign_play with an objective-coverage hook).
 
+## 2026-12-02 — Combat feel (Roy 01.12 A, B, C; branch `combat-feel`)
+- **A (campaign + online): snappier blows, same attack speed.** `combatfeel.js SNAP.k = .68`: a basic melee blow's move
+  (`entities.js startMove atkDur`: keys, hit frames, step in) plays in .68 of the gap between blows; the gap (`atkGapT`, `catalog.js
+  blowGap`) is untouched, so she holds/recovers for the rest. Hits stay on the keyed strike (hit frames are move fractions). Bows,
+  wand orbs, the online basic spell and the charged strike keep their length. `models.js bodySwing` sizes the body turn by the
+  blow's slot (`st.snap`), not the shorter move. Measured (campaign, lvl 40, held clock, 10 s mashing, blow-start gap s before ->
+  after): sword 1.0037 -> 1.0037, maul 1.0111 -> 1.0111, spear 1.0148 -> 1.0148, daggers .9917 -> .9917, scythe 1.0148 -> 1.0148,
+  axe1 .9700 -> .9700, sword2 .9683 -> .9683; press-to-first-hit (frames) sword 13 -> 9, maul 22 -> 15, spear 17 -> 12, daggers 11 -> 7.
+- **B (shared): weapon motions.** `models.js KIND_KEYS` (rig.wkind from the weapon id in `equipWeapon`): a scythe's loop thrusts
+  become forehand/backhand sweeps (the polearm's own sweep keys, played both ways); a one-handed axe's straight stab (blade pose 3)
+  becomes a downward chop (the charged chop's keys, no body sweep). `sweepOf` reads the same keys, so the hit test follows the motion
+  (scythe: an arc of the style's own half-angle instead of a thrust strip; reach, arc number, damage, hit frames unchanged). Swords,
+  great weapons, spears, pairs, daggers, staffs and bows were reviewed and keep their motions (already cuts / sweeps / thrusts).
+- **C (campaign only): mini dash + bigger blow.** `combatfeel.js DASH`: the step in of every basic melee blow is .85 m standing
+  (.45 m walking), done by the strike, through `Actor.moveBy` (walls/slopes stop it) and `lungeDist` (stops short of a foe); none
+  into water deeper than .35 m, mounted or on a boat. Measured: .35-.40 -> .85 m per blow. `anim.big = 1.3` scales the DRAMA extra
+  and the body swing. Online: `anim.big = 1`, no dash.
+- **Perf:** no draw call, no per-frame allocation (keys built once at load; one module number per posed rig).
+- **Tests:** `tests/attack_rate.mjs` now checks the slot (atkDur / SNAP.k and atkGapT = blowGap). Same failures as master in
+  multihit (SKL-091 lines), guard_pose (3) and motion (9, identical numbers); hitreact crashes on both (needs its own server).
+  Strips: `/mnt/project-files/serpents-oath/combat-1201/{sword,axe,spear,scythe}_{before,after}.png`.
+
 ## 2026-11-28 — Prologue scenes and talking faces (Roy 27.11 list, items 1-5 and 7; branch `scenes-talk`)
 - **1, 2 (Roye's "crossed arms" in the yard and at the washing):** `story.js yardChores`: his hands mend the net each at its own
   end of the tear (the left hand was always sent to the far end: arms crossed); when the mending stops his upper-arm twist and
