@@ -20,7 +20,10 @@ what changed, why, verification. Keep entries to a few lines; details belong in 
   143 / p90 151 / max 153 -> 44 / 51 / 59 (idle 38-39). Monsters' white blink was already drawn merged (perf86) and is unchanged
   (47 / 50 / 53 during sustained hits, before and after). `tests/perf_combat.mjs` c: same pixels as the flash copies, no re-merge.
 - **3. Shadow-merge upload spread:** not done (time).
-- **Verified:** see the hand-back report.
+- **Verified:** perf_combat 12/12 (new c: glow pixels old vs new 22 px of 230k, noise 0; no re-merge over ten glows), perfhud
+  40/40, loadfade 11/11, freeze 13/13, city_levels 62/62 (a first run failed the online cave count once, flaky), see_through
+  24/24 (two earlier runs under a busy lock failed 3 timing checks; master and this branch passed on rerun), skills_*_data
+  pass. Failing the same on master: rigbatch_scene221 (title-scene pools 0), npc_overlap (online rhodos), vitals (campaign HP).
 
 ## 2026-11-28 — Prologue scenes and talking faces (Roy 27.11 list, items 1-5 and 7; branch `scenes-talk`)
 - **1, 2 (Roye's "crossed arms" in the yard and at the washing):** `story.js yardChores`: his hands mend the net each at its own
