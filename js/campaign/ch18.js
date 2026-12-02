@@ -241,8 +241,8 @@ async function run(C) {
         ['V', L('אם אוציא את הפין מהעוגן, אין לו במה להיאחז.', "If I pull the pin from the anchor, it has nothing to hold on to.")],
       ]);
     });
-    S.objective(L('פני את הזרועים שליד העוגן', 'Clear the sown men by the anchor'));
-    await C.fight([{ type: 'skeleton', at: PT.campFoe, dx: 0, dz: 0, level: lv() }, { type: 'skeleton', at: PT.campFoe, dx: 3, dz: -2, level: lv() }, { type: 'kouretes', at: PT.campFoe, dx: -2, dz: -3, level: lv(), delay: .8 }, { type: 'boneArcher', at: PT.campFoe, dx: 4, dz: -5, level: lv(), delay: 1.2 }]);
+    S.objective(L('פני את הזרועים שליד העוגן', 'Clear the sown men by the anchor')); g.markTarget = PT.campFoe; // (Roy 01.12: the place wears the gold mark)
+    await C.fight([{ type: 'skeleton', at: PT.campFoe, dx: 0, dz: 0, level: lv() }, { type: 'skeleton', at: PT.campFoe, dx: 3, dz: -2, level: lv() }, { type: 'kouretes', at: PT.campFoe, dx: -2, dz: -3, level: lv(), delay: .8 }, { type: 'boneArcher', at: PT.campFoe, dx: 4, dz: -5, level: lv(), delay: 1.2 }]); g.markTarget = null;
     await C.use(PT.anchor, L('לשלוף את פין העוגן', 'Pull the anchor pin'), L('שלפי את הפין מטבעת העיגון', 'Pull the pin from the anchor ring'));
     S.sfx('door_iron'); g.shake?.(.5);
     await C.scene(async () => {
@@ -267,8 +267,8 @@ async function run(C) {
         ['rain', L('לכו מאחורי העגלות ההפוכות. הם מסתכלים רק על מי שמחזיק נשק.', "Walk behind the overturned carts. They only look at people holding weapons.")],
       ]);
     });
-    S.objective(L('פני להם את הדרך', 'Clear the way for them'));
-    await C.fight([{ type: 'skeleton', at: PT.nookFoe, dx: 0, dz: 0, level: lv() }, { type: 'boneArcher', at: PT.nookFoe, dx: -3, dz: -2, level: lv() }, { type: 'skeleton', at: PT.nookFoe, dx: -4, dz: 1.5, level: lv(), delay: .8 }]);
+    S.objective(L('פני את הדרך אל המחנה בשביל קליאו ואנשיה', 'Clear the road to the camp for Kleio and her people')); g.markTarget = PT.nookFoe; // (Roy 01.12: where, and for whom)
+    await C.fight([{ type: 'skeleton', at: PT.nookFoe, dx: 0, dz: 0, level: lv() }, { type: 'boneArcher', at: PT.nookFoe, dx: -3, dz: -2, level: lv() }, { type: 'skeleton', at: PT.nookFoe, dx: -4, dz: 1.5, level: lv(), delay: .8 }]); g.markTarget = null;
     await C.scene(async () => {
       C.shot(PT.nookFoe, 5, 4, 7, 1.4);
       const k = g.npcs.c18_kleio, k2 = g.npcs.c18_k2;
@@ -290,7 +290,7 @@ async function run(C) {
     await S.say('rain', L('הם עומדים בשתי שורות. אני נשאר עם האנשים. תקראי לי כשהדרך פתוחה.', "They stand in two lines. I'll stay with the people. Call me when the road is open."));
     await C.fight([{ type: 'skeleton', at: PT.road, dx: 2, dz: 3, level: lv() }, { type: 'skeleton', at: PT.road, dx: -3, dz: 2, level: lv() }, { type: 'boneArcher', at: PT.road, dx: 0, dz: -3, level: lv(), delay: .8 }, { type: 'kouretes', at: PT.road, dx: 4, dz: -1, level: lv(), delay: 1.4 }]);
     C.checkpoint('road');
-    await reach(PT.road2, 4, L('השורה השנייה, ליד הדלת', 'The second line, by the door'));
+    await reach(PT.road2, 4, L('שברי את השורה השנייה של הזרועים, ליד הדלת', 'Break the second line of sown men, by the door'));
     await C.fight([{ type: 'kouretes', at: PT.road2, dx: -3, dz: 2, level: lv() }, { type: 'skeleton', at: PT.road2, dx: -5, dz: -1, level: lv() }, { type: 'skeleton', at: PT.road2, dx: -1, dz: -3, level: lv(), delay: .8 }, { type: 'boneArcher', at: PT.road2, dx: -6, dz: 3, level: lv(), delay: 1.2 }]);
     await C.use(PT.doorIn, L('לפתוח את הדלת', 'Open the door'), L('פתחי את הדלת שבחומה', 'Open the door in the wall'));
     S.sfx('door_gate');

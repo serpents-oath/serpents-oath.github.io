@@ -36,6 +36,9 @@ const FIRST_GIFT = () => Object.values(SKILLS).find((s) => s.firstGift)?.id || '
 const ACT1 = L('מערכה ראשונה · האלים לא עונים', "Act One · The Gods Aren't Picking Up");
 // chapters 5-20 (Roy 25.11, the 20-chapter campaign package): each is a file of js/campaign/, loaded when the story reaches it
 const CAMPAIGN_LAST = 20;
+// the chapters' names as their cards show them (prologue .. chapter 4; 5-20: the chapter's own title, campaign/chapter.js)
+const CH_NAMES = [L('פרולוג: היום שבו השמש נעצרה', 'Prologue: The Day the Sun Stood Still'), L('פרק 1: מקדש אתנה ללא פנים', 'Chapter 1: The Temple of Faceless Athena'),
+  L('פרק 2: דרך הגיבורים המתים', 'Chapter 2: The Road of Dead Heroes'), L('פרק 3: ממלכת האדס', 'Chapter 3: The Kingdom of Hades'), L('פרק 4: האי שאין ממנו חזרה', 'Chapter 4: The Island of No Return')];
 const CHAPTERS = ['prologue', 'ch1', 'ch2', 'ch3', 'ch4', ...Array.from({ length: CAMPAIGN_LAST - 4 }, (_, i) => 'ch' + (i + 5))];
 const AVENUE = [17.5, 22.5, 27.5, 32.5]; // the faceless statues between the road and the temple steps
 
@@ -1043,6 +1046,14 @@ export class Story {
     return this.g.checkpoint || off(S.home, S.sea + Math.PI, 2);
   }
   target() { return this.goal; }
+  // Roy 01.12 ("after chapter 3 it's not clear what to do"): the chapter she is in (0 prologue .. 20), and what the quests
+  // window's Story section shows: the chapter's name, the objective on the HUD now, where the chapter's goal is
+  chN() { return CHAPTERS.indexOf(this.ch); }
+  view() {
+    const n = this.chN(), g = this.g;
+    const name = n <= 4 ? CH_NAMES[Math.max(0, n)] : this.chTitle ? L(`פרק ${n}: ${this.chTitle.he}`, `Chapter ${n}: ${this.chTitle.en}`) : L(`פרק ${n}`, `Chapter ${n}`);
+    return { chapter: n, name, objective: g.ui?.objectiveText?.() || null, where: this.goal ? this.goal.name : null, marked: !!g.guideTarget?.() };
+  }
   trackerRows() { return []; }
   // the next destination: drives the map's gold star, the minimap and the on-screen arrow
   setGoal(p, name, chapter, sub) { this.goal = p ? { x: p.x, z: p.z, name, chapter, sub } : null; }
@@ -2561,7 +2572,7 @@ export class Story {
     });
     const lv = () => chapterFoe(2, 2);
     await this.beat('c3_ambush', async () => {
-      S.objective(L('המשיכי לרדת', 'Keep going down'));
+      S.objective(L('המשיכי לרדת במדרגות אל הטרטרוס', 'Keep going down the stairs into Tartarus')); // (Roy 01.12: where, not only which way)
       await reachOrPast(S, g, R.ambush, 9);
       S.objective(null);
       await S.say('V', L('ועדת קבלת פנים.', 'A welcoming party.'));
@@ -2602,7 +2613,7 @@ export class Story {
     // round 20 (Roy): one more stretch before Kampe, the hall where she kept the Titans: a stone hand in chains, a few
     // shades. A save already standing at Kampe's gate (from before this hall) walks through it on the way down anyway
     await this.beat('c3_chains', async () => {
-      S.objective(L('המשיכי אל מעמקי הטרטרוס', 'Go on into the depths of Tartarus'));
+      S.objective(L('המשיכי אל מעמקי הטרטרוס, אל אולם השלשלאות', 'Go on into the depths of Tartarus, to the hall of chains')); // (Roy 01.12)
       await reachOrPast(S, g, R.chains, 4.5, 6);
       S.objective(null);
       S.setCutscene(true);
@@ -2728,7 +2739,7 @@ export class Story {
         S.toast(L('קול מהאדמה. <b>האדס:</b> "בת תמותה, בואי לראות מה יש מתחת לאולם שלי." חזרי לשאול דרך השער.', 'A voice from the ground. <b>Hades:</b> "Mortal, come see what lies under my hall." Go back down through the gate.'), 12000);
         this.done.add('c3_call'); g.autosave();
       }
-      S.objective(L('חזרי לשאול דרך השער', 'Go back down through the gate'));
+      S.objective(L('חזרי לשאול דרך השער שבאי שאין ממנו חזרה', 'Go back down to the Underworld through the gate on the Island of No Return')); // (Roy 01.12)
       await S.until(() => g.world.realm?.id === 'underworld');
       S.objective(null);
     }

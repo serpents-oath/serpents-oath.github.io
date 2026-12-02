@@ -218,6 +218,10 @@ export const UI = {
   locked: { he: 'נעול', en: 'Locked' },
   active: { he: 'פעילות', en: 'Active' },
   completed: { he: 'הושלמו', en: 'Completed' },
+  storySec: { he: 'הסיפור', en: 'Story' }, // Roy 01.12: the quests window's Story section (ui.js storySection)
+  storyNow: { he: 'עכשיו:', en: 'Now:' },
+  storyOn: { he: 'הסיפור ממשיך כאן. הקשיבי למה שנאמר, וחפשי את הסימן המוזהב.', en: 'The story goes on here. Listen to what is said, and look for the gold mark.' },
+  storyMark: { he: 'הסימן המוזהב בעולם וכוכב הזהב במפה הקטנה מראים את הדרך.', en: 'The gold mark in the world and the gold star on the minimap show the way.' },
   reward: { he: 'פרס', en: 'Reward' },
   from: { he: 'מאת', en: 'From' },
   nothing: { he: 'עוד אין פה כלום', en: 'Nothing here yet' },

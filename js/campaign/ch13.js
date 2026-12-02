@@ -162,7 +162,7 @@ async function run(C) {
         ['V', L('מתחת למישור שהמבול הטביע. בית כלא שבנה מלך שלא רוצה שימצאו אותו.', 'Under the plain the flood drowned. A prison built by a king who does not want to be found.')],
       ]);
     });
-    await C.reach(PT.hall, 5, L('לכי אחרי אור המנורות', 'Follow the lamplight'));
+    await C.reach(PT.hall, 5, L('לכי אחרי אור המנורות אל אולם הבור', 'Follow the lamplight into the cistern hall'));
   });
 
   // ---- the gate that water holds: Roye

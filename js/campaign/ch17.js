@@ -285,7 +285,7 @@ async function run(C) {
   // ---- the thread that is not gold, and the vows nobody kept
   await C.beat('c17_thread', async () => {
     C.checkpoint('gardenIn');
-    await C.use(PT.oath, L('לבחון את החוט הכהה', 'Examine the dark thread'), L('חוט אחד בגן אינו מזהב', 'One thread in the garden is not gold'), 3);
+    await C.use(PT.oath, L('לבחון את החוט הכהה', 'Examine the dark thread'), L('חוט אחד בגן אינו מזהב: מצאי אותו ובחני אותו', 'One thread in the garden is not gold: find it and look closer'), 3);
     await C.scene(async () => {
       C.shot({ x: PT.oath.x - 1.4, z: PT.oath.z + .4, y: 1.8 }, 3.2, 2.2, 4.6, 1.4); S.music('omen');
       await S.talk([

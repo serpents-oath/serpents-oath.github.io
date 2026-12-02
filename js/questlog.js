@@ -17,13 +17,14 @@
 //    and onItem are wrapped here once, so every quest, the online jobs' too, is covered with no change to quests.js.
 // The quests' own data and flow stay in quests.js; this file only reads them (available(), stepsOf(), progressOf(), ...).
 import * as T from './terrain.js';
-import { t, LANG, NAMES } from './i18n.js';
+import { t, LANG, NAMES, UI } from './i18n.js';
 import { QUESTS, Quests } from './quests.js';
 import { ITEMS, iconFor } from './weapons.js';
 import { ARCHETYPES } from './npcs.js';
 import { actionKey } from './keys.js';
 import { makeDraggable, frontmost } from './winmgr.js';
 import { audio } from './audio.js';
+import { isOnline } from './mode.js';
 
 const L = (he, en, es) => ({ he, en, es: es ?? en });
 export const QX = {
@@ -218,7 +219,8 @@ export function installQuestLog(g, ui) {
     const qm = g.flags?.qmin; if (qm) for (const id of Object.keys(qm)) if (g.quests.done.has(id)) delete qm[id];
     if (!sel || !all.some((x) => x.id === sel)) { sel = all[0]?.id || null; if (!sel) phoneDet = false; }
     const sg = g.story?.target?.();
-    const s2 = JSON.stringify([LANG, sel, phoneDet, sg?.name ? t(sg.name) : '', act.map((x) => [x.id, t(x.text), x.progress, x.tracked, ui.questMin?.(x.id)]), av.map((x) => x.id), g.hero?.level]); // (distances follow on the next change: a list rebuilt as she walks would slip from under a finger)
+    const sv = !isOnline() && g.story?.view ? g.story.view() : null; // Roy 01.12: the campaign's Story section (story.js view()); none online
+    const s2 = JSON.stringify([LANG, sel, phoneDet, sg?.name ? t(sg.name) : '', sv ? [t(sv.name), sv.objective ? t(sv.objective) : '', sv.marked] : 0, act.map((x) => [x.id, t(x.text), x.progress, x.tracked, ui.questMin?.(x.id)]), av.map((x) => x.id), g.hero?.level]); // (distances follow on the next change: a list rebuilt as she walks would slip from under a finger)
     if (!force && s2 === sig) return; sig = s2;
     const focus = el.contains(document.activeElement) ? document.activeElement.dataset.q || document.activeElement.dataset.a || null : null;
     const scroll = el.querySelector('.qllist')?.scrollTop || 0, dscroll = el.querySelector('.qldet')?.scrollTop || 0;
@@ -237,7 +239,7 @@ export function installQuestLog(g, ui) {
     el.querySelector('.kk').innerHTML = key && key !== '—' ? `<kbd>${esc(key)}</kbd>` : '';
     const xb = el.querySelector('[data-a=close]'); xb.setAttribute('aria-label', t(QX.close)); xb.title = t(QX.close);
     const stk = el.querySelector('[data-a=showtk]'); stk.hidden = !ui.trackerShut?.(); stk.textContent = t(QX.showTk);
-    el.querySelector('.qllist').innerHTML = `
+    el.querySelector('.qllist').innerHTML = `${storySec(sv)}
           ${sg?.name ? `<div class="qlstory">${K.ico('star', 2)}<span><b>${tx(QX.story)}</b> ${tx(sg.name)}</span></div>` : ''}
           <h3 class="qlh">${tx(QX.active)}<span dir="ltr">${act.length}</span></h3>
           ${act.length ? act.map((x) => row(x, 'act')).join('') : `<p class="qlnone">${tx(QX.noActive)}</p>`}
@@ -251,6 +253,13 @@ export function installQuestLog(g, ui) {
     el.querySelector('.qllist').scrollTop = scroll; el.querySelector('.qldet').scrollTop = dscroll;
     if (focus) (el.querySelector(`[data-q="${CSS.escape(focus)}"]`) || el.querySelector(`[data-a="${CSS.escape(focus)}"]`))?.focus({ preventScroll: true });
     win?.clamp?.();
+  }
+  // Roy 01.12 ("after chapter 3 it's not clear what to do"): on top, the story's own task: the chapter, what to do now in
+  // plain words (the HUD's objective), and how the way is shown. The quests' lists below are as they were.
+  function storySec(s) {
+    if (!s) return '';
+    return `<div class="qlsec"><h3 class="qlh">${tx(UI.storySec)}</h3><div class="qlsbody"><b class="qlsch">${K.ico('star', 2)}<span>${tx(s.name)}</span></b>
+      <p class="qlsnow"><em>${tx(UI.storyNow)}</em> ${tx(s.objective || UI.storyOn)}</p>${s.marked ? `<p class="qlshint">${tx(UI.storyMark)}</p>` : ''}</div></div>`;
   }
   function detail(a, v) {
     const backBtn = `<button type="button" class="qlback" data-a="back"><span aria-hidden="true">←</span><span>${tx(QX.back)}</span></button>`; // (← at the left in every language, Roy 31.10)

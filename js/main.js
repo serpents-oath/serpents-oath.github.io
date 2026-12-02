@@ -977,7 +977,12 @@ g.overRoof = overRoof;
 let markers = null;
 function buildMarkers() { g.markers = markers = { goal: new GoalMark(), heads: new HeadMarks(8), dots: new TalkDots(14), trades: new TalkDots(8, { onTop: true }) }; }
 // a side quest V chose to follow takes the arrow; otherwise the story keeps it
-function objectiveTarget() { return g.markTarget || null; } // round 22: quests have their own yellow arrow (quests.js)
+function objectiveTarget() { return g.markTarget || storyGoal() || null; } // round 22: quests have their own yellow arrow (quests.js)
+// Roy 01.12 ("after chapter 3 I was lost"): from chapter 3 on, a chapter goal out in the open world (the way back into a
+// chapter's stage, the gate to the Underworld, Charon's boat, the shore under the gate) wears the same gold mark when no
+// step has its own. Campaign only; no new object a frame (the story's own goal is handed on)
+const STORY_GOAL_MARK = !isOnline();
+function storyGoal() { const s = g.story; return STORY_GOAL_MARK && s?.goal && !g.world.realm && s.chN() >= 3 ? s.goal : null; }
 const whoV = new THREE.Vector3();
 function updateMarkers(dt) {
   if (!markers) return;
@@ -2581,6 +2586,7 @@ function invData() {
     bar: input.touch ? undefined : barSlots(), // round 30: the places the bar shows (every bound skill)
     bindKeys: !input.touch, // round 23: BIND opens the keyboard window; the touch arc keeps the place picker
     quests: g.quests.list(),
+    story: !isOnline() && g.story?.view ? g.story.view() : null, // Roy 01.12: the quests window's Story section (campaign only)
     mounts: g.vehicles?.mountCollection?.() || null, // round 33: all nine mounts, owned or not (the satchel's Mounts section)
     bag: Object.fromEntries(SAT.BAG.tabs.map((k) => [k, { used: SAT.used(H, k), cap: SAT.cap(H, k), next: SAT.rowPrice(SAT.rows(H, k)) }])), // Roy 29.10: each tab's slots
     setStatus: setStatus(H), // round 33: the sets she wears (catalog.js): pieces, bonus %, next threshold, passive
