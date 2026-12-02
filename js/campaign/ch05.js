@@ -262,7 +262,7 @@ async function run(C) {
     await C.fight([{ type: 'hound', at: PT.orchard, dx: 2, dz: 4, level: l }, { type: 'hound', at: PT.orchard, dx: -3, dz: 2, level: l }, { type: 'boar', at: PT.orchard, dx: 0, dz: -2, level: l, delay: 1 }]);
     S.toast(L('<b>כתף ענבר בוהקת</b> מבשרת הסתערות בקו ישר. זוזי הצידה, או התגלגלי לרוחב הקו.', 'A <b>bright amber shoulder</b> means a charge down a straight line. Step aside, or roll across it.'), 8000);
     C.checkpoint('orchard');
-    await C.reach(PT.patrol2, 5, L('המשיכי בין החורבות', 'Go on through the ruins'));
+    await C.reach(PT.patrol2, 5, L('המשיכי בין החורבות אל הגורן הישנה', 'Go on through the ruins toward the old threshing floor'));
     await C.fight([{ type: 'boar', at: PT.patrol2, dx: -2, dz: -1, level: l }, { type: 'hound', at: PT.patrol2, dx: 2, dz: 0, level: l }, { type: 'hound', at: PT.patrol2, dx: 0, dz: 3, level: l, delay: .8 }, { type: 'boar', at: PT.patrol2, dx: 3, dz: -3, level: l, delay: 1.2 }]);
   });
   await C.beat('c5_courier', async () => {

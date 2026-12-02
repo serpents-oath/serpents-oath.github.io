@@ -228,7 +228,7 @@ async function run(C) {
     await reach(PT.stair, 3.4, L('עלי במדרגות אל הפסגה', 'Climb the stair to the summit'));
     await S.say('rain', L('עליתי בהן פעם אחת, יחף, עם גחלת בתוך קנה סוף. הן היו ארוכות יותר.', 'I climbed these once, barefoot, with a coal in a hollow reed. They were longer then.'));
     C.checkpoint('stair');
-    await reach(PT.gateH, 5, L('שער השעות', 'The Gate of Hours'));
+    await reach(PT.gateH, 5, L('המשיכי אל שער השעות', 'Go on to the Gate of Hours'));
     await S.say('V', L('הכלבים של הכס. גריפונים, ורוחות צפון.', "The throne's hounds. Gryphons, and north winds."));
     await C.fight([{ type: 'gryphon', at: PT.gateH, dx: -3, dz: -2, level: lv() }, { type: 'boread', at: PT.gateH, dx: 3, dz: -1, level: lv() }, { type: 'gryphon', at: PT.gateH, dx: 2, dz: -4, level: lv(), delay: 1 }, { type: 'boread', at: PT.gateH, dx: -2, dz: 2, level: lv(), delay: 1.6 }]);
     C.checkpoint('gateH');
@@ -370,7 +370,7 @@ async function run(C) {
     });
     // she goes to him: the last steps are hers
     AR.light.position.set(-.6, TOP + 13, -24.6); AR.lightK = .7; SKYK.want = .25; roye.hold = true;
-    S.objective(L('לכי אליו', 'Go to him'));
+    S.objective(L('לכי אל Roye', 'Go to Roye'));
     g.markTarget = { x: -.6, z: -23.2 }; await S.until(() => Math.hypot(p.pos.x + .6, p.pos.z + 23.4) < 2.3); g.markTarget = null; S.objective(null);
     await C.scene(async () => {
       S.face(p, roye.pos); S.face(roye, p.pos);

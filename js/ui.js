@@ -1431,6 +1431,7 @@ export function createUI(root) {
     if (who !== undefined) $('.who', b).textContent = label(NAMES[who]?.n ?? who);
   };
   let objTxt = null; // round 33: kept, so a change of the page language redraws it
+  ui.objectiveText = () => objTxt; // Roy 01.12: the quests window's Story section reads it
   ui.objective = (txt, quiet) => {
     const o = $('#objective', hud); objTxt = txt;
     o.innerHTML = txt ? `<b>${tx(UI.objective)}</b>${tx(txt)}` : '';
@@ -4223,9 +4224,19 @@ export function createUI(root) {
     if (!away) skPoll();
   }
   // ---- quests ----
+  // Roy 01.12: the campaign's Story section on top of the quests: the chapter, what to do now (inv.data.story,
+  // story.js view(); none online). The quests below it are as they were.
+  function storySection(s) {
+    if (!s) return '';
+    const now = s.objective || UI.storyOn;
+    return `<div class="qstory"><h4 class="qh">${tx(UI.storySec)}</h4><div class="qsbody"><b class="qsch">${ico('star', 1)}<span>${tx(s.name)}</span></b>
+      <p class="qsnow"><em>${tx(UI.storyNow)}</em> ${tx(now)}</p>
+      ${s.marked ? `<p class="qshint">${tx(UI.storyMark)}</p>` : ''}</div></div>`;
+  }
   function renderQuests() {
     const list = inv.data.quests; inv.cur = null;
-    if (!list.length) { inv.pane.innerHTML = `<div class="igrid">${voids(0)}${emptyBag(IX.noQuests)}</div>`; invFoot(0); return; }
+    const story = storySection(inv.data.story);
+    if (!list.length) { inv.pane.innerHTML = `${story}<div class="igrid">${voids(0)}${emptyBag(IX.noQuests)}</div>`; invFoot(0); return; }
     // one quest open at a time, in place (v31b: no side panel); '' = all closed
     if (inv.sel.quests !== '' && !list.some((q) => q.id === inv.sel.quests)) inv.sel.quests = (list.find((q) => q.tracked) || list.find((q) => !q.done) || list[0]).id;
     const act = list.filter((q) => !q.done).sort((a, b) => (b.tracked ? 2 : 0) + (b.main ? 1 : 0) - (a.tracked ? 2 : 0) - (a.main ? 1 : 0));
@@ -4233,7 +4244,7 @@ export function createUI(root) {
     const row = (q) => { const open = q.id === inv.sel.quests;
       return `<div class="qitem${open ? ' open' : ''}${q.done ? ' done' : ''}${q.main ? ' main' : ''}${q.tracked ? ' trk' : ''}"><button type="button" class="qrow" data-q="${esc(q.id)}" aria-expanded="${open}">
         ${ico(q.done ? 'check' : q.main ? 'star' : 'quest', 1)}<span class="qtt">${tx(q.title)}</span>${q.tracked ? `<span class="trkb">${tx(UI.tracked)}</span>` : q.progress != null ? `<em>${esc(q.progress)}</em>` : ''}</button>${open ? questDetail(q) : ''}</div>`; };
-    inv.pane.innerHTML = `<div class="qlist4">${act.length ? `<h4 class="qh">${tx(UI.active)}</h4>${act.map(row).join('')}` : ''}${fin.length ? `<h4 class="qh">${tx(UI.completed)}</h4>${fin.map(row).join('')}` : ''}</div>`;
+    inv.pane.innerHTML = `${story}<div class="qlist4">${act.length ? `<h4 class="qh">${tx(UI.active)}</h4>${act.map(row).join('')}` : ''}${fin.length ? `<h4 class="qh">${tx(UI.completed)}</h4>${fin.map(row).join('')}` : ''}</div>`;
     invFoot(act.length);
   }
   function questDetail(q) {

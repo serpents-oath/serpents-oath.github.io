@@ -3,6 +3,20 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-12-02 — Story guide: Story section in the quest windows, gold mark for chapter goals (Roy 01.12; branch `story-guide`)
+- **Story section (campaign only):** the quest log (U, `questlog.js storySec`) and the satchel's Quests tab (`ui.js storySection`)
+  now open with a Story block: the chapter's name (`story.js view()`, `CH_NAMES` for prologue-ch4, `story.chTitle` set by
+  `campaign/chapter.js` for 5-20), "Now:" the HUD objective (`ui.objectiveText()`), and a line that the gold mark / minimap star
+  lead. The quest lists below are unchanged (the existing "The story" line/row stays). Strings he/en in `i18n.js UI.story*`.
+- **Gold mark for chapter goals:** `main.js objectiveTarget()` falls back to the story's goal (`story.goal`) from chapter 3 on, in
+  the open world, when no step set `g.markTarget` (the way back into a chapter stage, the gate to the Underworld, Charon's boat,
+  the storm over the island). Same GoalMark object, no new draw call, no per-frame allocation. Never online (`isOnline()`).
+- **Objectives made concrete:** ch3 "Keep going down", "Go on into the depths of Tartarus", "Go back down through the gate";
+  chapter.js "Go back to where the story waits"; ch5 "Go on through the ruins"; ch13 "Follow the lamplight"; ch17 "One thread
+  ... is not gold"; ch18 "Clear the way for them", "The second line, by the door" (+ gold mark on the two fight spots);
+  ch19 "Climb the trail"; ch20 "The Gate of Hours", "Go to him".
+- **Tests:** see the hand-back (questmarks, quest_ui, campaign_play with an objective-coverage hook).
+
 ## 2026-11-28 — Prologue scenes and talking faces (Roy 27.11 list, items 1-5 and 7; branch `scenes-talk`)
 - **1, 2 (Roye's "crossed arms" in the yard and at the washing):** `story.js yardChores`: his hands mend the net each at its own
   end of the tear (the left hand was always sent to the far end: arms crossed); when the mending stops his upper-arm twist and

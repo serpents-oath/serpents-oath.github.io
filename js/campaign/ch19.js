@@ -183,7 +183,7 @@ async function run(C) {
         ['rain', L('הוא שם למעלה. אני מרגיש את האש נוטה אליו. כאילו היא זוכרת מאיזו יד היא יצאה.', "He's up there. I can feel the fire leaning toward him. As if it remembers whose hand it left.")],
       ]);
     });
-    await reach(PT.trail, 3.5, L('עלי בשביל', 'Climb the trail'));
+    await reach(PT.trail, 3.5, L('עלי בשביל במעלה ההר', 'Climb the trail up the mountain'));
     await S.say('V', L('נשרים. מהגזע שלו. הם שומרים על השביל.', 'Eagles. Of its line. They keep the trail.'));
     await C.fight([{ type: 'aethon', at: PT.shelf, dx: -2, dz: 3, level: lv() }, { type: 'aethon', at: PT.shelf, dx: 3, dz: 1, level: lv() }, { type: 'stoneborn', at: PT.shelf, dx: 0, dz: -3, level: lv(), delay: 1 }]);
   });

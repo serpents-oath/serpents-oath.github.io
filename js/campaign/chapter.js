@@ -33,6 +33,7 @@ export async function runChapter(story, S0, g, n) {
     story.setGoal(null); S0.toast(L('הפרק הבא יגיע בעדכון הקרוב. עד אז, העולם שלך.', 'The next chapter drops in the next update. Till then, the world is yours.'), 9000);
     return new Promise(() => {});
   }
+  story.chTitle = mod.title; // (Roy 01.12: the quests window's Story section names the chapter)
   const id = 'c' + n, p = g.player, W = g.world, done = (k) => story.done.has(k);
   mod.setup?.(g); installCBoss(g);
   const st = buildStage(g, { id, ...mod.stage(g) }), PT = st.points, here = st.here;
@@ -149,7 +150,7 @@ export async function runChapter(story, S0, g, n) {
   if (mod.open && !done(id + '_open')) { await mod.open(C); story.done.add(id + '_open'); g.autosave(); }
   const cp = () => PT[g.flags['cf_cp' + n]] || PT.start;
   const leaveUse = g.addInteract({ pos: PT.start, r: 2.4, h: 1.4, kind: 'quiet', label: L('לצאת מכאן (הסיפור יחכה)', 'Leave this place (the story waits here)'),
-    cond: () => here() && !g.storyFight && !g.cutscene && !C.busy, onUse: async () => { detach(); await st.leave(gate()); S0.objective(L('חזרי אל המקום שבו הסיפור מחכה', 'Go back to where the story waits')); story.setGoal(gate(), mod.title, n); } });
+    cond: () => here() && !g.storyFight && !g.cutscene && !C.busy, onUse: async () => { detach(); await st.leave(gate()); S0.objective(L(`חזרי אל הסימן המוזהב, שם הסיפור מחכה: פרק ${n}, ${mod.title.he}`, `Go back to the gold mark, where the story waits: Chapter ${n}, ${mod.title.en}`)); story.setGoal(gate(), mod.title, n); } });
   const backUse = g.addInteract({ pos: gate(), r: 3.2, h: 2, kind: 'story', label: L(`להמשיך: ${mod.title.he}`, `Continue: ${mod.title.en}`),
     cond: () => !W.realm && story.ch === 'ch' + n && !g.cutscene, onUse: async () => { await st.enter(cp(), { back: gate() }); attach(); story.setGoal(null); S0.objective(obj); if (mark) g.markTarget = mark; } });
   if (!here()) { await st.enter(cp(), { back: gate(), slow: true }); attach(); }
