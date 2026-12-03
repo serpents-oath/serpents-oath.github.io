@@ -191,8 +191,11 @@ const COMBAT_NUM = /^(dmg|crit|hurt|miss|burn|poison)\b/;
 // Roy 27.11 (item 12, CAMPAIGN ONLY): "no need to show DMG at all in the campaign, only the monsters' health bar": the campaign hides
 // these numbers always (as the dmgNums pref does); online they follow the pref as before
 const DMG_NUMS_OFF = !isOnline();
-const hideNum = (text, kind) => (DMG_NUMS_OFF || !pref('dmgNums')) && COMBAT_NUM.test(kind || 'dmg') && (typeof text === 'number' || /^[\d.,]+[kM]?$/.test(String(text)));
-g.floatAt = (pos, text, kind, h = 2, o) => { if (hideNum(text, kind)) return; const s = toScreen(pos.x, pos.y + h, pos.z); if (s) ui.floatText(s[0], s[1], text, kind === 'burn' || kind === 'poison' ? 'dmg' : kind, kind === 'burn' || kind === 'poison' ? { up: true, ...o } : o); }; // o.up: straight up, no drift (a skill's ticks, round 31)
+// Roy 03.12 (green numbers when a monster hits her): a FOE's own heal ('+12' over its head when it drinks her life, or a healer
+// mends its pack; callers pass o.foe) is a combat number over the foe, not her healing: with the numbers off (the whole campaign,
+// or the pref online) it hides with the blows, so no green number shows where her red one is hidden. Her own heals still show.
+const hideNum = (text, kind, o) => (DMG_NUMS_OFF || !pref('dmgNums')) && (COMBAT_NUM.test(kind || 'dmg') && (typeof text === 'number' || /^[\d.,]+[kM]?$/.test(String(text))) || (o?.foe === true && kind === 'heal' && /^\+?[\d.,]+[kM]?$/.test(String(text))));
+g.floatAt = (pos, text, kind, h = 2, o) => { if (hideNum(text, kind, o)) return; const s = toScreen(pos.x, pos.y + h, pos.z); if (s) ui.floatText(s[0], s[1], text, kind === 'burn' || kind === 'poison' ? 'dmg' : kind, kind === 'burn' || kind === 'poison' ? { up: true, ...o } : o); }; // o.up: straight up, no drift (a skill's ticks, round 31)
 g.shake = (s) => { if (s > .12) rumble(Math.min(1, s * 1.6), 70 + Math.min(.6, s) * 300); return (g.cam.shake = Math.max(g.cam.shake, s)); }; // (Roy 05.11: the controller rumbles with a heavy blow, gamepad.js)
 // round 33 (SHIP): an impact jolt (the Kraken's arm on the deck): the frame is knocked down and rings out in a few quick,
 // damped bounces, instead of the random jitter. No shake setting exists; a 'reduce motion' system preference softens it

@@ -546,7 +546,7 @@ const FOES = {
       } else if (S.ph === 'go') {
         if (rush(e, S, dt, 12, .55, () => {
           const r = hurtV(e, 1.1);
-          if (r === true) { const heal = e.dmg * .7; e.hp = Math.min(e.maxHp, e.hp + heal); g.floatAt?.(e.pos, '+' + Math.round(heal), 'heal', e.T.height); sfx('ward_drain', 'magic'); g.fx.spawn(tmp.set(p.pos.x, p.pos.y + 1.1, p.pos.z), 12, { colors: ['#c8323c', '#c8faff'], speed: 2.5, life: .5, gravity: -1 }); S.drank = true; }
+          if (r === true) { const heal = e.dmg * .7; e.hp = Math.min(e.maxHp, e.hp + heal); g.floatAt?.(e.pos, '+' + Math.round(heal), 'heal', e.T.height, { foe: true }); sfx('ward_drain', 'magic'); g.fx.spawn(tmp.set(p.pos.x, p.pos.y + 1.1, p.pos.z), 12, { colors: ['#c8323c', '#c8faff'], speed: 2.5, life: .5, gravity: -1 }); S.drank = true; }
         }) || S.hit) { S.ph = S.drank ? 'latch' : 'rec'; S.t = 0; }
       } else if (S.t >= (S.ph === 'latch' ? .45 : .6)) e.endSp();
     },

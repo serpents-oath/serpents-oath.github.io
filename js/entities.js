@@ -34,6 +34,7 @@ import { MP_REGEN_PCT } from './vitals.js'; // Roy 08.11: max health and mana by
 import { applyDot, dotTicks } from './dotticks.js'; // dmg155 (Roy 13.11): a damage-over-time in 4 ticks, one every half second
 
 const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3();
+const FOE_HEAL = { foe: true }; // Roy 03.12: a foe's own heal number (main.js hideNum: hidden with the blows when the numbers are off)
 const MISS_WORD = { word: 'MISS' }; // dmgfont (Roy 19.11): her blow that misses a monster far above her: the orange MISS word (ui.js floatText, js/dmgfont.js)
 let COL_T = 0; // Roy 07.11: each foe's own key for its columns of numbers (ui.js floatText col.t)
 // the states whose ground telegraph (this.tele) stays up; any other state takes it down
@@ -1207,7 +1208,7 @@ export class Enemy extends Actor {
   // what a blow that lands on her brings with it: a drink of her life, a snare
   onHitV(v, o = {}) {
     const T = this.T, g = this.g;
-    if (T.drain) { const h = Math.round(this.dmg * T.drain); this.hp = Math.min(this.maxHp, this.hp + h); g.floatAt?.(this.pos, '+' + h, 'heal', T.height); g.fx.spawn(tmp.set(v.pos.x, v.pos.y + 1.1, v.pos.z), 8, { colors: ['#c8323c', '#ffb0b0'], speed: 2, life: .5, gravity: -1 }); }
+    if (T.drain) { const h = Math.round(this.dmg * T.drain); this.hp = Math.min(this.maxHp, this.hp + h); g.floatAt?.(this.pos, '+' + h, 'heal', T.height, FOE_HEAL); g.fx.spawn(tmp.set(v.pos.x, v.pos.y + 1.1, v.pos.z), 8, { colors: ['#c8323c', '#ffb0b0'], speed: 2, life: .5, gravity: -1 }); }
     if (T.snare && v.slowBy) v.slowBy(T.snare[0], T.snare[1], T.snare[2]);
   }
   // a healer (a maenad's thyrsus): the worst-hurt of its own near it (itself too) knits up; a green ring shows it
@@ -1217,7 +1218,7 @@ export class Enemy extends Actor {
     for (const e of g.enemies) { if (e.dead || e.hidden || e.boss || Math.hypot(e.pos.x - this.pos.x, e.pos.z - this.pos.z) > (H.r ?? 8)) continue; const k = e.hp / e.maxHp; if (k < bk) { bk = k; best = e; } }
     if (!best) { this.healCd = 1.5; return; }
     const n = Math.round(best.maxHp * (H.k ?? .2)); best.hp = Math.min(best.maxHp, best.hp + n);
-    g.floatAt?.(best.pos, '+' + n, 'heal', best.T.height); sfx('skill_heal', 'magic', { vol: .45 });
+    g.floatAt?.(best.pos, '+' + n, 'heal', best.T.height, FOE_HEAL); sfx('skill_heal', 'magic', { vol: .45 });
     g.skillFx?.ring?.(best.pos, { r0: .3, r1: 1.6, color: H.color || '#8fe05a', life: .5 });
     g.fx.spawn(tmp.set(best.pos.x, best.pos.y + 1, best.pos.z), 10, { colors: [H.color || '#8fe05a', '#ffffff'], speed: 1.5, life: .6, gravity: -3 });
   }

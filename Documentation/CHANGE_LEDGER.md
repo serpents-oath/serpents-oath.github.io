@@ -3,6 +3,12 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-12-03 — Foe heals no longer show green where her red number is hidden (Roy 03.12; branch `dmgcolor`)
+- **Asked (Roy 03.12):** "sometimes when monsters hit her it takes her health but shows GREEN numbers instead of RED; make sure the DMG number system works."
+- **Cause:** a drain monster (strix, leech/pounce kinds, ...) that lands a blow calls `Enemy.onHitV`, which floated its OWN heal `+N` as kind `heal` (green) over itself at the same instant. `main.js hideNum` hides only the combat kinds (dmg/crit/hurt/miss/burn/poison), so in the campaign (Roy 27.11: no damage numbers) and online with the dmgNums pref off, her red `hurt` number was hidden and the monster's green number stayed: a hit that costs health showing only green. A healer's pack heal (`healPack`) and the underworld drainer (`underfoes.js`) did the same.
+- **Change:** those three foe-heal floats pass `{ foe: true }`; `hideNum` hides a numeric `heal` with `o.foe` when numbers are off (campaign / pref). Her own heals, EXP, words and every visual style are unchanged; online with numbers on still shows the foe's green heal over the foe and her red blow. All other kinds/colours audited (hurt = glyph row b, which is the sheet's red row, `.ft.hurt` red; guard pass-through stays the grey `miss`; no pooled elements: each number is a fresh span). No combat maths touched. Shared code: online with the pref off also hides foe heals.
+- **Verified:** `tests/dmg_numbers.mjs` (every hero-damage and heal source, campaign-hidden rule).
+
 ## 2026-12-03 — Campaign skills spread over the levels (Roy 03.12; campaign only)
 - **Asked (Roy 03.12):** "the campaign's skills should be more graded: almost everything opens at level 10 at the start; one skill every few levels."
 - **Cause:** `campv4.js` gave every skill `lockLvl: 10`, so every skill she owned opened at level 10 (the data's campaign level only set its power).
