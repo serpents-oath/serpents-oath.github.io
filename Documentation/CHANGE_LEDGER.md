@@ -3,6 +3,13 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-12-03 — A magical sound for entering the game (Roy 03.12; branch `magicsfx`; campaign + online)
+- **Asked (Roy 03.12):** "the sound of entering the game, from the home screen and in ONLINE from the character select, sounds like a door opening; make it more magical."
+- **Found:** online `sanctuary.js enter()` played `door_temple` (the bronze temple door). The campaign home (`home.js enterWorld`) played no entering sound at all (only the veil and music).
+- **Change:** new synthesized SFX `enter_world` (`audio.js`, next to `portal_enter`): a rising pentatonic bell run over an airy filtered-noise swell, a high chord bloom and a few sparkles, ~1.2 s, nothing under ~500 Hz, same sfx bus (mute / volume / reduce settings apply). Played once in `home.js enterWorld` (New Game, Continue, the hold-to-delete restart; guarded by `st.leaving`) and in place of `door_temple` in `sanctuary.js enter()`. `?oldenter=1` brings the old behaviour back (online: the temple door, campaign: silence). Nothing else changed; no audio files added.
+- **Perf:** one-shot, played at a button press (about 20 short oscillators for 1.2 s); no per-frame work, no draw calls.
+- **Verified:** OfflineAudioContext render and the page test `tests/enter_cue.mjs` (see the hand-back for numbers).
+
 ## 2026-12-03 — Campaign skills spread over the levels (Roy 03.12; campaign only)
 - **Asked (Roy 03.12):** "the campaign's skills should be more graded: almost everything opens at level 10 at the start; one skill every few levels."
 - **Cause:** `campv4.js` gave every skill `lockLvl: 10`, so every skill she owned opened at level 10 (the data's campaign level only set its power).
