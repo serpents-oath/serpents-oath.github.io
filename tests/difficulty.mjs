@@ -71,9 +71,10 @@ const R = await C.page.evaluate(async () => {
   for (const id of TIERS) { g.camp = CD.ctxFor(id); out.out[id] = dealt(dummy); }
   dummy.dead = true;
   // ---- D12 boss max HP and D13 live wind-up/recovery on a spawned boss (the Bronze Hound)
-  out.hasDef = !!CB.DEFS.c5_hound;
+  out.hasDef = !!CB.DEFS.c5_hound; CB.installCBoss(g); out.enemyClass = g.enemyClass?.c5_hound?.name || null;
   out.hp = {}; out.wind = {}; out.rec = {}; out.bossOut = {};
   const mkb = (id) => { const e = g.spawnEnemy('c5_hound', p.pos.x + 60, p.pos.z + 60, { level: 40, story: true, frozen: true }); return e; };
+  if (out.hasDef) {
   g.camp = null; const b = mkb(); out.hp.none = b.maxHp; const baseHp = b.maxHp; b.dead = true;
   for (const id of TIERS) {
     g.camp = CD.ctxFor(id); const e = mkb(); out.hp[id] = e.maxHp;
@@ -83,6 +84,7 @@ const R = await C.page.evaluate(async () => {
     e.dead = true;
   }
   out.baseHp = baseHp;
+  }
   // ---- D14 one application: a burning tick and a reflected blow go through Enemy.damage once each
   g.camp = CD.ctxFor('titan'); const t2 = mk('wolf'); t2.hp = t2.maxHp = 1e7; const h0 = t2.hp; t2.damage(100, p.pos, { noLevel: true, tick: true }); out.dot = h0 - t2.hp; t2.dead = true;
   // ---- D15 variants: all 16 definitions, wind >= .85 per stage, an adv and an ext each
@@ -94,10 +96,12 @@ const R = await C.page.evaluate(async () => {
     }
   }
   // the applied tables: HERO/MORTAL none, DEMIGOD adv only, TITAN adv + ext; the shared definition untouched
+  if (out.hasDef) {
   const D = CB.DEFS.c5_hound, keys0 = Object.keys(D.attacks).join();
   const ah = VA.applyVariants('c5_hound', D, CD.ctxFor('hero')), am = VA.applyVariants('c5_hound', D, CD.ctxFor('mortal')), ad = VA.applyVariants('c5_hound', D, CD.ctxFor('demigod')), at = VA.applyVariants('c5_hound', D, CD.ctxFor('titan'));
   out.apply = { hero: ah, mortal: am, dem: ad && { adv: ad.adv, ext: ad.ext }, tit: at && { adv: at.adv, ext: at.ext }, shared: Object.keys(D.attacks).join() === keys0 };
   out.stageAtk = { hero: Object.keys(mkbAtk(CD.ctxFor('hero'))), dem: Object.keys(mkbAtk(CD.ctxFor('demigod'))), tit: Object.keys(mkbAtk(CD.ctxFor('titan'))) };
+  }
   function mkbAtk(c) { g.camp = c; const e = mkb(); const a = e.atk; e.dead = true; return a; }
   // ---- D01..D08 saves (campaign page: real localStorage on this origin)
   g.camp = real;
@@ -156,8 +160,8 @@ const near1 = (a, b) => near(a, b, 1e-6 * Math.max(1, Math.abs(b)));
   ok('D14 a tick is scaled once by Enemy.damage (titan .7)', near1(R.dot, 100 * .7), R.dot);
 }
 ok('D15 variants: 16 definitions, each an adv and an ext, every stage >= .85 s', R.vIds.length === 16 && R.vBad.length === 0, R.vBad.length ? R.vBad : R.vIds);
-ok('D15 HERO and MORTAL get no variants, DEMIGOD adv only, TITAN adv + ext, shared table untouched', R.apply.hero === null && R.apply.mortal === null && R.apply.dem.adv && !R.apply.dem.ext && R.apply.tit.adv && R.apply.tit.ext && R.apply.shared, R.apply);
-ok('D15 the boss on the page reads the tier table', R.stageAtk.tit.length > R.stageAtk.dem.length && R.stageAtk.dem.length > R.stageAtk.hero.length, R.stageAtk);
+ok('D15 HERO and MORTAL get no variants, DEMIGOD adv only, TITAN adv + ext, shared table untouched', R.apply?.hero === null && R.apply?.mortal === null && R.apply?.dem.adv && !R.apply?.dem.ext && R.apply?.tit.adv && R.apply?.tit.ext && R.apply?.shared, R.apply);
+ok('D15 the boss on the page reads the tier table', R.stageAtk?.tit.length > R.stageAtk?.dem.length && R.stageAtk?.dem.length > R.stageAtk?.hero.length, R.stageAtk);
 ok('D15 the four story bosses have tier hooks', ['js/boss.js', 'js/isle_foes.js', 'js/ferry.js', 'js/story.js'].every((f) => /camp/.test(readFileSync(`${ROOT}/${f}`, 'utf8'))));
 ok('D01 each tier persists with a locked record and a mirror before any play', T.every((id) => R.d01[id].ok && R.d01[id].stored === id && R.d01[id].locked === true && R.d01[id].mirror === id), R.d01);
 ok('D02 a failed write: an error, nothing stored, a retry succeeds', R.d02.failOk === false && !!R.d02.failErr && R.d02.stored == null && R.d02.retryOk && R.d02.stateAfter === 'ok', R.d02);
