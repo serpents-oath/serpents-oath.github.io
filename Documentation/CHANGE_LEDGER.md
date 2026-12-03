@@ -3,6 +3,12 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-12-03 — Campaign skills spread over the levels (Roy 03.12; campaign only)
+- **Asked (Roy 03.12):** "the campaign's skills should be more graded: almost everything opens at level 10 at the start; one skill every few levels."
+- **Cause:** `campv4.js` gave every skill `lockLvl: 10`, so every skill she owned opened at level 10 (the data's campaign level only set its power).
+- **Change:** `lockLvl` is now the skill's own campaign level (never under 10), and `campv4data.js` spreads the 30 skills one per level or two from 10 to 36 (Bronze Aegis 10, Bronze Thrust 11, Lion's Leap 12 ... Spiral Cataclysm 36), the last ultimates unchanged at 40/45/60. The gift/lesson order follows the story (ch2 gifts 14-16, ch3 19-21, ch4 25). Power per skill follows its level as before (`tierK`). Online untouched.
+- **Verified:** in the page (lvl=20): the 30 skills' lockLvl = their levels, 0 page errors.
+
 ## 2026-12-02 — Story guide: Story section in the quest windows, gold mark for chapter goals (Roy 01.12; branch `story-guide`)
 - **Story section (campaign only):** the quest log (U, `questlog.js storySec`) and the satchel's Quests tab (`ui.js storySection`)
   now open with a Story block: the chapter's name (`story.js view()`, `CH_NAMES` for prologue-ch4, `story.chTitle` set by

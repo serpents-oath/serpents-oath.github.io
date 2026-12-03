@@ -44,7 +44,7 @@ export async function installCampV4(g) {
     const d = a.e, ult = r.cat === 'ULTIMATE';
     // the entry as the campaign's Path of Ascent writes one (skillcat.js): k and mana by its campaign level, a v4 ultimate's own cooldown
     const e = { ...d, id, lvl: R0.lvl, name: r.name, desc: d.desc, budget: d.budget ?? +budgetOf(d).toFixed(3), slot: ult ? 'ult' : 'job', seg: 0, crowdK: 1,
-      ready: true, node: { req: [] }, vfx: 'vfx_' + id, sfx: 'sfx_' + id, icon: 'icon_' + id, lockLvl: 10, lvlWas: R0.lvl };
+      ready: true, node: { req: [] }, vfx: 'vfx_' + id, sfx: 'sfx_' + id, icon: 'icon_' + id, lockLvl: Math.max(10, R0.lvl), lvlWas: R0.lvl };
     e.k = tierK(R0.lvl); e.mana = r.passive ? 0 : manaFor(e); e.cdS = fixedCd(id) ?? (d.cd || .01);
     if (ult) e.ult = Math.max(1, r.tier);
     const s = toSkill(e);
