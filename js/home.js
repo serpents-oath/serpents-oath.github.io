@@ -451,7 +451,7 @@ export function createHome(root, opts) {
   }
   // Roy 19.11 (no loading screen: fade out, fade in): into the world, the home screen first fades out to black (opts.veil,
   // main.js); nothing on it answers meanwhile
-  async function enterWorld(fn) { if (st.leaving) return; st.leaving = true; try { await opts.veil?.(); } finally { finish(fn); } }
+  async function enterWorld(fn) { if (st.leaving) return; st.leaving = true; opts.sfx?.('enter_world', .8); /* Roy 03.12: the magical entering cue */ try { await opts.veil?.(); } finally { finish(fn); } }
   function finish(fn) { removeEventListener('keydown', onKey, true); removeEventListener('keyup', onKeyUp, true); removeEventListener('pointerup', holdStop); removeEventListener('resize', fit); el.remove(); fn(); }
   scene.addEventListener('submit', (e) => { e.preventDefault(); submit(); });
   scene.addEventListener('input', (e) => { e.target.closest('.fld')?.classList.remove('bad'); });

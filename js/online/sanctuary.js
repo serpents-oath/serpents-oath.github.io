@@ -500,7 +500,7 @@ export function openSanctuary(root, opts) {
   function enter() {
     const ch = cur(); if (!ch || st.busy || st.del) return;
     lastSet(uid(), ch.id);
-    opts.sfx?.('door_temple', .8); setNote(ot('entering'), '');
+    opts.sfx?.('enter_world', { vol: .8, old: 'door_temple' }); setNote(ot('entering'), '');
     st.busy = true; scene.querySelectorAll('button').forEach((b) => { b.disabled = true; });
     stage.classList.add('leaving'); opts.veil?.(); // Roy 19.11: fading out to black meanwhile (no loading screen; main.js veilOut)
     setTimeout(() => finish(() => opts.onEnter?.(ch)), still ? 0 : 450);

@@ -1236,6 +1236,21 @@ const SFX = {
     A.tone(t, { fc: [[0, 110], [.8, 220]], a: .3, d: .5, v: .25 });
     A.nz(t + .95, { type: 'lowpass', f: 900, a: .01, d: .4, v: .4 }); A.pl(t + .95, 93, .25);
   } },
+  // Roy 03.12: "the sound of entering the game (home screen, and online from the character select) sounds like a door
+  // opening; make it more magical". One cue for both (campaign + online): a shimmering rising pentatonic glissando of
+  // soft bells over an airy swell, a bloom of a high chord and a few sparkles, ~1.2 s, nothing under ~500 Hz.
+  // ?oldenter=1 brings the old one back to compare (online: o.old, the temple door; the campaign had none: silence).
+  enter_world: { rv: .7, f(A, t, o) {
+    if (OLD_ENTER) { if (o.old && SFX[o.old]) SFX[o.old].f(A, t, o); return; }
+    A.nz(t, { type: 'bandpass', q: 1.2, fc: [[0, 900], [.7, 5200]], a: .5, h: .1, d: .5, v: .12 });
+    A.tone(t, { fc: [[0, 620], [.75, 2600]], a: .3, h: .2, d: .35, v: .06 });
+    [523.3, 659.3, 784, 987.8, 1174.7, 1568].forEach((f, i) => {
+      A.tone(t + i * .075, { fc: [[0, f * .97], [.05, f]], a: .008, d: .5, v: .1 });
+      A.tone(t + i * .075, { f: f * 2.003, a: .006, d: .3, v: .03 });
+    });
+    [1046.5, 1318.5, 1568, 2093].forEach((f) => A.tone(t + .55, { f, a: .05, h: .1, d: .45, v: .05, am: [6, .25] }));
+    [3136, 3951, 4699, 3520, 5274].forEach((f, i) => A.tone(t + .4 + i * .12, { f, a: .003, d: .16, v: .03 }));
+  } },
   portal_exit: { rv: .8, f(A, t) {
     A.nz(t, { type: 'bandpass', q: 2.5, fc: [[0, 3200], [.8, 300]], a: .1, d: .7, v: .7 });
     [440, 659.3, 880, 1108.7, 1318.5, 1760].forEach((f, i) => A.tone(t + i * .04, { fc: [[0, f * 2], [.9, f]], a: .05, h: .2, d: .7, v: .035, am: [7, .5] }));
@@ -2047,6 +2062,8 @@ const GRP_MAX = { mon: 4, mstep: 5, skhit: 3, chat: 3 };
 export const SFX_NAMES = ['step', ...Object.keys(SFX)];
 export const addSfx = (name, def) => { SFX[name] = def; }; // round 30: sounds defined by other modules (mounts.js)
 // round 22: the doors audio.door(kind, open) knows, and other names for them
+// Roy 03.12: ?oldenter=1 = the old entering sound (see SFX.enter_world)
+const OLD_ENTER = typeof location !== 'undefined' && /[?&]oldenter=1(&|$)/.test(location.search || '');
 export const DOOR_KINDS = ['house', 'temple', 'gate', 'stone', 'bars', 'iron', 'cave', 'lock', 'cart'];
 export const DOOR_ALIAS = { wood: 'house', wooden: 'house', home: 'house', inn: 'house', shop: 'house', bronze: 'temple', shrine: 'temple', palace: 'temple', fort: 'gate', town: 'gate',
   arena: 'bars', portcullis: 'bars', grate: 'bars', cell: 'bars', cage: 'bars', underworld: 'iron', hades: 'iron', vault: 'stone', tomb: 'stone', rock: 'stone', mural: 'stone',
