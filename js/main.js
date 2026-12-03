@@ -36,7 +36,8 @@ import { installSound } from './sound.js'; // round 33: the sound director (musi
 import { display, initDisplay } from './display.js';
 import { setLang, resolveLang, t, UI, LANG } from './i18n.js';
 import { makeV, makeStatue, animateRig, box, tcyl, ball, mat, stowWeapons, sweepOf } from './models.js';
-import { save, cloudReady, loadSlots, deleteSlot, setActiveSlot, activeSlot, player, slotThumb, saveThumb, storeLang } from './save.js'; // v31b: three save slots
+import { save, cloudReady, loadSlots, deleteSlot, setActiveSlot, activeSlot, player, slotThumb, saveThumb, storeLang, chooseDifficulty, difficultyState } from './save.js'; // v31b: three save slots
+import { ctxFor, validRecord } from './campdiff.js'; // Roy 03.12: the campaign's difficulty (g.camp: the tier's context, set by this page's campaign starts only)
 import { createHome, areaOf } from './home.js'; // v31b: the home screen (Roy's pick 25.10: option 2, Night Harbour)
 import { isOnline } from './mode.js'; // v31b: the launcher's BETA ONLINE
 import { installOnlineStats } from './online/stats.js'; // BETA ONLINE Phase E: stat points and the O window (installed below, online only)
@@ -3048,7 +3049,7 @@ function titleUpdate(dt) {
 // slot, or (three saves) which one to delete and a second "cannot be undone"; Settings is the game's own settings window.
 // The language is not chosen here (the launcher's, v31b-lang); no "press any button" step (audio.js wakes on the first gesture).
 function showTitle() {
-  g.state = 'title'; buildTitle();
+  g.state = 'title'; buildTitle(); g.camp = null; // (Roy 03.12: no tier carries over from a campaign start)
   audio.init(); audio.play('home', { fade: 2.5 });
   ui.pauseBtn.setAttribute('aria-label', t(isOnline() ? UI.settings : UI.paused)); // nopause: online the button opens settings that don't pause
   const pl = player(); // the player's music / sound choices (an old save's are moved here by loadSlots)
@@ -3086,8 +3087,9 @@ function homeOpts(extra = {}) {
     canQuit: !!window.soShell?.launcher, // the desktop app only (a browser tab cannot close itself)
     onQuit: () => { try { window.close(); } catch { /* */ } },
     veil: veilOut, // Roy 19.11: the home screen fades out to black before the world loads (see loadingScreen)
+    chooseDifficulty, // Roy 03.12: home.js's selector writes the permanent choice through the save repository (save.js), nowhere else
     onPlay: (n, data) => { setActiveSlot(n); ensureTouch(); startSlot(data); },
-    onNew: (n) => { setActiveSlot(n); ensureTouch(); startSlot(null); },
+    onNew: (n, rec) => { setActiveSlot(n); ensureTouch(); startSlot(null, rec); },
     ...extra,
   };
 }
@@ -3115,6 +3117,7 @@ async function showSanctuary(n = {}) {
 }
 // the character's row and skills from the server, made into the save the game starts from (js/online/play.js)
 async function startOnline(id) {
+  g.camp = null; // Roy 03.12: the campaign's difficulty never reaches online (campdiff.js)
   // (Roy, v42: "after choosing a character the temple shows from the inside for a moment, before the loading screen") the
   // select screen has just gone (sanctuary.js finish) and the server calls below take a moment; the loading screen goes up
   // now, in the same task, so the title's 3D scene behind the select is never seen. startGame keeps it; an error takes the
@@ -3146,8 +3149,13 @@ async function startOnline(id) {
   await startGame(sv);
 }
 // a slot's journey (or a new one), with the player's own keys and the cards already read
-async function startSlot(data) {
+async function startSlot(data, rec) {
   const pl = player(), mine = { keys: pl.keys, howSeen: pl.howSeen, skillHowSeen: pl.skillHowSeen };
+  // Roy 03.12 (campaign difficulty): the tier is this slot's own saved one (a new journey: the one just confirmed). The home screen
+  // never lets a save without a valid, locked choice get here; if one does, nothing starts (no silent default).
+  const dr = data ? data.campaignDifficulty : rec, c = validRecord(dr) && (!data || difficultyState(data).state === 'ok') ? ctxFor(dr.id) : null;
+  if (!c) { console.warn('[difficulty] no valid saved difficulty: the game does not start'); return showTitle(); }
+  g.camp = c;
   g.playTime = data?.pt || 0;
   await startGame(data ? { ...data, ...mine } : mine);
   if (!data) autosave(); // the new journey takes its slot at once
@@ -3437,6 +3445,8 @@ if (qs.get('play')) {
   // &gear=id,id,...: wear these pieces (the lvl test hero owns every piece)
   if (sv.hero) { sv.hero.gearOwned = Object.keys(GEAR); if (qs.get('gear')) sv.hero.gear = Object.fromEntries(qs.get('gear').split(',').filter((id) => GEAR[id]).map((id) => [GEAR[id].slot, id])); }
   g.noSave = !!qs.get('nosave');
+  // Roy 03.12 (dev / tests, campaign only, never on a save): ?diff=mortal|hero|demigod|titan runs this page at that tier; without it the dev start has no tier (the baseline)
+  if (!isOnline() && g.noSave && qs.get('diff')) g.camp = ctxFor(qs.get('diff'));
   if (!g.noSave) sv.keys = player().keys; // the dev start still keeps the player's own keys
   if (!g.noSave && !activeSlot()) g.noSave = true; // (and saves only into a slot already chosen on the home screen)
   startGame(sv);

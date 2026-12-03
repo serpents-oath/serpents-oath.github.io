@@ -664,6 +664,11 @@ export class Player extends Actor {
     // Never for a blow that must land (pierce), a sting (tick) or a marked attack on the ground (ground: run from it instead)
     if (g.jobs && !o.pierce && !o.tick && !o.ground) { const ev = g.jobs.evade(from, o); if (ev) { g.floatAt?.(this.pos, ev, 'miss', 2.4); return false; } } // (false: as a roll through it, nothing lands)
     this.calmT = 0;
+    // Roy 03.12 (campaign difficulty, campdiff.js; g.camp is set by the campaign's page only, so online and the dev starts without a tier
+    // run the line below as nothing): once per blow, by its source (o.cat: 'boss', else a regular monster), before her guard and the
+    // sets' protections. A pierce blow is a story or lethal one (the knights' red, the sea): never scaled. The Riposte line above
+    // already sent back the unscaled blow, so a reflected blow is scaled only by Enemy.damage's own side.
+    if (g.camp && !o.pierce) amount *= g.camp.inK[o.cat || 'reg'] ?? 1;
     amount *= 1 - this.hero.stats.guard;
     amount *= 1 - Math.min(.9, this.hero.temp?.ward || 0); // round 31: Hera's Blessing halves every blow on top of her guard
     if (g.items) amount = g.items.hurt(amount, from); // round 33: the worn sets' and the weapon family's protections (passives.js)
@@ -713,7 +718,7 @@ export class Player extends Actor {
 
 // a patch of burning (or poisoned, or freezing) ground a monster leaves: a glow on the floor that bites whoever stands in it
 const PATCH_MAT = new Map();
-export function burnPatch(g, x, z, r, dmg, color = '#ff6a1a', life = 2.6) {
+export function burnPatch(g, x, z, r, dmg, color = '#ff6a1a', life = 2.6, cat) { // (cat: the patch's owner's damage category, campdiff.js: a boss's patch hurts as a boss's blow)
   const y = g.world.ground(x, z), realm = g.world.realm;
   if (!PATCH_MAT.has(color)) PATCH_MAT.set(color, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: .5, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
   const m = new THREE.Mesh(new THREE.CircleGeometry(r, 18), PATCH_MAT.get(color).clone());
@@ -725,7 +730,7 @@ export function burnPatch(g, x, z, r, dmg, color = '#ff6a1a', life = 2.6) {
     m.material.opacity = Math.min(1, (life - t) * 1.2) * (.45 + Math.sin(t * 13) * .1);
     if (Math.random() < .4) g.fx.spawn(tmp.set(x + (Math.random() - .5) * r * 1.6, y + .2, z + (Math.random() - .5) * r * 1.6), 1, { colors: [color, '#ffffff'], speed: 1, gravity: -2.5, life: .5, size: .11 });
     const v = g.player;
-    if (tick <= 0 && v && !v.dead && Math.hypot(v.pos.x - x, v.pos.z - z) < r + v.radius * .5) { tick = .5; v.damage(dmg, { x, y, z }, { tick: true }); } else if (tick <= 0) tick = .1;
+    if (tick <= 0 && v && !v.dead && Math.hypot(v.pos.x - x, v.pos.z - z) < r + v.radius * .5) { tick = .5; v.damage(dmg, { x, y, z }, { tick: true, cat }); } else if (tick <= 0) tick = .1;
     return true;
   } });
 }
@@ -966,6 +971,7 @@ export class Enemy extends Actor {
     // round 33 (spec 8): the night is no longer baked in here: it is a layer on top (monsterdb.js nightTick, from finish), on and off with the clock
     const S = scaleMonster(T, this.level, false, this.elite, opts.story || opts.boss ? 0 : g.hero?.kills || 0, bossy);
     this.hp = this.maxHp = HP_MUL === 1 ? S.hp : Math.round(S.hp * HP_MUL); this._dmg = S.dmg; this.exp = S.exp; // (BETA ONLINE, Roy 27.10: x1.5; the campaign x1)
+    if (bossy && g.camp) this.hp = this.maxHp = Math.max(1, Math.round(this.maxHp * g.camp.hpK)); // Roy 03.12 (campaign difficulty): a boss's max HP from its base value, once, at spawn (never on a phase or a reload)
     this.home = new THREE.Vector3(x, 0, z); this.aggro = ((T.aggro || 13) + (opts.aggroBonus || 0)) * (opts.cave ? CAVE.aggroK : 1); this.cave = !!opts.cave; // (Roy 09.11 lvl51: a cave's monsters see a little wider, aggression.js)
     this.state = opts.spawnFx === false ? (this.story ? 'chase' : 'idle') : 'spawn'; this.t = .6 + Math.random() * .4; this.cd = 0; this.exposed = 0;
     this.strafe = Math.random() < .5 ? 1 : -1; this.wanderT = Math.random() * 3; this.wanderTo = null;
@@ -1090,7 +1096,7 @@ export class Enemy extends Actor {
     if (g.cutscene || !p || p.dead) { this.endFeat(); return; }
     S.t += dt; anim.feat = S.kind; anim.featPh = S.ph; anim.featK = Math.min(1, S.t / Math.max(.01, S.wind));
     const inR = (x, z, r) => Math.hypot(p.pos.x - x, p.pos.z - z) < r + p.radius * .5;
-    const hurt = (mul, o = {}) => { const r = p.damage(this.dmg * mul, o.from || this.pos.clone(), { heavy: !!o.heavy }); if (r === true) this.onHitV(p, o); return r; };
+    const hurt = (mul, o = {}) => { const r = p.damage(this.dmg * mul, o.from || this.pos.clone(), { heavy: !!o.heavy, cat: this.boss ? 'boss' : undefined }); if (r === true) this.onHitV(p, o); return r; };
     const ringFx = (r, color) => { const y = g.world.ground(this.pos.x, this.pos.z); g.skillFx?.ring?.({ x: this.pos.x, y, z: this.pos.z }, { r0: .4, r1: r + .2, color, life: .45 }); };
     switch (S.kind) {
       case 'slam': case 'spin': case 'boom': {
@@ -1104,7 +1110,7 @@ export class Enemy extends Actor {
             ringFx(F.r, F.color || (S.kind === 'boom' ? '#ffb04a' : '#e8d8b0'));
             g.fx.spawn(tmp.set(this.pos.x, this.pos.y + .3, this.pos.z), S.kind === 'boom' ? 30 : 16, { colors: F.colors || ['#8a7b62', '#b0a080', '#5a4a3a'], speed: S.kind === 'boom' ? 7 : 5, life: .6, gravity: 8, spread: F.r * .4 });
             if (S.kind !== 'spin') { g.shake(.25); sfx(S.kind === 'boom' ? 'fire_boom' : 'quake_slam', 'rumble', { vol: .7 }); } else sfx('heavy_swing', 'swing3');
-            if (F.burn) burnPatch(g, this.pos.x, this.pos.z, F.r * .7, this.dmg * F.burn, F.patch);
+            if (F.burn) burnPatch(g, this.pos.x, this.pos.z, F.r * .7, this.dmg * F.burn, F.patch, undefined, this.boss ? 'boss' : undefined);
             if (S.kind === 'boom') { this.boomed = true; this.feat = null; this.die(); return; }
           }
         } else { anim.attackT = Math.min(1, .45 + S.t / .5 * .55); if (S.t >= (F.rec ?? .55)) this.endFeat(); }
@@ -1158,7 +1164,7 @@ export class Enemy extends Actor {
             S.tele.kill(); S.tele = null; S.ph = 'rise'; S.t = 0; this.hidden = false; this.rig.root.visible = true; this.facing = angTo(this.pos, p.pos);
             if (inR(this.pos.x, this.pos.z, F.r || 1.8)) hurt(F.mul ?? 1.25, { heavy: true });
             g.fx.spawn(tmp.set(this.pos.x, this.pos.y + .3, this.pos.z), 26, { colors: ['#8a7b62', '#5a4a3a', '#b0a080'], speed: 6, life: .6, gravity: 9, spread: 1 });
-            g.shake(.3); sfx('rock_land', 'quake_slam', { vol: .8 }); if (F.burn) burnPatch(g, this.pos.x, this.pos.z, (F.r || 1.8) * .8, this.dmg * F.burn, F.patch);
+            g.shake(.3); sfx('rock_land', 'quake_slam', { vol: .8 }); if (F.burn) burnPatch(g, this.pos.x, this.pos.z, (F.r || 1.8) * .8, this.dmg * F.burn, F.patch, undefined, this.boss ? 'boss' : undefined);
           }
         } else { anim.sink = Math.max(0, 1 - S.t / .3); this.hop = -(T.height || 1.5) * anim.sink; anim.attackT = .5 + S.t; if (S.t >= .55) { this.hop = 0; this.endFeat(); } }
         break;
@@ -1381,7 +1387,7 @@ export class Enemy extends Actor {
             if (dd < T.range + .4 + (T.heavy ? .5 : 0) && angDiff(angTo(this.pos, v.pos), this.facing) < 1.1) {
               const hid = g.playerHidden;
               if (v === g.player && hid && hid.until > g.time && Math.hypot(v.pos.x - hid.x, v.pos.z - hid.z) < hid.r && Math.random() < .6) { g.floatAt?.(v.pos, 'miss', 'miss', 2.2); continue; }
-              const r = v.damage(this.dmg, this.pos, { heavy: T.heavy });
+              const r = v.damage(this.dmg, this.pos, { heavy: T.heavy, cat: this.boss ? 'boss' : undefined });
               if (r === 'blocked' && !T.heavy) { this.state = 'stagger'; this.t = .5; this.cd = 1; }
               if (r === true) this.onHitV(v);
             }
@@ -1410,7 +1416,7 @@ export class Enemy extends Actor {
           const h = this.flying ? .5 : (T.height || 1.8) * .7, fx = Math.sin(this.aimA), fz = Math.cos(this.aimA);
           const from = new THREE.Vector3(this.pos.x + fx * .6, this.pos.y + h, this.pos.z + fz * .6);
           const n = Rg.count || 1, to = lob ? this.aimP : { x: this.pos.x + fx * 20, z: this.pos.z + fz * 20 };
-          for (let i = 0; i < n; i++) g.proj.fire(Rg.kind, from, to, this.dmg * (Rg.mul || 1), { spread: (i - (n - 1) / 2) * (Rg.spread || 0), src: this.pos.clone(), reach: capReach(Rg.max, Rg.kind) }); // (round 43: no further than its range and a little over)
+          for (let i = 0; i < n; i++) g.proj.fire(Rg.kind, from, to, this.dmg * (Rg.mul || 1), { spread: (i - (n - 1) / 2) * (Rg.spread || 0), src: this.pos.clone(), cat: this.boss ? 'boss' : undefined, reach: capReach(Rg.max, Rg.kind) }); // (round 43: no further than its range and a little over)
           this.state = 'loose'; this.t = .35; this.rcd = Rg.cd * (.8 + Math.random() * .5); this.cd = Math.max(this.cd, .5);
         }
         break;
@@ -1436,7 +1442,7 @@ export class Enemy extends Actor {
         const ok = this.moveBy(Math.sin(this.rushA) * st, Math.cos(this.rushA) * st);
         const P = g.player;
         if (!this.rushHit && P && !P.dead && Math.hypot(P.pos.x - this.pos.x, P.pos.z - this.pos.z) < this.radius + .75) {
-          this.rushHit = true; P.damage(this.dmg * 1.25, this.pos.clone().sub(tmp.set(Math.sin(this.rushA) * 2, 0, Math.cos(this.rushA) * 2)), { heavy: true });
+          this.rushHit = true; P.damage(this.dmg * 1.25, this.pos.clone().sub(tmp.set(Math.sin(this.rushA) * 2, 0, Math.cos(this.rushA) * 2)), { heavy: true, cat: this.boss ? 'boss' : undefined });
         }
         if (this.t >= this.rushLen || !ok) {
           this.tele?.kill(); this.tele = null; this.lcd = T.leap.cd * (.8 + Math.random() * .4); this.cd = .6;
@@ -1451,7 +1457,7 @@ export class Enemy extends Actor {
         if (k >= 1) {
           this.hop = 0; this.tele?.kill(); this.tele = null;
           g.fx.spawn(tmp.set(this.pos.x, this.pos.y + .2, this.pos.z), 10, { colors: ['#8a7b62', '#b0a080'], speed: 3.5, life: .45, gravity: 6 });
-          const v = g.player; if (v && !v.dead && Math.hypot(v.pos.x - this.leapTo.x, v.pos.z - this.leapTo.z) < Lp.r + .3) v.damage(this.dmg * 1.15, this.leapFrom, { heavy: !!T.heavy, ground: true }); // (ground: the leap lands on a marked circle, BETA ONLINE JOBS evasion)
+          const v = g.player; if (v && !v.dead && Math.hypot(v.pos.x - this.leapTo.x, v.pos.z - this.leapTo.z) < Lp.r + .3) v.damage(this.dmg * 1.15, this.leapFrom, { heavy: !!T.heavy, ground: true, cat: this.boss ? 'boss' : undefined }); // (ground: the leap lands on a marked circle, BETA ONLINE JOBS evasion)
           this.state = 'chase'; this.lcd = Lp.cd * (.8 + Math.random() * .4); this.cd = .7;
         }
         break;
@@ -1539,7 +1545,7 @@ export class Enemy extends Actor {
         if (Math.random() < dt * 14) g.fx.spawn(tmp.set(this.pos.x, this.pos.y + .1, this.pos.z), 2, { colors: ['#d8d2c0', '#a49c88'], speed: 1.5, life: .4, gravity: 3 });
         if (!this.rushHit && P && !P.dead && Math.hypot(P.pos.x - this.pos.x, P.pos.z - this.pos.z) < this.radius + .8) {
           this.rushHit = true;
-          const r = P.damage(this.dmg, tmp2.set(this.pos.x - Math.sin(this.rushA) * 2, this.pos.y, this.pos.z - Math.cos(this.rushA) * 2), { heavy: true });
+          const r = P.damage(this.dmg, tmp2.set(this.pos.x - Math.sin(this.rushA) * 2, this.pos.y, this.pos.z - Math.cos(this.rushA) * 2), { heavy: true, cat: this.boss ? 'boss' : undefined });
           if (r) { // (false: she rolled through it untouched, and it thunders on past)
             if (this.rig) this.rig.clang = .8; g.shake(.25); sfx('bash', 'clang', { heavy: true });
             this.tele?.kill(); this.tele = null; this.cd = .6; // the shield meets her: it stops dead there, and she goes flying
@@ -1609,7 +1615,7 @@ export class Enemy extends Actor {
     g.fx.spawn(tmp.set(c.x, c.y + .2, c.z), 14, { colors: ['#c8c0ac', '#e8e2d0'], speed: 2, life: 1.4, gravity: -.6, size: .3, spread: L.r });
     stoneCracks(g, c.x, c.z, L.r * 1.05);
     if (P && !P.dead && Math.hypot(P.pos.x - c.x, P.pos.z - c.z) < L.r + (P.radius || .4) * .5) {
-      const r = P.damage(this.dmg * 1.2, this.leapFrom || c, { heavy: true });
+      const r = P.damage(this.dmg * 1.2, this.leapFrom || c, { heavy: true, cat: this.boss ? 'boss' : undefined });
       if (r === true) { const a = angTo(c, P.pos); P.knock?.set(Math.sin(a) * 9, 0, Math.cos(a) * 9); this.onHitV?.(P); }
     }
     this.state = 'sgLand'; this.t = .8; this.cd = .6;
@@ -1655,6 +1661,8 @@ export class Enemy extends Actor {
     if (this.T.stone && this.exposed > 0) { // its open back: the gold core takes it hard
       amount *= 1.25; if (!g.hitFx) g.fx.spawn(tmp.set(this.pos.x, this.pos.y + 1.5, this.pos.z), 8, { colors: ['#fff2b0', '#ffcf5a', '#ffffff'], speed: 4, life: .35, gravity: 4, size: .11 }); // (v31b: the blow's own effect, hitfx.js, marks it)
     }
+    // Roy 03.12 (campaign difficulty): every blow from her side (swings, skills, ticks, summons, procs, reflected blows) once, here
+    if (g.camp) amount *= g.camp.out;
     if (this.state === 'idle' || this.state === 'return' || (this.state === 'lurk' && this.T.ambush)) { this.state = 'chase'; if (this.ai) g.mdb?.ai.alerted(this); }
     provoke(this); // BETA ONLINE (online/mobs.js ANGRY): struck, it keeps after her for a while (off: nothing)
     // round 33 (spec 5.1): the player-vs-monster level rule, applied here once to every blow and tick from her side (swings, skills,

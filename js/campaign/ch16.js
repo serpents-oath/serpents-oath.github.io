@@ -196,7 +196,7 @@ function stage(g) {
         for (let s = 0; s < 2; s++) { const ph = (T + s * 2.8) % 5.6, hot = ph > 1.2 && ph < 3; AR.hot[s] = hot; grp[s][0].visible = ph <= 1.2; grp[s][1].visible = hot; }
         if (!p || p.dead || g.cutscene) return;
         AR.burnT -= dt; if (AR.burnT > 0) return;
-        for (let i = 0; i < PLATES.length; i++) { const q = PLATES[i]; if (AR.hot[q[2]] && Math.hypot(p.pos.x - q[0], p.pos.z - q[1]) < PR) { AR.burnT = .5; tv.set(q[0], 0, q[1]); p.damage(p.maxHp * .05, tv, { tick: true }); return; } }
+        for (let i = 0; i < PLATES.length; i++) { const q = PLATES[i]; if (AR.hot[q[2]] && Math.hypot(p.pos.x - q[0], p.pos.z - q[1]) < PR) { AR.burnT = .5; tv.set(q[0], 0, q[1]); p.damage(p.maxHp * .05, tv, { tick: true, cat: 'script' }); return; } }
       });
     },
   };

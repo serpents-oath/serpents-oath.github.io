@@ -21,6 +21,8 @@ import { t } from '../i18n.js';
 import { L } from '../text.js';
 import { TELE_K } from '../projectiles.js';
 import { teleCircle, teleSector, teleLane, TELE_MAT, bossBar } from '../boss.js';
+import { windFor, MORTAL_MUL_CAP } from '../campdiff.js'; // Roy 03.12: the campaign's difficulty (g.camp; null online and without a tier: everything below is then as it was)
+import { applyVariants } from './cbvariants.js';
 
 const TAU = Math.PI * 2, tmp = new THREE.Vector3();
 const sfx = (n, o) => { if (n) audio.sfxPlay(n, o); };
@@ -60,6 +62,8 @@ export class CBoss extends Enemy {
     this.center = opts.center || D.leash || { x, z, r: 40 };
     if (D.scale) { this.baseScale *= D.scale; this.rig.root.scale.setScalar(this.baseScale); }
     this.seed = 12345; this.cd = {};
+    // Roy 03.12 (campaign difficulty): this boss's own attack table and phase lists for its tier (DEMIGOD+: the tier's extra attacks, cbvariants.js); the shared D is never changed
+    { const V = applyVariants(type, D, g.camp); this.atk = V ? V.atk : D.attacks; this.PH = V ? V.PH : D.phases; this.tierAdv = V ? V.adv : null; this.tierExt = V ? V.ext : null; }
     this.drawHp(); D.onSpawn?.(this);
   }
   rnd() { this.seed = (this.seed * 16807) % 2147483647; return this.seed / 2147483647; } // its own stream: the same fight from the same start
@@ -82,7 +86,7 @@ export class CBoss extends Enemy {
     }
     let k = this.vuln > 0 ? (this.D.vulnMul || 1.3) : 1;
     if (this.D.onDamage) k *= this.D.onDamage(this, amount, o) ?? 1;
-    if (this.D.yield && this.hp - amount * k <= 1) { this.yieldNow(); return true; }
+    if (this.D.yield && this.hp - amount * k * (g.camp ? g.camp.out : 1) <= 1) { this.yieldNow(); return true; } // (the tier's own damage factor: Enemy.damage applies it)
     const r = super.damage(amount * k, from, { ...o, stun: 0, stagger: 0 });
     this.drawHp();
     return r;
@@ -100,7 +104,7 @@ export class CBoss extends Enemy {
     const g = this.g; let n = 0;
     for (const v of [g.player, ...g.allies]) {
       if (!v || v.dead || !test(v) || (v === g.player && g.playerVeiled)) continue;
-      v.damage(this.dmg * mul, o.from || this.pos, { heavy: o.heavy, tick: o.tick }); n++;
+      v.damage(this.dmg * mul, o.from || this.pos, { heavy: o.heavy, tick: o.tick, cat: o.cat || 'boss' }); n++;
     }
     return n;
   }
@@ -127,8 +131,11 @@ export class CBoss extends Enemy {
     this.zones.push({ x: o.x, z: o.z, r: o.r, t: 0, delay: o.delay ?? 1.2, mul: o.mul ?? .8, linger: o.linger || 0, tick: 0, T, color: o.color || '#ff8a4a', hit: false, sfx: o.sfx, onHit: o.onHit });
   }
   begin(id) {
-    const D = this.D, def = D.attacks[id], A = { id, def, t: 0, struck: false, wind: def.wind ?? 1, rec: def.rec ?? 1, shapes: [] };
+    const D = this.D, def = this.atk[id], A = { id, def, t: 0, struck: false, wind: def.wind ?? 1, rec: def.rec ?? 1, shapes: [] };
     const k = this.g.flags.c_easy ? 1.35 : 1; A.wind *= k; // (the package's Story setting: wider telegraphs)
+    // Roy 03.12 (campaign difficulty): the tier's attack rate speeds or slows the wind-up (a tell is never cut under WIND_FLOOR), its recovery factor
+    // scales the recovery once; the blow lands when the wind-up ends, so the hitbox, the sound and the effect keep to the contact frame
+    { const C = this.g.camp; if (C) { A.wind = windFor(A.wind, C.rate, def.windFloor); A.rec *= C.rec; } }
     this.act = A; this.history.push(id); if (this.history.length > 3) this.history.shift();
     if (def.cd) this.cd[id] = this.g.time + def.cd;
     const list = typeof def.shapes === 'function' ? def.shapes(this, A) : def.shapes;
@@ -136,13 +143,14 @@ export class CBoss extends Enemy {
     sfx(def.sfxWind || 'boss_hiss'); def.begin?.(this, A);
   }
   choose(d) {
-    const D = this.D, ph = D.phases[this.phase], H = this.history, now = this.g.time;
-    const ok = (id) => { const a = D.attacks[id]; return a && !(this.cd[id] > now) && d >= (a.min ?? 0) && d <= (a.max ?? 99) && (!a.can || a.can(this)); };
+    const ph = this.PH[this.phase], A9 = this.atk, H = this.history, now = this.g.time;
+    const ok = (id) => { const a = A9[id]; return a && !(this.cd[id] > now) && d >= (a.min ?? 0) && d <= (a.max ?? 99) && (!a.can || a.can(this)); };
     let list = ph.attacks.filter(ok);
+    if (this.g.camp?.easy && list.length > 1) { const mild = list.filter((id) => (A9[id].mul ?? 1) < MORTAL_MUL_CAP); if (mild.length) list = mild; } // Roy 03.12: MORTAL leaves out the heaviest blows while another attack remains
     const fresh = list.filter((id) => id !== H[H.length - 1]); if (fresh.length) list = fresh; // no immediate repeat when there is another
     if (!list.length) return null;
-    let tot = 0; for (const id of list) tot += D.attacks[id].weight ?? 1;
-    let r = this.rnd() * tot; for (const id of list) { r -= D.attacks[id].weight ?? 1; if (r <= 0) return id; }
+    let tot = 0; for (const id of list) tot += A9[id].weight ?? 1;
+    let r = this.rnd() * tot; for (const id of list) { r -= A9[id].weight ?? 1; if (r <= 0) return id; }
     return list[0];
   }
   step(dt) {
@@ -179,7 +187,7 @@ export class CBoss extends Enemy {
       this.anim.attackT = Math.min(1, .1 + (A.t - A.wind) / .35);
       if (this.dash) this.dashStep(dt);
       def.step?.(this, A, dt, 1);
-      if (A.t >= A.wind + A.rec && !this.dash) { this.anim.attackT = -1; this.act = null; def.end?.(this, A); this.recoverT = (this.D.gap ?? .9) * (.8 + this.rnd() * .5); }
+      if (A.t >= A.wind + A.rec && !this.dash) { this.anim.attackT = -1; this.act = null; def.end?.(this, A); this.recoverT = (this.D.gap ?? .9) * (.8 + this.rnd() * .5) * (this.g.camp ? this.g.camp.rec : 1); }
     }
   }
   // a charge runs down its lane; D.dashStop(b, x, z) names what stands in the way (a pillar): the chapter decides what follows
@@ -191,7 +199,8 @@ export class CBoss extends Enemy {
     if (blocked || d.left <= 0) { this.dash = null; if (d.A.def.vuln) this.vuln = d.A.def.vuln; this.D.onDashEnd?.(this, d.A, hit || (blocked ? 'wall' : null)); }
   }
   summon(spec) {
-    const g = this.g, n = spec.n || 2, max = spec.max ?? 4; this.adds = this.adds.filter((a) => !a.dead);
+    const g = this.g; let n = spec.n || 2, max = spec.max ?? 4; this.adds = this.adds.filter((a) => !a.dead);
+    if (g.camp?.easy) { n = Math.max(1, Math.ceil(n / 2)); max = Math.min(max, 2); } // Roy 03.12: MORTAL, fewer concurrent hazards
     for (let i = 0; i < n && this.adds.length < max; i++) {
       const a = this.rnd() * TAU, r = spec.r || 6; let x = this.pos.x + Math.sin(a) * r, z = this.pos.z + Math.cos(a) * r;
       if (g.world.realm?.blocked?.(x, z)) { x = this.pos.x; z = this.pos.z; }
@@ -210,8 +219,8 @@ export class CBoss extends Enemy {
     D.onUpdate?.(this, dt);
     if (this.stunT > 0) { this.stunT -= dt; an.moving = false; this.finish(dt); this.drawHp(); return; }
     // the next phase: one at a time, between attacks, stale shapes gone
-    const nx = D.phases[this.phase + 1];
-    if (!this.act && nx && this.hp <= this.maxHp * nx.hp && (!D.phases[this.phase].hold || D.phases[this.phase].hold(this))) {
+    const nx = this.PH[this.phase + 1];
+    if (!this.act && nx && this.hp <= this.maxHp * nx.hp && (!this.PH[this.phase].hold || this.PH[this.phase].hold(this))) {
       this.phase++; this.clearFx(); this.history.length = 0; this.recoverT = 1.6; g.shake?.(.4); sfx('boss_roar'); nx.onEnter?.(this); g.onCBossPhase?.(this, this.phase);
     }
     if (this.act) this.step(dt);
@@ -219,7 +228,7 @@ export class CBoss extends Enemy {
       const d = Math.hypot(p.pos.x - this.pos.x, p.pos.z - this.pos.z), keep = D.keep ?? 3;
       this.faceTo(p.pos, 1 - Math.pow(.03, dt)); an.windup = 0; an.attackT = -1;
       if (!D.still) {
-        const C = this.center, sp = T.speed * (1 - this.slow) * (D.phases[this.phase].speed || 1) * (d > 12 ? 1.5 : 1);
+        const C = this.center, sp = T.speed * (1 - this.slow) * (this.PH[this.phase].speed || 1) * (d > 12 ? 1.5 : 1);
         let gx = p.pos.x, gz = p.pos.z; const cd = Math.hypot(gx - C.x, gz - C.z); if (C.r && cd > C.r) { gx = C.x + (gx - C.x) / cd * C.r; gz = C.z + (gz - C.z) / cd * C.r; }
         const gd = Math.hypot(gx - this.pos.x, gz - this.pos.z);
         if (d > keep && gd > .5) { const a = angTo(this.pos, { x: gx, z: gz }); this.moveBy(Math.sin(a) * sp * dt, Math.cos(a) * sp * dt); an.moving = true; an.speed = sp / 3.4; } else an.moving = false;

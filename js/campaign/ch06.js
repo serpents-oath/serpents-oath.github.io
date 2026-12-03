@@ -140,7 +140,7 @@ function waveTick(g, dt) {
   if (WV.t <= 0) {
     WV.st = 0; WV.t = 2.1; m.visible = false; g.S.sfx('splash'); g.shake?.(.2);
     for (let z = WV.z0 - 3; z > WV.z1; z -= 6) foam(g, WV.side * 1.9, z, 8);
-    if (p.pos.x * WV.side > .05 && p.pos.z < WV.z0 && p.pos.z > WV.z1) p.damage(p.maxHp * .1, WV.from.set(WV.side * 5, 0, p.pos.z), { heavy: true });
+    if (p.pos.x * WV.side > .05 && p.pos.z < WV.z0 && p.pos.z > WV.z1) p.damage(p.maxHp * .1, WV.from.set(WV.side * 5, 0, p.pos.z), { heavy: true, cat: 'script' }); // (cat script: a percentage of her health, never scaled by the difficulty, campdiff.js)
   }
 }
 

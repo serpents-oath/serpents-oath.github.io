@@ -3,6 +3,13 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-12-03 — Campaign difficulty: MORTAL / HERO / DEMIGOD / TITAN (Roy 03.12; branch `difficulty`; CAMPAIGN ONLY)
+- **Asked (Roy 03.12):** `SerpentsOath_Campaign_Difficulty.md` v1.0: four permanent tiers per save, a selector for new games and one for legacy saves, tier-scaled damage and boss health / attack rate / recovery, tier-only boss attacks for all 20 bosses, tests D01-D20, a memory record.
+- **Change:** `js/campdiff.js` (the one catalog, validation, resolver; pure data, never imported by online). `js/save.js` (`campaignDifficulty` field, `chooseDifficulty`, mirror + one-time legacy backup, `save()` ignores the field). `js/home.js` + `style.css` (selector, confirm dialog, legacy selector, save-card tier line and strip). `js/main.js` (`g.camp` set only by campaign starts; online and the title reset it). Damage scaled once each way in `entities.js` (`Player.damage` by source category, `Enemy.damage` for everything from her side; boss HP once in the constructor); `cat` added at boss damage sources. `js/campaign/cboss.js` + `cbvariants.js` (wind-up rate with a 0.6 s floor, recovery, MORTAL's simplified profile, DEMIGOD+ / TITAN-only attacks for the 16 data-driven bosses); Kampe, Echo, the Kraken arms and the Hades trial get the same through their own hooks.
+- **Decisions:** scripted / pierce / percentage-of-health blows are never scaled; unlabelled damage sources count as regular monsters; zone delays and dash speeds are not rate-scaled; chapters 1-2 have no boss encounter; `c_easy` (Story setting) untouched; `?diff=` is a nosave dev start only.
+- **Perf:** the hooks are constant-time multiplies on existing paths; no allocation per frame, no new draw calls (the selector is static DOM/CSS).
+- **Verified:** `tests/difficulty.mjs` (D01-D20), see `Documentation/CAMPAIGN_DIFFICULTY_MEMORY.md`.
+
 ## 2026-12-03 — A magical sound for entering the game (Roy 03.12; branch `magicsfx`; campaign + online)
 - **Asked (Roy 03.12):** "the sound of entering the game, from the home screen and in ONLINE from the character select, sounds like a door opening; make it more magical."
 - **Found:** online `sanctuary.js enter()` played `door_temple` (the bronze temple door). The campaign home (`home.js enterWorld`) played no entering sound at all (only the veil and music).

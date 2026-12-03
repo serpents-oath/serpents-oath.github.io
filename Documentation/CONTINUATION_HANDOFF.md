@@ -5,6 +5,7 @@ Read this first in a new session. Update it at the end of significant work (repl
 session, or *(inferred)*.
 
 ## Where things are
+- **Campaign difficulty (Roy 03.12):** four permanent tiers per save; catalog `js/campdiff.js`, memory record `Documentation/CAMPAIGN_DIFFICULTY_MEMORY.md`, tests `tests/difficulty.mjs`.
 - **Active workspace (client):** `C:\Users\roybn\OneDrive\Desktop\רועי\SerpentsOath` (Windows, OneDrive),
   `core.autocrlf=false` *(lead)*.
 - **Sandbox (provenance):** main checkout `/home/claude/game` on `master`; task worktrees under `/home/claude/wt/<branch>`.

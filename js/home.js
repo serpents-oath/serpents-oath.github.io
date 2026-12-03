@@ -8,6 +8,9 @@
 // saying it cannot be undone, and the delete button must be held for two seconds. Saves carry no letters (Roy).
 // Keys: arrows move, Enter / Space choose (hold to delete), Esc goes back; the mouse and touch work on everything.
 // ?hour=0..24 forces the hour (tests, screenshots).
+// Roy 03.12 (campaign difficulty, campdiff.js): New Game and a save with no tier yet open the selector (four cards, then a confirm: BACK /
+// CONFIRM & BEGIN) before anything starts; every save card shows its tier (colour strip, crest, name, familiar label, a lock). The choice is
+// written by opts.chooseDifficulty (save.js) and only then does the game start. Online never shows any of it.
 // Roy 20.11 (the new logo): the name is now the gold logotype (js/logodata.js, an inlined picture) in the lettered name's place.
 import { drawTitleArt, ART_H } from './titleart.js';
 import { PLACES, HALF } from './terrain.js';
@@ -18,6 +21,7 @@ import { errorText } from './online/messages.js';
 import { cleanInvite } from './online/client.js';
 import { USERNAME } from './online/names.js';
 import { LEGAL, legalFill } from './online/legal.js';
+import { TIER_IDS, TIERS, WARNING, LEGACY_COPY, stateOf } from './campdiff.js'; // Roy 03.12: the campaign's four difficulties (selector, save-card tier)
 
 const STAGE_W = 1280, STAGE_H = 720, HOLD_MS = 2000;
 const S = {
@@ -47,6 +51,20 @@ const S = {
   syncLocal: ['ההתקדמות נשמרת בדפדפן הזה', 'Progress saves in this browser'],
   gameName: ['שבועת הנחש', "The Serpent's Oath", 'El Juramento de la Serpiente'],
   hold: ['להחזיק כדי למחוק', 'Hold to delete'],
+  // Roy 03.12: the difficulty selector and the save card's tier
+  dTitle: ['בחרו את הקושי שלכם', 'Choose your difficulty'],
+  dSubNew: ['באיזו רמה תיפתח האגדה? אפשר להחליף כרטיס עד שמאשרים.', 'How hard will the legend be? Switch cards freely until you confirm.'],
+  dChoose: ['לבחור', 'Choose'], dPick: ['בחרו כרטיס', 'Pick a card'], dRec: ['מומלץ', 'Recommended'], dSel: ['נבחר', 'Selected'],
+  dBeginQ: ['להתחיל את המסע ברמת', 'Begin your journey on'], dContQ: ['להמשיך את המסע ברמת', 'Continue your journey on'],
+  dCannot: ['אי אפשר לשנות את הקושי לשמירה הזאת.', 'Difficulty cannot be changed for this save.'],
+  dGo: ['לאשר ולהתחיל', 'CONFIRM & BEGIN'], dGoCont: ['לאשר ולהמשיך', 'CONFIRM & CONTINUE'], dBack: ['חזרה', 'BACK'],
+  dErr: ['לא הצלחנו לשמור את הבחירה, ושום דבר לא התחיל. אפשר לנסות שוב.', 'Your choice could not be saved, so nothing was started. You can try again.'],
+  dNone: ['הקושי לא נבחר', 'DIFFICULTY NOT SELECTED'], dNoneSub: ['נבחר בכניסה', 'Chosen when you enter'], dBad: ['נדרש שחזור', 'DIFFICULTY DATA DAMAGED'],
+  dBadMsg: ['נתוני הקושי של השמירה הזאת פגומים, ואין עותק אמין לשחזר ממנו. המשחק לא יתחיל כדי לא לשנות את הבחירה. פנו לתמיכה.', 'This save\'s difficulty data is damaged and there is no reliable copy to restore it from. The game will not start, so the choice is not changed. Contact support.'],
+  dLocked: ['נעול לשמירה הזאת', 'Locked for this save'],
+  dEnemy: ['נזק אויבים', 'Enemy damage'], dYours: ['הנזק שלך', 'Your damage'], dBossHp: ['חיי בוס', 'Boss health'], dBossDmg: ['נזק בוס', 'Boss damage'],
+  dBossRate: ['מהירות התקפת בוס', 'Boss attack speed'], dBossRec: ['התאוששות בוס', 'Boss recovery'], dMech: ['מכניקות בוס', 'Boss mechanics'],
+  mForgiving: ['סלחניות', 'Forgiving'], mCore: ['ליבה', 'Core'], mAdvanced: ['ליבה + מתקדמות', 'Core + advanced'], mExtreme: ['ליבה + מתקדמות + קיצוניות', 'Core + advanced + extreme'],
   holdNote: ['להחזיק את Enter או את הכפתור שתי שניות', 'Hold Enter or the button for two seconds'],
   delSave: ['מחיקת שמירה', 'Delete save'],
   // online mode (the launcher's BETA ONLINE; Roy 26.10): the same home, a sign-in in place of the saves
@@ -88,6 +106,7 @@ const S = {
 // (online mode, the launcher's BETA ONLINE: main.js passes opts.online from js/mode.js isOnline())
 const tx = (k) => { const s = S[k] || [k, k]; return LANG === 'he' ? s[0] : (LANG === 'es' && s[2]) || s[1]; }; // ([he, en, es]: Spanish in online mode only)
 const L2 = (he, en) => (LANG === 'he' ? he : en);
+const t3 = (o) => (LANG === 'he' ? o.he : o.en); // ({he, en} text of the difficulty catalog)
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 // chapters by the story's ids (story.js CHAPTERS), with the names on their chapter cards
@@ -141,6 +160,12 @@ export const ICONS = {
   clock: ['..#####..', '.#.....#.', '#...#...#', '#...#...#', '#...###.#', '#.......#', '#.......#', '.#.....#.', '..#####..'],
   play: ['.#.......', '.##......', '.###.....', '.####....', '.#####...', '.####....', '.###.....', '.##......', '.#.......'],
   back: ['.........', '...#.....', '..##.....', '.#######.', '########.', '.#######.', '..##.....', '...#.....', '.........'],
+  // Roy 03.12: the four tiers' crests (campaign difficulty) and the lock
+  wreath: ['#.#...#.#', '##.#.#.##', '#.#...#.#', '#.......#', '##.....##', '.#.....#.', '.##...##.', '..#####..', '...###...'],
+  shield: ['#########', '#.......#', '#.##.##.#', '#.#####.#', '#.#####.#', '.#.###.#.', '..#...#..', '...#.#...', '....#....'],
+  flame: ['....#....', '...##....', '...###.#.', '..#####..', '.#######.', '.###.###.', '.##...##.', '.###.###.', '..#####..'],
+  chains: ['....###..', '...###...', '..###....', '.######..', '...###...', '..##.....', '.##......', '.#.......', '#........'],
+  lock: ['..#####..', '.#.....#.', '.#.....#.', '#########', '#########', '####.####', '####.####', '#########', '#########'],
   warn: ['....#....', '...###...', '...#.#...', '..##.##..', '..#.#.#..', '.##.#.##.', '.#.....#.', '##..#..##', '#########'],
 };
 export function icon(name, px = 2) {
@@ -209,12 +234,20 @@ export function createHome(root, opts) {
   const pic = (s) => opts.thumb?.(s.n) || panelPic(summaryOf(s.data).ch);
   const areaTxt = (m) => (m.area ? L2(m.area.he, m.area.en) : '');
 
+  // Roy 03.12: a save card's difficulty line, from the save's own saved field (never a tier that was not saved): the crest and name in the
+  // tier's colour, its familiar label, a lock; a save with no tier yet shows a neutral "not selected" state, a damaged field its own
+  const tierOf = (d) => { const q = stateOf(d); return q.state === 'ok' ? { st: 'ok', D: TIERS[q.id] } : { st: q.state }; };
+  const tierLine = (q) => {
+    if (q.st === 'ok') { const D = q.D; return `<span class="dtier" style="--ta:${D.accent};--ti:${D.ink};--tt:${D.trim}"><i class="dcrest">${icon(D.motif, 2)}</i><b class="dnm">${D.name}</b><span class="dlbl">${D.label}</span><span class="dlk">${icon('lock', 1)}${tx('dLocked')}</span></span>`; }
+    return `<span class="dtier ${q.st === 'legacy' ? 'none' : 'bad'}"><i class="dcrest">${icon(q.st === 'legacy' ? 'shield' : 'warn', 2)}</i><b class="dnm">${tx(q.st === 'legacy' ? 'dNone' : 'dBad')}</b></span>`;
+  };
   const row = (s, i, del) => {
-    const m = summaryOf(s.data);
-    return `<button type="button" class="row" data-slot="${s.n}" aria-label="${esc(`${chapLabel(m.ch)}: ${chapName(m.ch)}. ${areaTxt(m)}. ${tx('lv')} ${m.lv}. ${fmtTime(m.pt)}. ${fmtWhen(m.t)}`)}">
+    const m = summaryOf(s.data), q = tierOf(s.data);
+    const tn = q.st === 'ok' ? `${q.D.name}, ${q.D.label}. ${tx('dLocked')}` : tx(q.st === 'legacy' ? 'dNone' : 'dBad');
+    return `<button type="button" class="row" data-slot="${s.n}"${q.st === 'ok' ? ` style="--ta:${q.D.accent};--ti:${q.D.ink};--tt:${q.D.trim}"` : ''} data-tier="${q.st === 'ok' ? q.D.id : q.st === 'legacy' ? 'none' : 'bad'}" title="${esc(q.st === 'ok' ? `${q.D.name} (${q.D.label}): ${t3(q.D.tag)} ${tx('dLocked')}.` : '')}" aria-label="${esc(`${chapLabel(m.ch)}: ${chapName(m.ch)}. ${areaTxt(m)}. ${tx('lv')} ${m.lv}. ${fmtTime(m.pt)}. ${fmtWhen(m.t)}. ${tn}`)}">
       <span class="shot"><img src="${pic(s)}" alt=""></span>
       <span class="info"><span class="ch">${chapLabel(m.ch)}</span><span class="nm">${esc(chapName(m.ch))}</span>
-      <span class="hmeta"><span class="lvb">${tx('lv')} <span class="num">${m.lv}</span></span>${m.area ? `<span>${icon('pin')}${esc(areaTxt(m))}</span>` : ''}<span>${icon('hourglass')}<span class="num">${fmtTime(m.pt)}</span></span><span>${icon('clock')}${fmtWhen(m.t)}</span></span></span>
+      <span class="hmeta"><span class="lvb">${tx('lv')} <span class="num">${m.lv}</span></span>${m.area ? `<span>${icon('pin')}${esc(areaTxt(m))}</span>` : ''}<span>${icon('hourglass')}<span class="num">${fmtTime(m.pt)}</span></span><span>${icon('clock')}${fmtWhen(m.t)}</span></span>${tierLine(q)}</span>
       ${i === 0 && !del ? `<span class="hbadge">${tx('latest')}</span>` : ''}<span class="go">${del ? icon('trash') + tx('del') : `<kbd>Enter</kbd>${tx('play')}`}</span></button>`;
   };
 
@@ -224,7 +257,7 @@ export function createHome(root, opts) {
     const logo = `<div class="head"><h1 class="logo art"><img src="${LOGOTYPE}" alt="The Serpent's Oath" width="${LOGOTYPE_W}" height="${LOGOTYPE_H}" draggable="false"></h1><div class="logo-he">${tx('gameName')}</div></div>`;
     if (st.screen === 'loading') { scene.innerHTML = `${logo}<div class="rail"><p class="wait">${tx('loading')}</p></div>`; return; }
     const s0 = list[0], m0 = s0 && summaryOf(s0.data), used = list.length;
-    const cont = s0 ? `<button type="button" class="cont" data-a="continue"><kbd>Enter</kbd><span class="shot"><img src="${pic(s0)}" alt=""></span><span class="ci"><b>${tx('continue')}</b><span class="m">${chapLabel(m0.ch)}: ${esc(chapName(m0.ch))}</span><span class="m2">${esc(areaTxt(m0))}${m0.area ? ' · ' : ''}${tx('lv')} <span class="num">${m0.lv}</span> · ${fmtWhen(m0.t)}</span></span></button>` : '';
+    const cont = s0 ? `<button type="button" class="cont" data-a="continue"><kbd>Enter</kbd><span class="shot"><img src="${pic(s0)}" alt=""></span><span class="ci"><b>${tx('continue')}</b><span class="m">${chapLabel(m0.ch)}: ${esc(chapName(m0.ch))}</span><span class="m2">${esc(areaTxt(m0))}${m0.area ? ' · ' : ''}${tx('lv')} <span class="num">${m0.lv}</span> · ${fmtWhen(m0.t)}</span>${tierLine(tierOf(s0.data))}</span></button>` : '';
     // no saves: New Game takes Continue's place and its gold
     const neu = s0 ? `<button type="button" class="li newg" data-a="new">${icon('plus')}${tx('newGame')}<span class="s"><span class="num">${used} / 3</span> ${L2('שמירות', 'saves')}</span></button>`
       : `<button type="button" class="cont first" data-a="new"><kbd>Enter</kbd><span class="plus">${icon('plus', 4)}</span><span class="ci"><b>${tx('newGame')}</b><span class="m">${tx('newFirst')}</span></span></button>`;
@@ -233,10 +266,10 @@ export function createHome(root, opts) {
       <button type="button" class="li" data-a="settings">${icon('gear')}${tx('settings')}</button>
       ${opts.canQuit ? `<button type="button" class="li" data-a="quit">${icon('door')}${tx('quit')}</button>` : ''}</div>
       <div class="foot"><i></i>${tx(st.cloud ? 'sync' : 'syncLocal')}</div></div>`;
-    if (st.screen !== 'home') {
+    if (st.screen !== 'home' && !isDiff(st.screen)) {
       const del = st.screen !== 'continue';
       out += `<div class="drawer" role="dialog" aria-label="${del ? tx('fullTitle') : tx('pickTitle')}"><button type="button" class="bk" data-a="back">${icon('back')}<kbd>Esc</kbd>${tx('back')}</button>
-        <h2>${del ? tx('fullTitle') : tx('pickTitle')}</h2><p class="sub">${del ? tx('fullSub') : tx('pickSub')}</p>
+        <h2>${del ? tx('fullTitle') : tx('pickTitle')}</h2><p class="sub">${del ? tx('fullSub') : tx('pickSub')}</p>${st.err ? `<p class="derr dt" role="alert">${esc(st.err)}</p>` : ''}
         <div class="rows">${list.map((s, i) => row(s, i, del)).join('')}</div>
         <div class="dfoot">${hint('↑↓', tx('move'))}${hint('Enter', del ? tx('del') : tx('play'))}${hint('Esc', tx('back'))}</div></div>`;
     }
@@ -249,7 +282,45 @@ export function createHome(root, opts) {
         <div class="btns"><button type="button" class="mb keep" data-a="keep">${tx('keep')}</button><button type="button" class="mb hold" data-a="hold">${icon('trash')}<span>${tx('hold')}</span></button></div>
         <span class="hnote">${tx('holdNote')}</span></div></div>`;
     }
+    if (isDiff(st.screen)) out += diffHTML();
     scene.innerHTML = out;
+  }
+  // ---- Roy 03.12: the difficulty selector (new game; a legacy save's one-time choice) and its confirmation
+  const isDiff = (s) => s === 'diff' || s === 'diffok';
+  const mechTx = (D) => tx({ forgiving: 'mForgiving', core: 'mCore', advanced: 'mAdvanced', extreme: 'mExtreme' }[D.profile]);
+  const x2 = (v) => '\u00d7' + (Math.round(v * 100) / 100).toFixed(2);
+  const diffCard = (D, sel) => {
+    const m = D.mult, rows = [[tx('dEnemy'), x2(m.regIn)], [tx('dYours'), x2(m.out)], [tx('dBossHp'), x2(m.bossHp)], [tx('dBossDmg'), x2(m.bossIn)],
+      [tx('dBossRate'), x2(m.rate)], [tx('dBossRec'), x2(m.rec)], [tx('dMech'), mechTx(D)]];
+    return `<button type="button" class="dcard${sel === D.id ? ' sel' : ''}" data-a="dpick" data-tier="${D.id}" aria-pressed="${sel === D.id}" style="--ta:${D.accent};--ti:${D.ink};--tt:${D.trim}"
+      aria-label="${esc(`${D.name}, ${D.label}. ${t3(D.tag)} ${t3(D.desc)}`)}">
+      <span class="dstrip"></span><span class="dtop"><i class="dmotif">${icon(D.motif, 6)}</i>${D.recommended ? `<span class="drec">${tx('dRec')}</span>` : ''}</span>
+      <b class="dname">${D.name}</b><span class="dfam">${D.label}</span><span class="dtag dt">${esc(t3(D.tag))}</span>
+      <span class="ddesc dt">${esc(t3(D.desc))}</span>
+      <span class="dcmp">${rows.map(([k, v]) => `<span class="dr"><span class="dk dt">${k}</span><span class="dv num">${v}</span></span>`).join('')}</span>
+      <span class="dwarn dt">${icon('lock', 1)}${esc(t3(WARNING))}</span></button>`;
+  };
+  function diffHTML() {
+    const d = st.dc, D = d.sel ? TIERS[d.sel] : null, legacy = d.kind === 'legacy';
+    let out = `<div class="dscreen" role="dialog" aria-label="${tx('dTitle')}"><div class="dhead"><h2>${tx('dTitle')}</h2><p class="dt">${esc(legacy ? t3(LEGACY_COPY) : tx('dSubNew'))}</p></div>
+      <div class="dcards">${TIER_IDS.map((id) => diffCard(TIERS[id], d.sel)).join('')}</div>
+      <div class="dfoot2"><button type="button" class="bk" data-a="dback">${icon('back')}<kbd>Esc</kbd>${tx('back')}</button>
+        <button type="button" class="dgo"${D ? '' : ' disabled'} data-a="dgo"${D ? ` style="--ta:${D.accent};--ti:${D.ink}"` : ''}>${D ? `${tx('dChoose')} <b>${D.name}</b>` : tx('dPick')}</button></div></div>`;
+    if (st.screen === 'diffok' && D) {
+      out += `<div class="dim"></div><div class="modal dmodal" role="alertdialog" aria-modal="true" aria-labelledby="dconf-t" aria-describedby="dconf-d" style="--ta:${D.accent};--ti:${D.ink}">
+        <div class="top">${icon('lock')}${tx('dLocked')}</div><div class="bd"><h3 id="dconf-t" class="dt">${tx(legacy ? 'dContQ' : 'dBeginQ')} <span class="dn">${D.name}</span>?</h3>
+        <p id="dconf-d" class="dt"><strong>${tx('dCannot')}</strong></p>${d.err ? `<p class="derr dt" role="alert">${tx('dErr')}</p>` : ''}
+        <div class="btns"><button type="button" class="mb keep" data-a="dno">${tx('dBack')}</button><button type="button" class="mb yes" data-a="dyes">${tx(legacy ? 'dGoCont' : 'dGo')}</button></div></div></div>`;
+    }
+    return out;
+  }
+  function startDiff(n, kind, sel = null) { st.dc = { n, kind, sel, err: false }; go('diff', '.dcard[data-tier=hero]'); }
+  function commitDiff() {
+    const d = st.dc; if (!d || !d.sel || st.leaving) return;
+    const r = opts.chooseDifficulty?.(d.n, d.sel, d.kind);
+    if (!r || !r.ok) { d.err = true; render(); focusAt(scene.querySelector('.mb.yes')); return; } // (nothing started; the choice stays, try again)
+    const s = st.slots.find((x) => x.n === d.n); if (s && d.kind === 'legacy') s.data = r.data;
+    return enterWorld(() => (d.kind === 'new' ? opts.onNew(d.n, r.rec) : opts.onPlay(d.n, r.data)));
   }
 
   // ---- online (BETA ONLINE): sign in, create an account, the signed-in placeholder for the character select (Phase C)
@@ -401,13 +472,13 @@ export function createHome(root, opts) {
   }
 
   // focus: the element that has it shows it (.focus), a mouse that moves takes it (a screen redrawn under a still pointer keeps the keyboard's)
-  const SEL = '.cont, .li, .row, .mb, .bk, .in, .olink';
-  const focusables = () => [...scene.querySelectorAll(st.screen === 'confirm' ? '.modal .mb' : st.screen === 'home' ? '.rail .cont, .rail .olink, .rail .in, .rail .li' : '.drawer .row')];
+  const SEL = '.cont, .li, .row, .mb, .bk, .in, .olink, .dcard, .dgo';
+  const focusables = () => [...scene.querySelectorAll(st.screen === 'confirm' || st.screen === 'diffok' ? '.modal .mb' : st.screen === 'diff' ? '.dcard, .dgo:not([disabled]), .dfoot2 .bk' : st.screen === 'home' ? '.rail .cont, .rail .olink, .rail .in, .rail .li' : '.drawer .row')];
   const focusAt = (elm) => elm?.focus({ preventScroll: true });
   scene.addEventListener('focusin', (e) => { for (const b of scene.querySelectorAll('.focus')) b.classList.remove('focus'); const b = e.target.closest(SEL); if (b) b.classList.add('focus'); });
   scene.addEventListener('pointermove', (e) => { const b = e.target.closest(SEL); if (b && document.activeElement !== b && focusables().includes(b)) focusAt(b); });
 
-  function go(screen, focusSel) { st.screen = screen; render(); focusAt(focusSel ? scene.querySelector(focusSel) : focusables()[0]); }
+  function go(screen, focusSel) { st.screen = screen; st.err = ''; render(); focusAt(focusSel ? scene.querySelector(focusSel) : focusables()[0]); }
   async function act(a, b) {
     if (st.leaving) return; // (Roy 19.11: fading out into the world)
     if (a === 'hold' || a === 'login') return; // (held, not clicked: see below; login: the form's submit)
@@ -416,9 +487,14 @@ export function createHome(root, opts) {
     if (a === 'terms') { opts.sfx?.('ui'); const f = scene.querySelector('form.login.fin'); if (f) st.on.fin = finRead(f); st.on.terms = !st.on.terms; render(); return focusAt(scene.querySelector(st.on.terms ? '.oterms' : '[data-a=terms]')); }
     opts.sfx?.('ui');
     if (a === 'continue') return go('continue', '.row');
+    if (a === 'dpick') { st.dc.sel = b.dataset.tier; render(); return focusAt(scene.querySelector(`.dcard[data-tier=${st.dc.sel}]`)); } // (a preview only: nothing is written)
+    if (a === 'dgo') { if (!st.dc.sel) return; st.dc.err = false; return go('diffok', '.mb.keep'); }
+    if (a === 'dback') return back();
+    if (a === 'dno') return go('diff', `.dcard[data-tier=${st.dc.sel}]`);
+    if (a === 'dyes') return commitDiff();
     if (a === 'new') {
       const free = st.slots.find((s) => !s.data);
-      if (free) return enterWorld(() => opts.onNew(free.n));
+      if (free) return startDiff(free.n, 'new');
       return go('new', '.row');
     }
     if (a === 'settings') return opts.onSettings(() => focusAt(scene.querySelector('[data-a=settings]')));
@@ -427,13 +503,18 @@ export function createHome(root, opts) {
     if (a === 'keep') return go('new', `.row[data-slot="${st.del}"]`);
     if (b?.classList.contains('row')) {
       const n = +b.dataset.slot, s = st.slots.find((x) => x.n === n);
-      if (st.screen === 'continue') return enterWorld(() => opts.onPlay(n, s.data));
+      if (st.screen === 'continue') {
+        const q = stateOf(s.data).state;
+        if (q === 'legacy') return startDiff(n, 'legacy'); // (a save from before the difficulties: the one-time choice, before anything runs)
+        if (q === 'corrupt') { st.err = tx('dBadMsg'); render(); return focusAt(scene.querySelector(`.row[data-slot="${n}"]`)); } // (a damaged field is never a fresh choice: the game does not start)
+        return enterWorld(() => opts.onPlay(n, s.data));
+      }
       st.del = n; return go('confirm', '.mb.keep');
     }
   }
   // the delete button fills while it is held (the pointer, or Enter / Space on it); let go early and nothing happens
   let hold = null, holdT0 = 0;
-  async function holdDone() { clearTimeout(hold); hold = null; const n = st.del; if (!n || st.killing) return; st.killing = true; opts.sfx?.('hit_blade'); await opts.deleteSlot(n); enterWorld(() => opts.onNew(n)); }
+  async function holdDone() { clearTimeout(hold); hold = null; const n = st.del; if (!n || st.killing) return; st.killing = true; opts.sfx?.('hit_blade'); await opts.deleteSlot(n); const sl = st.slots.find((x) => x.n === n); if (sl) sl.data = null; st.killing = false; startDiff(n, 'new'); }
   function holdStart() {
     const b = scene.querySelector('.mb.hold'); if (!b || hold || st.killing) return;
     b.classList.add('holding'); b.style.setProperty('--hold', HOLD_MS + 'ms');
@@ -446,6 +527,8 @@ export function createHome(root, opts) {
   addEventListener('pointerup', holdStop); scene.addEventListener('pointerleave', holdCancel); scene.addEventListener('pointercancel', holdCancel);
   function back() {
     holdCancel();
+    if (st.screen === 'diffok') return go('diff', `.dcard[data-tier=${st.dc.sel}]`);
+    if (st.screen === 'diff') { const n = st.dc.n, was = st.dc.kind; return was === 'legacy' ? go('continue', `.row[data-slot="${n}"]`) : go('home', '[data-a=new]'); } // (Back: no tier chosen, nothing written)
     if (st.screen === 'confirm') return go('new', `.row[data-slot="${st.del}"]`);
     if (st.screen === 'continue' || st.screen === 'new') { const was = st.screen; go('home', was === 'continue' ? '[data-a=continue]' : '[data-a=new]'); }
   }
@@ -471,7 +554,8 @@ export function createHome(root, opts) {
       return;
     }
     let n = null;
-    if (st.screen === 'confirm') { if (k === 'ArrowRight' || k === 'ArrowLeft' || k === 'Tab') n = i < 0 ? 0 : 1 - i; }
+    if (st.screen === 'confirm' || st.screen === 'diffok') { if (k === 'ArrowRight' || k === 'ArrowLeft' || k === 'Tab') n = i < 0 ? 0 : 1 - i; }
+    else if (st.screen === 'diff') { if (k === 'ArrowRight' || k === 'ArrowDown') n = i + 1; else if (k === 'ArrowLeft' || k === 'ArrowUp') n = i - 1; } // (the four cards, then Choose, then Back)
     else if (k === 'ArrowDown') n = i + 1; else if (k === 'ArrowUp') n = i - 1;
     if (n != null) { e.preventDefault(); e.stopPropagation(); if (e.repeat && st.screen === 'confirm') return; holdCancel(); focusAt(list[(n + list.length) % list.length]); opts.sfx?.('ui', .5); return; }
     if (k === 'Escape' || k === 'Backspace') {

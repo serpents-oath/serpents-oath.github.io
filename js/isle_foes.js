@@ -15,6 +15,7 @@ import { L } from './text.js';
 import { PXART, pxDress, eyeGlow } from './pxfoes.js';
 import { VFOES, tailRope, tickRopes } from './foestyle.js'; // round 33: the new V look (physical hair and tails)
 import { dotTicks } from './dotticks.js'; // dmg155 (Roy 13.11): a damage-over-time in 4 ticks, one every half second
+import { paceAttack } from './campdiff.js'; // Roy 03.12: the campaign's difficulty (g.camp; null online: nothing below changes)
 
 const TAU = Math.PI * 2, tmp = new THREE.Vector3();
 const sfx = (n, alt, o) => { if (audio.has ? audio.has(n) : true) audio.sfxPlay(n, o); else if (alt) audio.sfxPlay(alt, o); };
@@ -458,6 +459,7 @@ export class EchoBoss extends Boss {
       A.wind = .55; A.end = 1.25; sfx('magic');
       const a = angTo(p.pos, this.center) + (Math.random() - .5) * 1.2; A.to = this.inArena(p.pos.x + Math.sin(a) * 6, p.pos.z + Math.cos(a) * 6, 2);
     }
+    paceAttack(g.camp, A); // Roy 03.12 (campaign difficulty): the wind-up by the tier's attack rate (the contact frame follows it)
     this.act = A; this.history.push(kind); if (this.history.length > 3) this.history.shift();
     if (A.tele) this.teles.push(A.tele);
   }
@@ -523,6 +525,14 @@ export class EchoBoss extends Boss {
     if (A.t >= A.end) {
       this.act = null; st.act = 'idle'; st.ph = 'idle'; this.rig.root.visible = true;
       this.recoverT = (P2 ? .6 : 1) + Math.random() * (P2 ? .45 : .6) + (this.fed() ? .5 : 0) + (A.kind === 'resonance' ? .3 : 0);
+      // Roy 03.12 (campaign difficulty): the tier's recovery factor; DEMIGOD+: her echoes are followed by the voice breaking round her (resonance, its own circle);
+      // TITAN, in her second phase: the falling stones are followed by the wail (its own wedge)
+      const C = g.camp;
+      if (C) {
+        this.recoverT *= C.rec;
+        const nxt = A.chain ? null : A.kind === 'echo' && C.adv ? 'resonance' : A.kind === 'stones' && C.ext && P2 ? 'wail' : null;
+        if (nxt && !this.dead) { this.begin(nxt); this.act.chain = true; }
+      }
     }
   }
   updateFx(dt) {

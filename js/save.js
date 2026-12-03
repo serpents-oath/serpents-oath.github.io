@@ -14,11 +14,17 @@
 // pictures, no cloud copy; the player's settings (keys, music, sound, ...) are kept under their own key 'so-online-player'
 // (read over the campaign's as a starting point). js/online/guard.js also blocks any write to the campaign's keys.
 import { isOnline } from './mode.js';
+import { stateOf, validRecord, isTierId, makeRecord } from './campdiff.js';
 const ONLINE = isOnline();
 const LEGACY = 'serpents-oath-save';
 export const SLOT_COUNT = 3;
 const SLOT_KEY = (n) => LEGACY + '-' + n;
 const THUMB_KEY = (n) => 'serpents-oath-thumb-' + n;
+// Roy 03.12 (campaign difficulty, campdiff.js): beside a slot, under the guard's campaign pattern (js/online/guard.js 'save-.+'):
+// the slot's record as it was before its difficulty was chosen (a legacy save's one backup), and a mirror of the chosen difficulty
+// (the reliable metadata a damaged field is restored from)
+const BAK_KEY = (n) => LEGACY + '-' + n + '-prediff';
+const MIR_KEY = (n) => LEGACY + '-' + n + '-diff';
 const CAMPAIGN_PLAYER_KEY = 'serpents-oath-player';
 const PLAYER_KEY = ONLINE ? 'so-online-player' : CAMPAIGN_PLAYER_KEY;
 const ACTIVE_KEY = 'serpents-oath-active';
@@ -83,6 +89,8 @@ export function save(patch) {
   for (const [k, v] of Object.entries(patch || {})) (PLAYER_FIELDS.includes(k) ? mine : rest)[k] = v;
   if (Object.keys(mine).length) savePlayer(mine);
   if ('lang' in rest) storeLang(rest.lang);
+  // Roy 03.12: the slot's difficulty is set only by chooseDifficulty below; an ordinary update never carries or changes it (the record keeps its own)
+  if ('campaignDifficulty' in rest) { delete rest.campaignDifficulty; diffStats.rejected++; }
   const n = activeSlot();
   if (!n || !Object.keys(rest).length) return;
   const next = Object.assign(slotLocal(n) || {}, rest, { t: Date.now() });
@@ -106,10 +114,52 @@ export async function deleteSlot(n) {
   if (!okSlot(n)) return;
   const stone = { del: 1, t: Date.now() };
   write(SLOT_KEY(n), stone); delete pending[n];
-  try { localStorage.removeItem(THUMB_KEY(n)); } catch { /* */ }
+  try { localStorage.removeItem(THUMB_KEY(n)); localStorage.removeItem(BAK_KEY(n)); localStorage.removeItem(MIR_KEY(n)); } catch { /* */ } // (the deleted journey's difficulty goes with it)
   if (activeSlot() === n) setActiveSlot(0);
   if (await cloudReady()) { try { await withTimeout(ref(cloudName(n)).set(stone), 5000); } catch { /* offline */ } }
 }
+
+// ---- Roy 03.12 (campaign difficulty, campdiff.js): the permanent choice, set in exactly two ways ----
+// chooseDifficulty(n, id, 'new'): a journey that is being begun (the slot holds no game); the record is written as a stub the first
+// autosave fills in. chooseDifficulty(n, id, 'legacy'): a game saved before this feature, with no field yet; its record is kept
+// whole (only the field is added), after its one backup. Anything else is refused: a locked choice is never changed (no settings
+// path, no retry, no ordinary save, no copy: save() ignores the field). The write is one setItem and is read back before it counts.
+// -> { ok: true, rec, data } or { ok: false, err: 'slot' | 'tier' | 'kind' | 'locked' | 'corrupt' | 'nosave' | 'write' | 'verify' }
+export const diffStats = { rejected: 0 }; // (tests: refused attempts)
+export function chooseDifficulty(n, id, kind) {
+  if (!okSlot(n)) return { ok: false, err: 'slot' };
+  if (!isTierId(id)) return { ok: false, err: 'tier' };
+  const cur = read(SLOT_KEY(n)), rec = makeRecord(id);
+  let next, prev = null;
+  if (kind === 'new') {
+    if (cur && hasGame(cur)) { diffStats.rejected++; return { ok: false, err: 'locked' }; } // (a living save is never started over this way)
+    next = { campaignDifficulty: rec, t: Date.now() };
+  } else if (kind === 'legacy') {
+    if (!cur || !hasGame(cur)) return { ok: false, err: 'nosave' };
+    const st = stateOf(cur); if (st.state !== 'legacy') { diffStats.rejected++; return { ok: false, err: st.state === 'ok' ? 'locked' : 'corrupt' }; }
+    prev = cur; next = { ...cur, campaignDifficulty: rec }; // (t, the save's date, stays)
+  } else return { ok: false, err: 'kind' };
+  try { if (prev && localStorage.getItem(BAK_KEY(n)) == null) write(BAK_KEY(n), prev); } catch { /* the backup is where the browser allows it */ }
+  if (!write(SLOT_KEY(n), next)) return { ok: false, err: 'write' };
+  const back = read(SLOT_KEY(n));
+  if (!back || !validRecord(back.campaignDifficulty) || back.campaignDifficulty.id !== id) { if (prev) write(SLOT_KEY(n), prev); else { try { localStorage.removeItem(SLOT_KEY(n)); } catch { /* */ } } return { ok: false, err: 'verify' }; }
+  write(MIR_KEY(n), rec);
+  pending[n] = next; clearTimeout(timer); timer = setTimeout(flush, 800);
+  return { ok: true, rec, data: next };
+}
+// a record that has lost its field (a cloud copy from an older build) or whose field is damaged: the mirror, else another copy of the
+// same slot that carries a valid one. A record with a valid field is trusted as it is. A damaged field with nothing to restore it from
+// stays damaged (the home screen reports it and does not start the game); it is never treated as a legacy save that may choose again.
+function restoreDifficulty(n, best, loc, rem) {
+  if (!best || !hasGame(best)) return best;
+  const st = stateOf(best); if (st.state === 'ok') return best;
+  const mir = read(MIR_KEY(n)), good = [mir?.id ? mir : null, loc?.campaignDifficulty, rem?.campaignDifficulty].find((r) => validRecord(r));
+  if (!good) return best;
+  const fixed = { ...best, campaignDifficulty: good };
+  write(SLOT_KEY(n), fixed); if (!validRecord(mir)) write(MIR_KEY(n), good);
+  return fixed;
+}
+export { stateOf as difficultyState };
 
 // ---- reading every slot (newer of local and cloud), migrating the old single save on first run ----
 const getCloud = async (name) => { try { const s = await withTimeout(ref(name).get(), 5000); return s && s.exists ? s.data() : null; } catch { return null; } };
@@ -123,7 +173,7 @@ export async function loadSlots() {
     const loc = slotLocal(n), rem = remote[n - 1] || null, best = newer(loc, rem);
     if (best && best === rem && rem !== loc) write(SLOT_KEY(n), rem); // the cloud's is newer: keep it here too
     else if (best && best === loc && cloud && (rem?.t || 0) < (loc.t || 0)) { try { ref(cloudName(n)).set(loc).catch(() => {}); } catch { /* */ } } // made offline: send it up
-    out.push(best || null);
+    out.push(restoreDifficulty(n, best, loc, rem) || null); // Roy 03.12: a save whose difficulty field was lost or damaged gets its own back from the reliable copies (never a new choice)
   }
   // player settings: the newer of the two
   if (cloud) { const pr = await getCloud('player'), pl = read(PLAYER_KEY); if (pr && (pr.t || 0) > (pl?.t || 0)) write(PLAYER_KEY, pr); }

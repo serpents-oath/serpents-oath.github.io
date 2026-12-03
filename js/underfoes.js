@@ -518,7 +518,7 @@ function hurtV(e, mul, o = {}) {
   const g = e.g, v = g.player; if (!v || v.dead || g.playerVeiled) return false; // (round 31: Hades' Veil)
   const hid = g.playerHidden;
   if (hid && hid.until > g.time && Math.hypot(v.pos.x - hid.x, v.pos.z - hid.z) < hid.r && Math.random() < .5) { g.floatAt?.(v.pos, 'miss', 'miss', 2.2); return false; }
-  return v.damage(e.dmg * mul, o.from || e.pos.clone(), { heavy: !!o.heavy });
+  return v.damage(e.dmg * mul, o.from || e.pos.clone(), { heavy: !!o.heavy, cat: e.boss ? 'boss' : undefined });
 }
 // a straight rush down the lane the special painted: true once it is over (ran its length or hit a wall)
 function rush(e, S, dt, speed, hitR, onHit) {
