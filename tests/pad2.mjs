@@ -88,6 +88,9 @@ async function title() {
   ok('title: B closes the settings and hands the focus back to the home screen', !(await page.evaluate(() => !!document.getElementById('pause'))) && (await act(page))?.win === 'title', await act(page));
   ok('title: New Game is reached going up', await reach(page, '#title [data-a="new"]', UP));
   await tap(page, A);
+  // Roy 03.12: New Game first asks the permanent difficulty (home.js); pick HERO and confirm, then the journey starts
+  ok('title: A on New Game opens the difficulty choice', await until(page, () => !!document.querySelector('#title .dscreen .dcard'), null, 20000));
+  await page.click('.dcard[data-tier=hero]'); await page.click('.dgo'); await page.click('[data-a=dyes]');
   ok('title: A on New Game starts the journey', await until(page, () => __g.state !== 'title' || !document.getElementById('title'), null, 60000));
   ok('title: no page errors', !errors.length, errors.slice(0, 2));
   await ctx.close();

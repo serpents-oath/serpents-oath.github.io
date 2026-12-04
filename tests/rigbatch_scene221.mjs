@@ -8,7 +8,7 @@
 import { ROOT, serve, browserUp, sleep, ok, tally } from './jobs_testkit.mjs';
 
 const PORT = +(process.env.PORT || 8790);
-const rec = { v: 2, wh: 5018, hero: { level: 7 }, story: { ch: 'ch2', done: [] }, stage: 1, flags: {}, discovered: [], pt: 1000, t: Date.now() - 60000, sum: { ch: 'ch2', lv: 7, area: { he: 'x', en: 'Elaia' } } };
+const rec = { v: 2, wh: 5018, hero: { level: 7 }, story: { ch: 'ch2', done: [] }, stage: 1, flags: {}, discovered: [], pt: 1000, t: Date.now() - 60000, sum: { ch: 'ch2', lv: 7, area: { he: 'x', en: 'Elaia' } }, campaignDifficulty: { id: 'hero', locked: true, selectedAt: new Date().toISOString(), configVersionAtSelection: 1 } }; // (Roy 03.12: a save carries its permanent difficulty, else Continue asks for it)
 const server = await serve(ROOT, PORT), browser = await browserUp();
 try {
   const ctx = await browser.newContext({ viewport: { width: 960, height: 540 } });

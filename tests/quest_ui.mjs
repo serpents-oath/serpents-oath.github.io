@@ -298,7 +298,7 @@ const section = async (name, fn) => { if (ONLY.length && !ONLY.includes(name)) r
     const page = await ctx.newPage(), errors = [];
     page.on('pageerror', (e) => { errors.push(String(e.stack || e)); console.log('PAGEERROR save', String(e.stack || e).slice(0, 300)); });
     await page.goto(`http://localhost:${PORT}/index.html?lang=en`, { waitUntil: 'domcontentloaded', timeout: 120000 });
-    await page.evaluate(() => { localStorage.clear(); localStorage.setItem('serpents-oath-slots', '1'); localStorage.setItem('serpents-oath-active', '1'); localStorage.setItem('serpents-oath-lang', 'en'); });
+    await page.evaluate(() => { localStorage.clear(); localStorage.setItem('serpents-oath-slots', '1'); localStorage.setItem('serpents-oath-active', '1'); localStorage.setItem('serpents-oath-lang', 'en'); localStorage.setItem('serpents-oath-save-1', JSON.stringify({ t: Date.now(), campaignDifficulty: { id: 'hero', locked: true, selectedAt: new Date().toISOString(), configVersionAtSelection: 1 } })); }); // (Roy 03.12: the slot carries its permanent difficulty; the autosave keeps it)
     await page.goto(`http://localhost:${PORT}/index.html?mouse=0&play=1&nohow=1&lang=en&mode=campaign&lvl=12&story=ch2&place=elaia&hour=11`, { waitUntil: 'domcontentloaded', timeout: 120000 });
     await page.waitForFunction(() => window.__g && __g.state === 'play' && __g.player?.rig && !__g.cutscene, null, { timeout: 600000 });
     await sleep(1200); await quietWorld(page);
