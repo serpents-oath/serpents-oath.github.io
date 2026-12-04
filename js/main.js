@@ -1235,7 +1235,7 @@ if (isOnline() && skillsV4On()) import('./skillsv4/online.js').then((m) => m.ins
 const weapons200Ready = isOnline() && weapons200On() ? import('./weapons200/online.js').then((m) => m.installWeapons200(g, { ui })).catch((e) => console.warn('weapons200', e)) : null; /* (Roy 25.11: startOnline waits for it, so a hero is never read before its weapons are known) */ // WEAPONS 200 phase 1 (Roy 16.11): the 200-item catalog's foundation, online only, ON (Roy 16.11; ?weapons200=0 off for one page: flags.js) (js/weapons200/online.js)
 
 // ---------------- HUD sync ----------------
-let hudKey = '', skKey = '', skAt = 0;
+let skKey = '', skAt = 0;
 // what the skill bar shows that changes from frame to frame (cooldowns, mana against each cost, a waiting recast, the hands)
 // Roy 03.12 (campsta.js): the campaign pays its skills in stamina (the ST bar), online in mana
 const affordable = (s) => (g.campSta ? g.player.st >= s.mana : g.hero.mp >= s.mana);
@@ -1245,14 +1245,22 @@ function skillsKey(H) {
   for (const id of H.slots) { const s = id && SKILLS[id]; if (!s) { k += ',-'; continue; } const cd = H.cds[id] || 0; k += ',' + id + ':' + (cd > 0 ? Math.ceil(cd / cdRing(s) * 1000) : 0) + (levelLocked(s, H.level) ? 'L' : '') + (affordable(s) ? 'm' : '') + (rc?.[id]?.ready ? 'r' : ''); }
   return k;
 }
+// invuse (Roy 03.12, "the HUD must not make any unnecessary reaction"): the stats key is four numbers, not a joined string, and the quick
+// slots and the two potion keys (their data is built with spreads / maps / filters: bestPotion, bar.view) are made again at most every
+// 100 ms (10 Hz, PERFORMANCE_RULES rule 4) or at once when something asks (force: a drink, a drop, a key change, an icon arriving)
+let hudHp = NaN, hudMp = NaN, hudExp = NaN, hudLv = NaN, hudQAt = -1e9;
 function syncHud(force) {
   const H = g.hero, p = g.player; if (!H || !p) return;
-  const k = [Math.ceil(H.hp), Math.floor(H.mp), H.exp, H.level].join(',');
-  if (force || k !== hudKey) { hudKey = k; ui.setStats({ hp: H.hp, maxHp: H.maxHp, mp: H.mp, maxMp: H.maxMp, exp: H.exp, expNext: H.expNext, level: H.level }); }
-  ui.setQuick?.(g.bar ? g.bar.view() : []); // Roy 09.11: the bar's quick slots (quickbar.js)
-  { const hi = keyPotion('hp'), mi = g.campSta ? null : keyPotion('mp'); ui.setPotions({ hp: hi ? H.count(hi) : 0, mp: mi ? H.count(mi) : 0, hpId: hi, mpId: mi }); } // the slot shows the draught its key will drink and how many of it
+  const hp = Math.ceil(H.hp), mp = Math.floor(H.mp);
+  if (force || hp !== hudHp || mp !== hudMp || H.exp !== hudExp || H.level !== hudLv) { hudHp = hp; hudMp = mp; hudExp = H.exp; hudLv = H.level; ui.setStats({ hp: H.hp, maxHp: H.maxHp, mp: H.mp, maxMp: H.maxMp, exp: H.exp, expNext: H.expNext, level: H.level }); }
+  const now = performance.now();
+  if (force || now - hudQAt >= 100) {
+    hudQAt = now;
+    ui.setQuick?.(g.bar ? g.bar.view() : []); // Roy 09.11: the bar's quick slots (quickbar.js)
+    { const hi = keyPotion('hp'), mi = g.campSta ? null : keyPotion('mp'); ui.setPotions({ hp: hi ? H.count(hi) : 0, mp: mi ? H.count(mi) : 0, hpId: hi, mpId: mi }); } // the slot shows the draught its key will drink and how many of it
+  }
   // perf (Roy 2.11): the bar's data is made again only when that changes, and twice a second for the rest (key labels, icons)
-  const now = performance.now(), sk = skillsKey(H);
+  const sk = skillsKey(H);
   if (force || sk !== skKey || now - skAt > 500) { skKey = sk; skAt = now; ui.setSkills(H.slots.map((id, i) => {
     if (!id) return null; const s = SKILLS[id]; if (!s) return null; const cd = H.cds[id] || 0;
     const lockLv = levelLocked(s, H.level) ? s.lockLvl : 0; // Roy 05.11: owned under the level it opens at now (skillrules.js): grey until then
