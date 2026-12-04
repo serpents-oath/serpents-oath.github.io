@@ -17,7 +17,7 @@ import { LESSONS } from './campv4data.js'; // Roy 27.11 (campaign only): the tem
 import * as PR from './props.js';
 import { L } from './text.js';
 import { t } from './i18n.js';
-import { regionLevel } from './rpg.js';
+import { regionLevel, isManaPotion } from './rpg.js';
 import { isOnline } from './mode.js'; // BETA ONLINE: shops sell nothing past level 100 (townLevel)
 import { WEAPONS, ITEMS, SKILLS, GEAR, ULTS, SHIELD_NAMES, SHIELD_GEAR, iconFor, rollWeapon, forgedWeapon, withGrade, itemLevel, itemOf, fixOfferName, heroicOnly, HEIRLOOM_IDS } from './weapons.js';
 import { gradeIndex } from './progress.js';
@@ -292,6 +292,7 @@ export class Shops {
       // sells the sizes of its town's level (potions.js stockFor: Elaia the starter ones), the percentage and combined lines from
       // the towns of level 15 / 10 / 18; online, until the server knows the new ids, only the old twenty (potions.js serverKnows)
       for (const id of potionStock(lv, !isOnline() || potionsKnown())) {
+        if (isManaPotion(id)) continue; // Roy 03.12: no mana potions in the campaign (rpg.js setCampNoMana; never true online)
         out.push({ key: 'i:' + id, id, kind: 'item', name: ITEMS[id].name, desc: ITEMS[id].desc, icon: iconFor(id), rarity: 'common', price: [coin(potionPrice(id, lv))] }); } // (no min, no note: nothing on a draught's row speaks of a level)
     } else if (role === 'weaponsmith') {
       // this week's rack: five weapons forged around the town's level, honed to fine; the same all day in a town

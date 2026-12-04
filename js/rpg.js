@@ -1,7 +1,7 @@
 // Progression: levels and experience, mana, the satchel (weapons, items, potions), learned skills,
 // and how strong the world's monsters are wherever you stand.
 import { killDrops, drachmaPrice } from './drops.js';
-import { forLevel as potionFor } from './potions.js';
+import { forLevel as potionFor, parseId as parsePotionId, price as potionPrice } from './potions.js';
 import { WEAPONS, ITEMS, SKILLS, GEAR, FISTS, fistsWeapon, forgedWeapon, rollWeapon, CRIT_BASE, shieldItemOf, itemLevel, itemOf, heroicOnly, migrateHeroic } from './weapons.js';
 // round 33 (Roy's MASTER spec 4-13, 25-28): the equipment catalog (17 sets, 48 standalone identities, rarities, hands rules, set
 // packages) and its models; every stat below comes through catalog.js heroEquip / effectiveWeapon
@@ -43,6 +43,14 @@ const campGrown = (s, L) => ({ ...s, power: s.power + CAMP_GROW.power * (L - 1),
 let CAMP_REMAP = null; // Roy 27.11: the campaign's old skill id -> its v4 successor (main.js sets it in the campaign only)
 export function setCampRemap(fn) { CAMP_REMAP = typeof fn === 'function' ? fn : null; }
 export const SKILL_SUCCESSOR = { ember: 'bluearc', frost: 'shuttle' }; // round 31: deleted skill -> the new one in its place
+// Roy 03.12 (CAMPAIGN ONLY, main.js setCampNoMana): there are no mana potions in the campaign (skills cost stamina, campsta.js). A draught that
+// restores mana (a mana one, or a combined one) is never given, dropped or sold; one an old save holds, and one a quest, a chest or a drop
+// would still hand over, becomes drachmas at its buy price (potions.js price) instead. Online never sets it.
+let CAMP_NOMANA = false;
+export function setCampNoMana(on) { CAMP_NOMANA = !!on; }
+export const isManaPotion = (id) => { if (!CAMP_NOMANA || typeof id !== 'string' || !id.startsWith('potion_')) return false; const P = parsePotionId(id); return !!P && (P.kind === 'mp' || P.kind === 'both'); };
+// [id, n] -> what the campaign actually gives: the same, or the draught's price in drachmas
+export const campGive = (id, n, lvl = 1) => (isManaPotion(id) ? ['drachma', Math.max(1, Math.round(potionPrice(id, lvl) * n))] : [id, n]);
 export class Hero {
   constructor(d = {}) {
     // round 33: there is no amulet slot any more (exactly four armour slots); an older save's amulets are bought back at half price
@@ -69,7 +77,11 @@ export class Hero {
     this.weapons = (d.weapons || (d.bare || fists ? [] : ['village_spear'])).filter((w) => forgedWeapon(w));
     this.bare = fists || (!!d.bare && !this.weapons.length);
     if (!this.bare && !this.weapons.includes(this.weapon)) this.weapons.unshift(this.weapon);
-    this.items = Object.assign({ potion_hp: 3, potion_mp: 1 }, d.items || {});
+    this.items = Object.assign({ potion_hp: 3, potion_mp: CAMP_NOMANA ? 0 : 1 }, d.items || {});
+    if (CAMP_NOMANA) { // Roy 03.12: an old save's mana draughts are paid back once, at their buy price (main.js tells her)
+      let refund = 0; for (const id of Object.keys(this.items)) { const n = this.items[id] | 0; if (isManaPotion(id)) { if (n > 0) refund += campGive(id, n, d.level || 1)[1]; delete this.items[id]; } }
+      if (refund) { this.items.drachma = (this.items.drachma | 0) + refund; this.manaRefund = refund; }
+    }
     this.skills = (d.skills || []).filter((s) => SKILLS[s]);
     // F is the ultimate's own key (slot 3); Q E R X Z hold the regular skills (slots 0 1 2 4 5: X and Z came in round 17)
     // ultimates are earned late, one tier at a time (see ULTS in weapons.js). Saves from before that rule handed
@@ -188,7 +200,7 @@ export class Hero {
     return up;
   }
   count(id) { return this.items[id] || 0; }
-  addItem(id, n = 1) { this.items[id] = (this.items[id] || 0) + n; return this.items[id]; }
+  addItem(id, n = 1) { if (CAMP_NOMANA && isManaPotion(id)) [id, n] = campGive(id, n, this.level); this.items[id] = (this.items[id] || 0) + n; return this.items[id]; }
   takeItem(id, n = 1) { if ((this.items[id] || 0) < n) return false; this.items[id] -= n; if (this.items[id] <= 0) delete this.items[id]; return true; }
   addWeapon(id) { id = heroicOnly(id); if (isPairId(id)) { const h = halfOf(id); if (h) { const a = this.addWeapon(h); this.addWeapon(h); return a; } } /* combat93: a pair comes as its two halves (catalog.js) */ if (!forgedWeapon(id)) return false; if (this.weapons.includes(id)) return this.addSpare(id); this.weapons.push(id); this.newWeapons.add(id); if (this.bare && this.weapon !== FISTS) { this.bare = false; this.weapon = id; } /* (her first weapon is in her hand; body76: not after she took hers off) */ if (shieldItemOf(id) === 'shield_shell') this.addGear('shield_shell'); return true; } // round 23: Poseidon's trident still comes with his scallop shield; any other shield is bought (or is her own)
   // a second (third, ...) copy of an item already owned counts in spare[id]; returns 'spare' (truthy) so callers still announce it
@@ -319,7 +331,7 @@ export function lootFor(type, lvl, rnd = Math.random, elite = false, heroLvl) {
   const out = [];
   // Roy 1.11: ten tiers of each draught (potions.js): a kill leaves the one of its own level (levels 1-9: the first, as ever)
   if (rnd() < .14) out.push([potionFor('hp', lvl), 1]);
-  if (rnd() < .07) out.push([potionFor('mp', lvl), 1]);
+  if (rnd() < .07 && !CAMP_NOMANA) out.push([potionFor('mp', lvl), 1]); // (Roy 03.12: no mana potions in the campaign)
   // (round 33: the trophies moved into each species' own drop table, monsterdb.js dropsFor, so none drops twice)
   // a few drachmas from most of them, more from the strong ones
   if (rnd() < .6) out.push(['drachma', Math.max(1, Math.round((2 + lvl * 1.2) * (.6 + rnd() * .8) * (elite ? 3 : 1)))]);

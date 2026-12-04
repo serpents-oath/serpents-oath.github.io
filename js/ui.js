@@ -1397,7 +1397,17 @@ export function createUI(root) {
   }
   const stats = $('#stats', hud);
   // stamina: rolls and sprinting drain it; the bar flashes when there isn't enough
-  ui.setStamina = (f, tired) => { setFill('sp', f); fills.sp.bar.classList.toggle('tired', !!tired); };
+  // Roy 03.12 (campsta.js, CAMPAIGN ONLY): skills cost stamina, there is no mana: the MP bar and the mana-potion slot go, the ST bar takes
+  // the MP bar's place with its numbers (style.css .campsta); online never calls setCampSta
+  let staNum = null, staC = -1, staM = -1;
+  ui.setCampSta = (on) => {
+    root.classList.toggle('campsta', !!on); stats.classList.toggle('campsta', !!on);
+    if (on && !staNum) { staNum = document.createElement('span'); staNum.className = 'num'; $('.track', fills.sp.bar).appendChild(staNum); }
+  };
+  ui.setStamina = (f, tired, cur, max) => {
+    setFill('sp', f); fills.sp.bar.classList.toggle('tired', !!tired);
+    if (staNum && cur != null) { const c = Math.floor(cur), m = Math.round(max); if (c !== staC || m !== staM) { staC = c; staM = m; staNum.textContent = c + '/' + m; } } // (the text is made only when a number moved: no per-frame string)
+  };
   ui.staminaFlash = () => { const b = fills.sp.bar; b.classList.remove('flash'); void b.offsetWidth; b.classList.add('flash'); };
   const st = { hp: 1, maxHp: 1, mp: 0, maxMp: 0, exp: 0, expNext: 1, level: 1 };
   // V loses life: the HP bar blinks white and jolts (restarted on every new hit, so a flurry keeps it blinking)

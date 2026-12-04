@@ -22,7 +22,11 @@ export function resolveLang(param) {
   return okLang(param) || okLang(globalThis.soShell?.lang) || stored('serpents-oath-lang') || stored('so-launcher-lang')
     || stored('serpents-oath-save', (x) => JSON.parse(x || 'null')?.lang) || stored('so-lang') || 'en';
 }
-export const t = (o) => (o == null ? '' : typeof o === 'string' ? o : (o[LANG] ?? o.en));
+// Roy 03.12 (campsta.js, campaign only): a text swap (mana -> stamina); null online and until the campaign installs it
+let SWAP = null;
+export const setTextSwap = (fn) => { SWAP = fn; };
+const swapped = (s) => (SWAP !== null && typeof s === 'string' && (s.indexOf('ana') >= 0 || s.indexOf('מאנה') >= 0 || s.indexOf('MP') >= 0) ? SWAP(s) : s);
+export const t = (o) => (o == null ? '' : swapped(typeof o === 'string' ? o : (o[LANG] ?? o.en)));
 
 export const UI = {
   continue: { he: 'להמשיך מהפרק האחרון', en: 'Continue from last chapter' },

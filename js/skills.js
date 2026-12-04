@@ -7,6 +7,7 @@
 //   g.critBonus    = crit chance added to the player's hits (fog: while V stands inside it; prophecy: while active)
 //   e.marked       = g.time until which Tiresias' eye marks the enemy (+damage taken, handled by Enemy.damage)
 //   g.revealHidden?.(radius) is called when the prophecy is cast
+import * as campSta from './campsta.js';
 import * as THREE from './three.module.min.js';
 import { SKILLS, NEEDS_TEXT, meetsNeeds } from './weapons.js';
 import * as AUD from './audio.js';
@@ -111,6 +112,7 @@ const lvlMul = (g) => 1 + ((g.hero?.level || 1) - 1) * .06;
 export const skillGate = (H) => { const W = H?.W; return W ? attackInterval(STYLE[W.style] || STYLE.blade, paceOf(W), ATK_SLOW) : .5; };
 const closeGate = (H, s) => { if (!gcdExempt(s)) { H.gcd = skillGate(H); H.gcdMax = H.gcd; } };
 export const cdAfterCast = (s) => (s.cd > 0 || skillClass(s) === 'basic' ? s.cd || 0 : castGap(s));
+const payMana = (g, H, s) => { if (g.campSta) campSta.pay(g, s); else H.mp -= s.mana || 0; }; // Roy 03.12: the campaign's skills cost stamina only
 export function castSkill(g, id) {
   const s = SKILLS[id], H = g.hero, p = g.player;
   g.interruptSkill ||= (why) => interruptSkill(g, why); // (entities.js: deep water cuts a skill she is in; it cannot import this file)
@@ -126,13 +128,13 @@ export function castSkill(g, id) {
   if ((H.gcd || 0) > 0 && !gcdExempt(s)) return false; // Roy 05.11 (B): never faster than her basic blow (skillrules.js; a held key just waits, no refusal sound)
   if (!meetsNeeds(s, H.W.style, H)) { g.ui?.toast?.(t(NEEDS_TEXT[s.needs]), 2500); sfx('ui'); return false; } // (round 33: no skill names a weapon any more, adaptAllSkills; kept for a skill another module adds with one)
   const adapt = adaptFor(H, itemInfo); // round 33: the weapon in hand (skilltree.js WEAPON_ADAPT)
-  if (H.mp < s.mana) { g.floatAt?.(p.pos, 'MP', 'miss', 2.4); sfx('ui'); return false; }
+  if (g.campSta ? !campSta.canPay(g, s) : H.mp < s.mana) { if (g.campSta) { campSta.refused(g); g.floatAt?.(p.pos, 'ST', 'miss', 2.4); } else g.floatAt?.(p.pos, 'MP', 'miss', 2.4); sfx('ui'); return false; } // (campsta.js: the campaign pays stamina)
   // round 30: a skill that does its own thing (the mount's call the MOUNTS work adds: s.onCast(g, p, s), false = refused).
   // No pose, no wind-up; it works from the saddle, the water or the boat when the skill is marked anyState (main.js castFromSlot)
   if (s.onCast) {
     if (p.dead || (!s.anyState && (p.mounted || p.boat))) return false;
     if (s.onCast(g, p, s) === false) return false;
-    H.mp -= s.mana || 0; H.cds[id] = s.cd || 0; g.syncHud?.(true);
+    payMana(g, H, s); H.cds[id] = s.cd || 0; g.syncHud?.(true);
     g.onSkillCast?.(id, null); // (BETA ONLINE: the others draw its light, online/remotefx.js)
     g.fx2d?.cast(id, p, null); // the hand-drawn 2D layer (fx2d.js)
     return true;
@@ -141,7 +143,7 @@ export function castSkill(g, id) {
   // or running at full pace while the cast's light and sound play out around her
   if (s.onMove) {
     if (p.dead || p.mounted || p.boat) return false;
-    H.mp -= s.mana; H.cds[id] = cdAfterCast(s); closeGate(H, s);
+    payMana(g, H, s); H.cds[id] = cdAfterCast(s); closeGate(H, s);
     let tick = (CAST[id] || (() => null))(g, p, s, null) || null, k = 0;
     if (PHASE_SND[id]) tick = phased(PHASE_SND[id](s), tick);
     else if (!s.lateSound) sfx(...(SND[id] || []));
@@ -158,7 +160,7 @@ export function castSkill(g, id) {
   // allowed it (checked above: a refused Q leaves R alone). An ultimate whose impact has begun plays out (skillLocked).
   if (p.skillT >= 0) { if (skillLocked(g)) { sfx('ui'); return false; } interruptSkill(g, 'recast'); }
   if (p.atk >= 0) p.cancelAttack?.(); if (p.charge >= 0) p.cancelCharge?.();
-  H.mp -= s.mana; H.cds[id] = cdAfterCast(s); closeGate(H, s);
+  payMana(g, H, s); H.cds[id] = cdAfterCast(s); closeGate(H, s);
   // Roy 03.11: in Mouse and keyboard mode the skill goes toward the cursor: she turns to its ground point at once, the foe under the
   // cursor (or standing at it) is the target, and nothing else is auto-locked; with the cursor over a window, or in the other
   // schemes, the nearest foe as before (mouseaim.js)

@@ -35,6 +35,7 @@ import { installHitReact } from './hitreact.js'; // v31b (Roy): the monsters' hi
 import { installSound } from './sound.js'; // round 33: the sound director (music states, the air, voices, monsters)
 import { display, initDisplay } from './display.js';
 import { setLang, resolveLang, t, UI, LANG } from './i18n.js';
+import { installCampSta, tick as campStaTick, gain as campStaGain, STA_HIT } from './campsta.js'; // Roy 03.12: the campaign's skills cost stamina, no mana (campsta.js)
 import { makeV, makeStatue, animateRig, box, tcyl, ball, mat, stowWeapons, sweepOf } from './models.js';
 import { save, cloudReady, loadSlots, deleteSlot, setActiveSlot, activeSlot, player, slotThumb, saveThumb, storeLang } from './save.js'; // v31b: three save slots
 import { createHome, areaOf } from './home.js'; // v31b: the home screen (Roy's pick 25.10: option 2, Night Harbour)
@@ -59,7 +60,7 @@ import { installStaff } from './online/staff.js'; // BETA ONLINE, STAFF (Roy 31.
 import { isAdmin as staffAdmin, isStaff as staffAny } from './online/staffrole.js';
 import { CombatFx } from './fx.js';
 import { installHitFx } from './hitfx.js'; // v31b (Roy 27.10): a blow's effect on a monster, delicate, at the contact point
-import { Hero, REG_SLOTS, isRegSlot, swingDamage, skillBase, critRoll, lootFor, monsterLevel, weaponEdge, killGrowth, setCampRemap, setCampGrowth, WEAPONS, ITEMS, SKILLS, GEAR } from './rpg.js';
+import { Hero, REG_SLOTS, isRegSlot, swingDamage, skillBase, critRoll, lootFor, monsterLevel, weaponEdge, killGrowth, setCampRemap, setCampGrowth, setCampNoMana, campGive, WEAPONS, ITEMS, SKILLS, GEAR } from './rpg.js';
 import { expBoost } from './pacing.js'; // (Roy 2.11: x1.5 EXP up to level 10)
 import { drawTitleArt } from './titleart.js';
 import { makeItemModel, makeGearModel, makeWeapon, iconFor, RARITY, meetsNeeds, specialText, ULTS, cleaveFor, forgedWeapon, gradeOf, OUTFITS, swingLook, heroicOnly } from './weapons.js';
@@ -271,6 +272,7 @@ g.spawnHeart = (x, z) => g.pickups.push(new Heart(g, x, z));
 const SPECIAL_KIND = new Set(['quest', 'key', 'map', 'scroll', 'relic']);
 const lootSpecial = (id) => { const it = ITEMS[id]; return !!(WEAPONS[id] || GEAR[id] || (it && (SPECIAL_KIND.has(it.kind) || (it.rarity && it.rarity !== 'common')))); };
 g.dropLoot = (id, n, x, z, special) => {
+  if (g.campSta) [id, n] = campGive(id, n, g.hero?.level); // Roy 03.12: no mana potions in the campaign (rpg.js)
   { const q = g.dropSpot?.(x, z, 1.1); if (q) { x = q.x; z = q.z; } } // round 22 (interiors.js dropSpot): never inside a wall or a cave's rock
   let model = null;
   if (WEAPONS[id]) { // a dropped weapon stands stuck in the ground, point down
@@ -520,7 +522,7 @@ function hitEnemy(e, mul, heavy, from, extra = {}) {
   if (extra.tick2) return r; // (a skill's second tick: the mana and the weapon's specials came with the first)
   // Roy 05.11 (skillrules.js): with no cooldowns a skill's own blows give no mana back (2 a blow made Cyclone of Ares, 5 blows on
   // each foe, cost less than it returned in any pack of 2+: free, endless casting). Basic blows still give 2: they refill the pool
-  if (!extra.skill) H.mp = Math.min(H.maxMp, H.mp + 2);
+  if (!extra.skill) { if (g.campSta) campStaGain(g, STA_HIT); else H.mp = Math.min(H.maxMp, H.mp + 2); } // (Roy 03.12: a landed basic blow gives back stamina in the campaign)
   if (!extra.skill) g.skillFx?.chainProc?.(e); // round 31: Chain Lightning, charged into her weapon (skillbook.js chainProc)
   weaponProcs(e, amount, SPECIALS);
   return r;
@@ -535,7 +537,7 @@ function weaponProcs(e, amount, SPECIALS) {
     else if (s.type === 'chill' && roll < s.chance) { e.slowBy(s.slow, s.dur); audio.sfxPlay('proc_chill'); g.fx.spawn(new THREE.Vector3(e.pos.x, e.pos.y + 1, e.pos.z), 6, { colors: ['#c8f6ff', '#ffffff'], speed: 2, life: .5 }); }
     else if (s.type === 'stagger' && roll < s.chance && !e.T.noStagger) { e.state = 'stagger'; e.t = s.dur; audio.sfxPlay('proc_stagger'); }
     else if (s.type === 'lifesteal') { g.player.hp += amount * s.pct; }
-    else if (s.type === 'mana') H.mp = Math.min(H.maxMp, H.mp + s.perHit);
+    else if (s.type === 'mana') { if (g.campSta) campStaGain(g, s.perHit); else H.mp = Math.min(H.maxMp, H.mp + s.perHit); }
     else if (s.type === 'chain' && roll < s.chance) g.skillFx.chain(e, s.jumps, s.range, amount * s.mult);
   }
 }
@@ -1235,10 +1237,12 @@ const weapons200Ready = isOnline() && weapons200On() ? import('./weapons200/onli
 // ---------------- HUD sync ----------------
 let hudKey = '', skKey = '', skAt = 0;
 // what the skill bar shows that changes from frame to frame (cooldowns, mana against each cost, a waiting recast, the hands)
+// Roy 03.12 (campsta.js): the campaign pays its skills in stamina (the ST bar), online in mana
+const affordable = (s) => (g.campSta ? g.player.st >= s.mana : g.hero.mp >= s.mana);
 function skillsKey(H) {
   let k = (H.W?.style || '') + '|' + H.weapon + '|' + (H.gear?.shield || '') + '|' + H.level;
   const rc = g.skillFx?.recasts;
-  for (const id of H.slots) { const s = id && SKILLS[id]; if (!s) { k += ',-'; continue; } const cd = H.cds[id] || 0; k += ',' + id + ':' + (cd > 0 ? Math.ceil(cd / cdRing(s) * 1000) : 0) + (levelLocked(s, H.level) ? 'L' : '') + (H.mp >= s.mana ? 'm' : '') + (rc?.[id]?.ready ? 'r' : ''); }
+  for (const id of H.slots) { const s = id && SKILLS[id]; if (!s) { k += ',-'; continue; } const cd = H.cds[id] || 0; k += ',' + id + ':' + (cd > 0 ? Math.ceil(cd / cdRing(s) * 1000) : 0) + (levelLocked(s, H.level) ? 'L' : '') + (affordable(s) ? 'm' : '') + (rc?.[id]?.ready ? 'r' : ''); }
   return k;
 }
 function syncHud(force) {
@@ -1246,7 +1250,7 @@ function syncHud(force) {
   const k = [Math.ceil(H.hp), Math.floor(H.mp), H.exp, H.level].join(',');
   if (force || k !== hudKey) { hudKey = k; ui.setStats({ hp: H.hp, maxHp: H.maxHp, mp: H.mp, maxMp: H.maxMp, exp: H.exp, expNext: H.expNext, level: H.level }); }
   ui.setQuick?.(g.bar ? g.bar.view() : []); // Roy 09.11: the bar's quick slots (quickbar.js)
-  { const hi = keyPotion('hp'), mi = keyPotion('mp'); ui.setPotions({ hp: hi ? H.count(hi) : 0, mp: mi ? H.count(mi) : 0, hpId: hi, mpId: mi }); } // the slot shows the draught its key will drink and how many of it
+  { const hi = keyPotion('hp'), mi = g.campSta ? null : keyPotion('mp'); ui.setPotions({ hp: hi ? H.count(hi) : 0, mp: mi ? H.count(mi) : 0, hpId: hi, mpId: mi }); } // the slot shows the draught its key will drink and how many of it
   // perf (Roy 2.11): the bar's data is made again only when that changes, and twice a second for the rest (key labels, icons)
   const now = performance.now(), sk = skillsKey(H);
   if (force || sk !== skKey || now - skAt > 500) { skKey = sk; skAt = now; ui.setSkills(H.slots.map((id, i) => {
@@ -1255,10 +1259,10 @@ function syncHud(force) {
     const blocked = !meetsNeeds(s, H.W.style, H) || !!lockLv; // round 23: a shield skill needs a worn shield
     const rc = !!g.skillFx?.recasts?.[id]?.ready; // round 31: a double cast's second cast is waiting (free)
     // (Roy 05.11: a skill with no cooldown shows the short wait of its own animation as its ring; cdTotal 0 hides the tooltip's cooldown line)
-    return { key: actionKey('skill' + i, true), id, name: s.name, icon: skillIconOf(id), color: s.color, cd: cd > 0 && !rc ? Math.min(1, cd / cdRing(s)) : 0, ready: rc || (cd <= 0 && H.mp >= s.mana && !blocked), mana: s.mana, noMana: !rc && H.mp < s.mana, recast: rc, needs: s.needs, wrongWeapon: blocked, lockLvl: lockLv, desc: s.desc, cdTotal: s.cd, cdRing: cdRing(s), power: s.power, ult: !!s.ult };
+    return { key: actionKey('skill' + i, true), id, name: s.name, icon: skillIconOf(id), color: s.color, cd: cd > 0 && !rc ? Math.min(1, cd / cdRing(s)) : 0, ready: rc || (cd <= 0 && affordable(s) && !blocked), mana: s.mana, noMana: !rc && !affordable(s), recast: rc, needs: s.needs, wrongWeapon: blocked, lockLvl: lockLv, desc: s.desc, cdTotal: s.cd, cdRing: cdRing(s), power: s.power, ult: !!s.ult };
   }), barSlots(true)); }
   if (ui.weaponStyle !== H.W.style) ui.setWeaponStyle?.(H.W.style);
-  if (p) ui.setStamina?.(p.st / p.stMax, p.tired);
+  if (p) { g.campSta && campStaTick(g); ui.setStamina?.(p.st / p.stMax, p.tired, g.campSta ? p.st : undefined, p.stMax); }
 }
 g.syncHud = syncHud;
 // round 30 (Roy: "the skill bar shows all bound skills"): the places on the bar, in order: every place on a key (a skill, or one of
@@ -1321,7 +1325,7 @@ g.onPlayerDeath = async () => {
     await fade(1, .5);
     g.deathFx?.stop(); // (under the black: the ghost, the grave and the camera's hold go; her body is back)
     const p = g.player, H = g.hero;
-    H.hp = H.maxHp; H.mp = H.maxMp; p.dead = false; p.inv = 2;
+    H.hp = H.maxHp; H.mp = H.maxMp; p.dead = false; p.inv = 2; if (g.campSta) p.st = p.stMax;
     if (!g.storyFight) {
       for (const e of g.enemies) if (!e.story && !g.world.realm?.keepFoes) e.dispose(); // (a party dungeon keeps its monsters: the others still fight them, online/dungeons/realm.js)
       g.enemies = g.enemies.filter((e) => !e.dead);
@@ -1562,6 +1566,7 @@ function unstick(dt, ctl) {
 const keyPotion = (kind) => { const pin = g.flags?.potPin?.[kind]; if (pin && g.hero.count(pin) > 0) return pin; return bestPotion(kind, g.hero.level, (id) => g.hero.count(id)); }; // (Roy 09.11: a draught dropped on the potion's slot is the one its key drinks while she carries it)
 // id: a particular draught (the satchel's Use tab); none: the key's choice
 function usePotion(kind, pid) {
+  if (g.campSta && (kind === 'mp' || (pid && ITEMS[pid] && potionHeal(ITEMS[pid].restore, 1, 1).mp))) return; // Roy 03.12: no mana potions in the campaign
   const H = g.hero, p = g.player, id = pid || keyPotion(kind) || (kind === 'hp' ? 'potion_hp' : 'potion_mp');
   if (p.drinkT >= 0 || p.busy() || !H.count(id)) { if (!H.count(id)) audio.sfxPlay('ui'); return; }
   const r = ITEMS[id].restore, gives = potionHeal(r, 1, 1); // potions178: what this draught restores (health, mana or both: potions.js)
@@ -3316,6 +3321,7 @@ async function startGame(sv) {
   // Roy 27.11 (item 10, CAMPAIGN ONLY): the campaign's skills are v4 skills (campv4.js); registered before the hero is made so her
   // old ones turn into their successors as she loads (rpg.js setCampRemap). Never online.
   if (!isOnline()) setCampGrowth(true); // Roy 27.11 (item 13, campaign only): more strength with every level (rpg.js CAMP_GROWTH)
+  if (!isOnline()) { setCampNoMana(true); await installCampSta(g); ui.setCampSta?.(true); } // Roy 03.12 (campaign only): stamina instead of mana, no mana potions (campsta.js, rpg.js)
   if (!isOnline()) { try { (await import('./campweapons.js')).installCampWeapons(); } catch (e) { console.warn('campweapons', e); } } // Roy 27.11 (item 11, campaign only): the story's weapons, each a step over the last
   if (!isOnline()) { try { const [m, d] = await Promise.all([import('./campv4.js'), import('./campv4data.js')]); await m.installCampV4(g); setCampRemap(d.campOld); g.campOld = d.campOld; } catch (e) { console.warn('campv4', e); } }
   g.hero = new Hero(sv.hero || (newJourney ? { bare: true } : {}));
@@ -3323,6 +3329,7 @@ async function startGame(sv) {
   initItems(g); // round 33 (passives.js)
   g.onEquipNotes = (notes) => { for (const k of notes || []) if (EQUIP_TEXT[k]?.he) ui.toast(t(EQUIP_TEXT[k]), 3200); };
   if (g.hero.amuletRefund) { const n = g.hero.amuletRefund; g.hero.amuletRefund = 0; setTimeout(() => ui.toast?.(t(L(`תליוני הצוואר הוסרו מהמשחק: קיבלת ${n} דרכמות תמורתם.`, `Amulets are gone from the game: you were paid ${n} drachmas for yours.`)), 6000), 4000); }
+  if (g.hero.manaRefund) { const n = g.hero.manaRefund; g.hero.manaRefund = 0; setTimeout(() => ui.toast?.(t(L(`שיקויי המאנה הוסרו מהמשחק: קיבלת ${n} דרכמות תמורתם.`, `Mana potions are gone from the game: you were paid ${n} drachmas for yours.`)), 6000), 7000); }
   g.stage = sv.stage || 0; g.flags = sv.flags || {};
   g.jobs?.attach?.(g.hero, sv.hero || {}); // BETA ONLINE JOBS: the active job's skills, bar and gear sets from the save (jobs.js)
   if (isOnline()) { try { await (await import('./online/jobplaces.js')).installJobPlaces(g, { ui }); } catch (e) { console.warn('jobplaces', e); } if (g.jobPlaces && qs.get('mastervil') !== '0') { try { (await import('./online/mastervil.js')).installMasterVillages(g, qs.get('mastervil') || 'all'); } catch (e) { console.warn('mastervil', e); } } } // (Roy 07.11: the four masters' villages and their own maps are the online game, js/online/mastervil.js; dev: ?mastervil=<job> builds only that one, ?mastervil=0 the old halls) BETA ONLINE JOBS phases 3, 5: Chiron, the four halls, their quests and shops (before the land streams; never in the campaign)
