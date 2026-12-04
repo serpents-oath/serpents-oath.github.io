@@ -38,6 +38,7 @@ import { OPT166 } from './render.js';
 const N = 4; // targets at once: the hero and three signs
 const NS = 6; // sample points the weight tests: three on the hero (feet, chest, head), one on each sign
 const GHOST = .3; // the opacity a faded thing settles at (the hero reads through it)
+const HERO_K = 6, HERO_NEED = 5; // Roy 04.12: 5 of 6 even heights from her feet up (over 70% of her) must be covered before plain things fade
 const LOCAL = 6; // metres (bounding radius): a plain mesh this big in a wide prop (a baked sanctuary's material) fades locally
 const FADE_IN = .28, FADE_OUT = .42, HOLD = .35; // seconds: to ghost, back to solid, and how long a hit keeps counting (no flicker)
 const P = new Float32Array(NS * 4), W = new Float32Array(4);
@@ -380,6 +381,17 @@ export function setSeeThru(R, targets, scene, force) {
 function _hero(T) { _cp.set(T.x, T.y, T.z); }
 function hits(rec, T, i, cam) {
   const o = rec.o, ry = T.ry;
+  if (i === 0) { // Roy 04.12: the hero hides her cover only when it hides at least 70% of her, counted from her feet up (a boat under her,
+    // a low fence she stands at: no fade). HERO_K rays at even heights feet -> head; the cover must hold the lower HERO_NEED of them in a row
+    for (let j = 0; j < HERO_K; j++) {
+      _v.set(T.x, T.y - ry * .5 + ry * (j + .5) / HERO_K, T.z);
+      _dir.subVectors(_v, cam); const L = _dir.length(); if (L < 1) return false; _dir.divideScalar(L);
+      rc.set(cam, _dir); rc.near = 0; rc.far = L - .12;
+      if (!rayHitsMesh(rc, o)) return false; // (the lower part is open: she shows)
+      if (j + 1 >= HERO_NEED) return true;
+    }
+    return true;
+  }
   const lat = Math.max(.25, T.rx * .5);
   for (let j = 0; j < 6; j++) {
     _v.set(T.x, T.y + (j === 1 ? ry * .45 : j === 2 ? -ry * .3 : j === 5 ? -ry * .5 : 0), T.z);

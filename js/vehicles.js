@@ -541,6 +541,7 @@ export class Vehicles {
     const sv = new Map((this.saved?.boats || []).map((b) => [b.id, b]));
     for (const b of this.boats) if (b.model) b.model.root.removeFromParent();
     this.boats = [];
+    if (isOnline()) return; // Roy 04.12: BETA ONLINE has no small rowing boats at the docks (the campaign keeps them; the ferries are ferry.js)
     for (const d of docks) {
       const a = d.ang ?? 0, fx = Math.sin(a), fz = Math.cos(a);
       let m = d.moor ? { x: d.moor.x, z: d.moor.z } : { x: d.x + fx * 4 + Math.cos(a) * 3, z: d.z + fz * 4 - Math.sin(a) * 3 };
@@ -617,7 +618,7 @@ export class Vehicles {
   update(dt) {
     const g = this.g, p = g.player; if (!p || !p.rig) return;
     this.updateSales(dt);
-    if (!this.isleB && g.portals && !(this.isleTry > 3)) { this.isleTry = (this.isleTry || 0) + 1; try { this.isleBoat(); } catch (e) { console.warn('vehicles: island boat', e); } }
+    if (!this.isleB && g.portals && !isOnline() && !(this.isleTry > 3)) { this.isleTry = (this.isleTry || 0) + 1; try { this.isleBoat(); } catch (e) { console.warn('vehicles: island boat', e); } }
     // the island's boat on the maps once chapter 4 is over (F1 draws g.mapPins): the way to the Last Island starts there
     if (this.isleB && g.mapPins && (this.pinT = (this.pinT || 0) - dt) <= 0) {
       this.pinT = 1; const B = this.isleB, on = !!g.story?.done?.has?.('c4_end') && B !== p.boat && !g.world.realm;
