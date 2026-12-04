@@ -294,6 +294,17 @@ export class Shops {
       for (const id of potionStock(lv, !isOnline() || potionsKnown())) {
         if (isManaPotion(id)) continue; // Roy 03.12: no mana potions in the campaign (rpg.js setCampNoMana; never true online)
         out.push({ key: 'i:' + id, id, kind: 'item', name: ITEMS[id].name, desc: ITEMS[id].desc, icon: iconFor(id), rarity: 'common', price: [coin(potionPrice(id, lv))] }); } // (no min, no note: nothing on a draught's row speaks of a level)
+    } else if (role === 'weaponsmith' && g.campGear) {
+      // Roy 03.12 (campaign only, campgear.js): the campaign's own weapons, never the catalog's: the shop weapons of every chapter
+      // she reached (the newest first); their strength follows her level. The shields as before.
+      for (const d of g.campGear.shopWeapons()) {
+        const w = WEAPONS[d.id];
+        out.push({ key: 'w:' + d.id, id: d.id, kind: 'weapon', name: w.name, desc: w.desc, icon: iconFor(d.id), rarity: w.rarity, style: w.style, price: [coin(g.campGear.priceOf(d))], owned: H.weapons.includes(d.id), min: w.minLevel, note: w.minLevel > H.level ? lvLine(w.minLevel) : null });
+      }
+      for (const id of catalogNear(lv, (c) => c === 'shield')) {
+        const x = GEAR[id];
+        out.push({ key: 'g:' + id, id, kind: 'gear', name: x.name, desc: x.desc, icon: iconFor(id), rarity: x.rarity, slot: 'shield', price: [coin(gearPrice(x))], owned: H.gearOwned.includes(id), min: x.minLevel || 1, note: (x.minLevel || 1) > H.level ? lvLine(x.minLevel) : null });
+      }
     } else if (role === 'weaponsmith') {
       // this week's rack: five weapons forged around the town's level, honed to fine; the same all day in a town
       const R = PR.rng((seed + this.day() * 7919) % 2147483647 || 1);
@@ -319,13 +330,17 @@ export class Shops {
           note: (x.minLevel || 1) > H.level ? lvLine(x.minLevel) : null });
       }
       out.sort((a, b) => (SLOT_ORDER[a.slot] ?? 9) - (SLOT_ORDER[b.slot] ?? 9) || a.min - b.min);
+      // Roy 03.12 (campaign only, campgear.js: "sell the relevant sets conveniently across the map"): every armourer sells the
+      // campaign's shop sets of the last three chapters she reached, whole (helm, armour, boots), at the head of the list
+      if (g.campGear) out.unshift(...g.campGear.shopSets().flatMap(({ s, pieces }) => pieces.map((id) => { const x = GEAR[id];
+        return { key: 'g:' + id, id, kind: 'gear', name: x.name, desc: x.desc, icon: iconFor(id), rarity: x.rarity, slot: x.slot, price: [coin(g.campGear.priceOf(s, true))], owned: H.gearOwned.includes(id), min: x.minLevel || 1, note: (x.minLevel || 1) > H.level ? lvLine(x.minLevel) : null }; })));
     } else if (role === 'trader') {
       // named weapons and fine gear from the far places, and skills the temples near here don't teach yet
       // round 28: the only shop that sells Epic and Legendary, for relics, items of about V's level (a rack that changes every
       // five levels she gains); named weapons and gear from the ladder, plus a forged Epic at her own level
       const rS = PR.rng((seed + Math.floor(H.level / 5) * 104729) % 2147483647 || 1);
       const near = (x) => (x.minLevel || 1) <= H.level + 4 && (x.minLevel || 1) >= H.level - 8;
-      const named = catalogNear(H.level, isWeaponType, 8).map((id) => WEAPONS[id]).filter(near);
+      const named = g.campGear ? [] : catalogNear(H.level, isWeaponType, 8).map((id) => WEAPONS[id]).filter(near); // (Roy 03.12: the campaign sells only its own weapons, campgear.js)
       const gear = catalogNear(H.level, (c) => !isWeaponType(c), 8).map((id) => GEAR[id]).filter(near);
       const skills = g.campOld ? [] : Object.values(SKILLS).filter((s) => teachable(s) && !s.templeOnly && (s.unlock || 1) > lv + 3); // (Roy 27.11: in the campaign the temples alone teach, campv4data.js) // round 23: Pegasus' Bound is a temple's to teach
       const pickG = (arr, n) => { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rS() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a.slice(0, n); };
@@ -337,12 +352,14 @@ export class Shops {
           price: [relic(relicPrice(gr))], owned: H.gearOwned.includes(id), min: x.minLevel || 1, note: (x.minLevel || 1) > H.level ? lvLine(x.minLevel) : null }); }
       for (const s of pickG(skills, 1)) out.push({ key: 's:' + s.id, id: s.id, kind: 'skill', name: s.name, desc: s.desc, icon: iconFor(s.id), rarity: 'epic',
         price: [relic(6)], owned: H.skills.includes(s.id), min: s.unlock || 1, note: (s.unlock || 1) > H.level ? lvLine(s.unlock) : null });
-      // a forged Epic weapon at V's own level
+      // a forged Epic weapon at V's own level (not in the campaign: Roy 03.12, its own weapons only)
+      if (!g.campGear) {
       const hid = npc.heroic && npc.heroicLv === H.level ? npc.heroic : withGrade(rollWeapon(H.level, rS), 1);
       npc.heroic = hid; npc.heroicLv = H.level;
       const hw = WEAPONS[hid];
       out.push({ key: 'w:' + hid, id: hid, kind: 'weapon', name: hw.name, desc: L(`נזק ${hw.dmg}, רמה ${hw.ilvl}. מעולה, עשוי לפי רמתך.`, `Damage ${hw.dmg}, level ${hw.ilvl}. Masterwork, made to your level.`),
         icon: iconFor(hid), rarity: hw.rarity, style: hw.style, price: [relic(relicPrice(1))], owned: H.weapons.includes(hid), min: hw.minLevel || 1 });
+      }
       // now and then a horse, beside his stall on a lead rope (vehicles.js)
       const coat = g.vehicles?.forSale(npc); if (coat) out.unshift(horseOffer(coat, [coin(horsePrice(lv))]));
     }

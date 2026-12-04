@@ -38,7 +38,7 @@ const raw = (id) => String(id).replace(/\^[el]$/, '');
 // so she is never left with nothing on. The campaign's two dresses stay her story's keepsakes (main.js ownDresses gives them back)
 export const STARTER_OUTFITS = new Set(['val_dress', 'leather_chiton', 'dark_chiton']);
 export const plainOutfit = (id) => STARTER_OUTFITS.has(raw(id)) && isOnline();
-export const isHeirloom = (id) => !plainOutfit(id) && !!(HEIRLOOMS[raw(id)] || /^f~(keres_scythe|tide_trident)~/.test(id) || WEAPONS[id]?.gift || GEAR[id]?.gift || GEAR[id]?.outfit);
+export const isHeirloom = (id) => !plainOutfit(id) && !(WEAPONS[id]?.camFind || GEAR[id]?.camFind) && !!(HEIRLOOMS[raw(id)] || /^f~(keres_scythe|tide_trident)~/.test(id) || WEAPONS[id]?.gift || GEAR[id]?.gift || GEAR[id]?.outfit);
 // the open (or any) quest that needs this thing: its title, or null
 export function questFor(id) {
   for (const q of QUESTS) for (const s of q.steps || []) if (s.item === id && (s.k === 'collect' || s.k === 'bring' || s.k === 'give')) return q.title || null;

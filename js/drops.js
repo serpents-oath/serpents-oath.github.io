@@ -65,12 +65,16 @@ function ladderPick(list, L, rnd) {
   if (!c.length) { const lo = Math.min(...list.map((x) => x.minLevel)); c = list.filter((x) => x.minLevel === lo); }
   return c[Math.floor(rnd() * c.length)];
 }
+// Roy 03.12 (campaign only, js/campgear.js): the campaign hands out its own weapons, never the catalog's. When set (the campaign's
+// page only), a rolled weapon here becomes a gear piece, a regular kill rolls no weapon, and a chest asks camp.chest. Null online.
+let CAMP_ARMS = null;
+export function setCampArms(o) { CAMP_ARMS = o; }
 // an item id at about level lvl in grade 0|1|2. heroLvl caps it at hero + ahead (free: no cap, quests and shops).
 // kind: 'weapon' | 'gear' | undefined (rolled by gearShare)
 export function dropItem(lvl, grade = 0, rnd = Math.random, { heroLvl, free = false, kind, maxLvl = MAX_LEVEL } = {}) {
   let L = Math.min(maxLvl, clampL(lvl + (rnd() - .5) * 2));
   if (!free && heroLvl != null) L = clampL(Math.min(L, heroLvl + DROPS.ahead));
-  const gear = (kind || (rnd() < DROPS.gearShare ? 'gear' : 'weapon')) === 'gear';
+  const gear = CAMP_ARMS ? true : (kind || (rnd() < DROPS.gearShare ? 'gear' : 'weapon')) === 'gear';
   { const id = rollItem(L, rnd, { kind: gear ? 'gear' : 'weapon', grade }); if (id) return id; } // round 33: the catalog (an item of level L, its own identity's window)
   if (gear) { const x = ladderPick(gearList(), L, rnd); if (x) return withGrade(x.id, grade); }
   else if (rnd() < DROPS.namedShare) { const w = ladderPick(weaponList(), L, rnd); if (w && w.minLevel >= L - 7) return withGrade(w.id, grade); }
@@ -108,9 +112,9 @@ export function bossKind(e) {
 // the descriptor-only roll for a regular kill (what lootFor adds): { weapon, gear, epic } as grades; the sim reads this too
 export function killRoll(lvl, rnd = Math.random, elite = false) {
   const T = elite ? DROPS.elite : DROPS.kill, out = [], k = itemMul(); // (online: every chance x DROPS.online.items)
-  if (rnd() < T.weapon * k) out.push({ kind: 'weapon', grade: 0 });
+  if (rnd() < T.weapon * k && !CAMP_ARMS) out.push({ kind: 'weapon', grade: 0 });
   if (rnd() < T.gear * k) out.push({ kind: 'gear', grade: 0 });
-  if (lvl < DROPS.freeBelow && rnd() < T.epicLow * k) out.push({ kind: rnd() < .5 ? 'gear' : 'weapon', grade: 1 });
+  if (lvl < DROPS.freeBelow && rnd() < T.epicLow * k) out.push({ kind: rnd() < .5 || CAMP_ARMS ? 'gear' : 'weapon', grade: 1 });
   return out;
 }
 export function killDrops(lvl, rnd = Math.random, elite = false, heroLvl) {
@@ -118,7 +122,8 @@ export function killDrops(lvl, rnd = Math.random, elite = false, heroLvl) {
 }
 // a chest, cave or cart at about this level: a weapon (Normal; Epic now and then under item level 10). Online it is there only
 // one time in 1 / DROPS.online.items: null otherwise (the callers give the rest of the chest without it)
-export function chestWeapon(lvl, rnd = Math.random, heroLvl, rich = false) {
+export function chestWeapon(lvl, rnd = Math.random, heroLvl, rich = false, def = null) {
+  if (CAMP_ARMS) return CAMP_ARMS.chest(lvl, rnd, heroLvl, rich, def);
   if (!itemRoll(rnd)) return null;
   const g = lvl < DROPS.freeBelow && rnd() < DROPS.chest.epicLow ? 1 : 0;
   return dropItem(lvl + (rich ? 2 : 0), g, rnd, { heroLvl, kind: 'weapon', maxLvl: g ? DROPS.freeBelow - 1 : MAX_LEVEL });

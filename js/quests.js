@@ -1360,7 +1360,7 @@ export class Quests {
       if (WEAPONS[id] || GEAR[id]) { gotGear = true; const gg = Math.max(gr, g0 | 0); g.give(gg ? withGrade(id, gg) : id, n); } else g.give(id, n);
     }
     // a weapon forged for her: around the quest's level, better the more `forge` says
-    if (R.forge != null && R.forge > 0) { gotGear = true; g.give(rollWeapon(q.lvl + R.forge, Math.random, R.forge > 1, { grade: Math.max(gr, R.forge > 1 ? 1 : 0) }), 1); }
+    if (R.forge != null && R.forge > 0) { gotGear = true; g.give(g.campGear ? questItem(q) : rollWeapon(q.lvl + R.forge, Math.random, R.forge > 1, { grade: Math.max(gr, R.forge > 1 ? 1 : 0) }), 1); } // (Roy 03.12, campaign: its own weapons only; questItem is a piece there, drops.js)
     if (!gotGear && itemRoll()) g.give(questItem(q), 1); // (BETA ONLINE: the added piece is rare, drops.js DROPS.online; what a quest names or forges stays)
     if (R.skill) g.learnSkill(R.skill);
     if (R.ult) { g.hero.learn(R.ult); g.hero.setUlt(R.ult); g.hero.cds[R.ult] = 0; g.syncHud?.(true); const uk = actionKey('skill3') === '—' ? 'F' : actionKey('skill3'), ik = actionKey('skills') === '—' ? 'K' : actionKey('skills'); g.ui.toast?.(L(`כוח עליון חדש על ${uk}: <b>${SKILLS[R.ult].name.he}</b>. אפשר להחליף בין הכוחות בחלון הכישורים (${ik})`, `New ultimate on ${uk}: <b>${SKILLS[R.ult].name.en}</b>. Swap between them in the skills window (${ik})`), 6500); }

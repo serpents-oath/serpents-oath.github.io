@@ -103,6 +103,7 @@ export function stockOffers(g, npc, win) {
   const H = g.hero, out = [];
   for (const id of stockIds(npc, win)) {
     const d = resolve(id), weapon = !!WEAPONS[id];
+    if (weapon && g.campGear) continue; // Roy 03.12 (campaign only): no catalog weapon on a campaign shelf (its own weapons: campgear.js)
     const o = { key: KEY + win + ':' + id, id, kind: weapon ? 'weapon' : 'gear', name: d.name, desc: d.desc, icon: iconFor(id), rarity: d.rarity || 'common', style: d.style, slot: d.slot,
       price: [coin(drachmaPrice(itemLevel(d), { gear: !weapon, grade: gradeIndex(d.rarity) }))], owned: weapon ? H.weapons.includes(id) : H.gearOwned.includes(id), min: d.minLevel || 1, rot: win };
     o.can = o.price.every((c) => H.count(c.id) >= c.n);

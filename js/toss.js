@@ -33,7 +33,7 @@ export const TOSS_TEXT = {
   failed: L('לא נשמר: הפריט נשאר אצלך.', 'Not saved: the item stays with you.'),
 };
 
-export const heirloomOld = (id) => { const raw = String(id).replace(/\^[el]$/, ''); return !!(HEIRLOOMS[raw] || /^f~(keres_scythe|tide_trident)~/.test(id) || WEAPONS[id]?.gift || GEAR[id]?.gift); };
+export const heirloomOld = (id) => { const raw = String(id).replace(/\^[el]$/, ''); if (WEAPONS[id]?.camFind || GEAR[id]?.camFind) return false; return !!(HEIRLOOMS[raw] || /^f~(keres_scythe|tide_trident)~/.test(id) || WEAPONS[id]?.gift || GEAR[id]?.gift); };
 const rarityOf = (id) => { const x = WEAPONS[id] || GEAR[id] || ITEMS[id]; if (!x) return null; return x.grade === 2 ? 'legendary' : x.grade === 1 ? 'epic' : x.rarity || null; };
 
 export function installToss(g, { autosave, refresh, toast, t }) {

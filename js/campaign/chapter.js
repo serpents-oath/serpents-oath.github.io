@@ -143,6 +143,7 @@ export async function runChapter(story, S0, g, n) {
     g.storyFight = false; g.onCBossPhase = null; g.musicAuto = true; S0.music(null);
     for (const e of g.enemies) if (e !== b && !e.dead) { try { e.die(); } catch (err) { /* */ } }
     if (o.gate) st.gate(o.gate, false);
+    g.campGear?.bossDone?.(n, { x: b.pos.x, z: b.pos.z }); // Roy 03.12 (campgear): the chapter's boss-drop weapon and set, once per save
     void D;
     return b;
   };

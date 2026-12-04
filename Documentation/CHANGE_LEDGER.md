@@ -3,6 +3,39 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-12-04 — Campaign equipment E: time to kill (Roy 03.12; branch `campgear`; CAMPAIGN ONLY)
+- **Asked (Roy 03.12, Opus list 3):** "weapon numbers make little sense; monsters a bit hard to kill; fights should flow"; measure time to kill per weapon at several levels, before and after.
+- **Measure:** `tests/campgear_ttk.mjs` (HERO; the game's own maths: `heroSheet` blow x the style's mean move weight x `weaponEdge` x the tier's outgoing multiplier vs the monster's max HP as spawned). Blows for a regular skeleton of her level / a story foe one level over her:
+
+  | her level | before: start spear | before: story's weapon | before: on-level shop weapon | after: weapons of her chapter (reward / 2 optional) |
+  |---|---|---|---|---|
+  | 1 (ch 1) | 3.7 | 2.8 / 3.1 (morning sword) | 2.8 | 2.7 / 2.5 / 2.4 (story 3.0 / 2.8 / 2.7) |
+  | 3 (ch 2) | 4.0 | 2.6 (Harbour Daggers) | 2.5 | 2.3 / 2.8 / 2.3 |
+  | 6 (ch 3) | 4.7 | 2.8 (Philon's sword) | 2.2 | 2.7 / 2.6 / 2.2 |
+  | 10 (ch 4) | 5.6 | 5.9 (Keres scythe) | 2.4 | 2.1 / 2.0 / 2.0 |
+  | 14 (ch 5 / ch 12) | 7.2 | 7.6 / 8.4 (Tide Trident) | 2.1 | 2.0 / 2.5 / 2.0 · 1.9 / 1.9 / 2.4 (story 2.1-2.7) |
+  | 16 (ch 20, story only) | 7.9 | 8.5 / 9.3 | 1.9 | 1.8 / 1.9 / 1.8 (story 2.0-2.1) |
+  | 20 / 28 / 36 (ch 20 + quests) | 10.2 / 16.6 / 27.9 | 10.8 / 17.8 / 30.0 | 1.9 / 1.6 / 1.8 | 1.7-1.9 / 1.7-1.8 / 1.6-1.8 |
+
+  Seconds (no crits) follow the blows: e.g. level 20 before 10.2 s with the Trident, after 1.5-1.6 s.
+- **Change:** `js/campgear.js TIER` = .94 + .08 x rank + (relic .04 / epic .02): a campaign weapon is an on-level Normal catalog weapon of its category x that factor, at her level. Monsters unchanged.
+- **Decision:** the brief's 3-6 blows would have made chapters 1-3 slower than the story's own weapons are now (2.6-2.8) and broken Roy's 27.11 rule (each weapon a bit stronger than the last); chosen: never slower than today at any point, ~2-3 blows throughout, a later chapter's weapon always the stronger. `CAMGEAR=1` checks 1.5-6 blows, story foes 1.5-6.5, rewards never slower than the story's weapon.
+- **Verified:** `CAMGEAR=1 tests/campgear_ttk.mjs` 5/0; master baseline with `ROOTDIR=<master>` 1/0.
+
+## 2026-12-04 — Campaign equipment B-D: own weapons, the Mimic's Cave, sets in every armourer (Roy 03.12; branch `campgear`; CAMPAIGN ONLY)
+- **Asked (Roy 03.12, Opus list 2 and 4):** campaign-exclusive weapons (one reward after each chapter, once per save, + 2 more per chapter from shops / quests / monsters / caves), no online weapons in the campaign, the start spear as it is, the running-chest cave in the campaign; 3 sets per chapter sold conveniently by level across the map.
+- **B (`js/campgear.js`, installed by `main.js` only when not online):** 60 weapons + 180 set pieces registered non-enumerable in `WEAPONS` / `GEAR` (no catalog list sees them), attuned to her level (`TIER`, see E), procedural models cut from the 17 set kits (`gearkit.js KIT.SET_KITS`, `gear_armor.js KIT.ARM_KITS`) in their own colours + motif parts, baked icons. Sources once per save in `g.flags.cg` (flag before item): chapter rewards (poll at 2 Hz; an older save gets the passed chapters' rewards in one toast), side errands `cN_q1/q2` (1-4: town quests), monster drops (4% / elite 20% / pity 30), bosses (`campaign/chapter.js C.boss` -> `bossDone`), chests. Hooks, all null online: `catalog.js setEquipHook` (set bonuses), `passives.js CAMP` (weapon passives, set combat bonuses), `drops.js setCampArms` (a rolled weapon becomes gear, a kill rolls no weapon, `chestWeapon` asks campgear), `rpg.js weaponEdge` reads `w.attune`. No catalog weapon: weaponsmith rack, trader, wandering trader (`encounters.js`), rotating shelf (`shopstock.js`), quest `forge` (`quests.js`: a piece). Story / quest weapons named as content stay.
+- **C (Mimic's Cave):** the plain cave nearest Elaia is named "The Mimic's Cave" (map + door label); `mimic.js caveChest` always runs for `def.mimicDen`; its chest (caught or opened, `interiors.js` passes `def`) always pays a campaign weapon while one is left.
+- **Keepsakes:** a chapter's reward is kept like the story's gifts (never sold or thrown); the optional weapons and every set piece are sold and thrown like any find (`dispose.js` / `toss.js` read `camFind`), and keep their own rarity in the item card (`catalog.js`). `tests/inv_drop.mjs` stocks campaign weapons in the campaign (it drew catalog weapons from `dropItem`, which the campaign no longer gives).
+- **D (sets):** every armourer sells the shop sets of the last three chapters she reached (9 pieces) at the top of its list (`shops.js`); the quest / monster / boss sets come from those sources. 2-/3-piece bonuses: damage, defense, crit, move, regen (+healing received), crit damage, heavy, counter, flank, low-life and guard reduction, after-roll damage.
+- **Perf:** per frame one compare (`tick`); the poll's lists are made once; a proc allocates only when it fires. Draw calls in Elaia's square with each weapon in hand (same still frame, after the rig batch): village spear 625, catalog swords 604-735 (noise of the scene), CAM weapons 614-627 (CAM_W023 pair 614, W058 620, W008 622, W020 625, W001 625, W060 627). Models: at most 51 parts a hand / 34 materials, the catalog's own maximum (test).
+- **Verified:** `tests/campgear.mjs` (campaign + online vs master): see the E entry for the run.
+
+## 2026-12-04 — Campaign equipment A: audit and binding of the 60 weapons / 60 sets (Roy 03.12; branch `campgear`; CAMPAIGN ONLY)
+- **Asked (Roy 03.12, Opus list 1):** audit before building: the real level path, the start weapon, what chapters 1-4 already give, what V carries, the real weapon and monster sources; remap the package's 15-200 levels.
+- **Audit:** `/mnt/project-files/serpents-oath/opus-1203/AUDIT.md` (+ `AUDIT-he.md` for Roy). Story-only player: L10 at the end of chapter 4, 14-16 through chapters 5-20 (foes follow her from 14); the story's own weapons stop at chapter 4 (Tide Trident).
+- **Change:** `tools/campgear_data.mjs` binds `SerpentsOath_Campaign_Equipment.json` (ids kept, chapter from the `chapter` field) to the game -> `js/campgear/data.js` (families spear2 / sword2 / dualSword, required level 1/3/6/10 for chapters 1-4, 14 for 5-12, 15 for 13-20, rank 0-1, passives, kit + colours + motifs, Hebrew names, set bonuses without the 4-piece / wings). `tools/campgear_icons.py` bakes the concept icons (48 px WebP data URLs) -> `js/campgear/icons.js` (212 KB, loaded only by the campaign).
+
 ## 2026-12-04 — No rowing boats online; see-through only when over 70% of her is hidden (Roy 04.12; branch `boatsee`)
 - **Asked (Roy 04.12):** (1) BETA ONLINE: remove the small boats you can row. (2) Only things that hide more than 70% of her, counted from her feet up, turn transparent: a small boat she rides, or a fence / wall she stands against, was fading although she was in plain view.
 - **Change:** `js/vehicles.js`: `initBoats` returns with no boats online and the island boat is not made online (the campaign is unchanged; the ferries are ferry.js). `js/seethru.js hits`: for the hero, six rays at even heights feet -> head; the mesh counts as hiding her only when the lower five in a row are blocked (HERO_K / HERO_NEED). Cave signs keep the old rule. The instanced trees' GPU weight and the baked-prop local fade are unchanged.

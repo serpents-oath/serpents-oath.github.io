@@ -902,6 +902,9 @@ const scalePkg = (p, k) => ({ power: r4(p.power * k), atkSpeed: r4(p.atkSpeed * 
 export const CAPS = { crit: .85, atkSpeed: .75, guard: .6, move: .6, block: .95 }; // final combat caps (spec 7.1, 7.2.8)
 // everything the worn equipment gives, cached by the caller on the equipment key: { bonus (summed gear), set: {pkg, passives},
 // family, stance, gripMul, cat }
+// Roy 03.12 (campaign only): js/campgear.js adds its sets' bonuses here; null online
+let EQUIP_HOOK = null;
+export function setEquipHook(f) { EQUIP_HOOK = f; }
 export function heroEquip(hero) {
   const G = hero.gear || {}, lvl = hero.level || 1;
   const b = { guard: 0, hp: 0, mp: 0, power: 0, crit: 0, mpRegen: 0, hpRegen: 0, exp: 0, lifesteal: 0, speed: 0, block: 0, atkSpeed: 0 };
@@ -925,6 +928,7 @@ export function heroEquip(hero) {
   }
   const cat = catOf(hero.weapon), fam = familyOf(hero.weapon), F = FAMILIES[fam]?.passive;
   const famStatic = { crit: F?.kind === 'trueedge' ? F.crit : F?.kind === 'keen' ? F.crit : 0 };
+  EQUIP_HOOK?.(hero, b, pkg);
   const grip = gripModeOf(hero.weapon, G.shield, lvl), offW = stance === 'dual' ? G.shield : null; // combat93: the spec's gripMode, and the second weapon
   return { bonus: b, pkg, passives, stance, grip, offW, gripMul: HANDS?.gripMul?.(hero, stance) ?? (stance === 'mastery' ? MASTERY_DMG : 1), cat, family: fam, famStatic, counts, ffStats }; // (WEAPONS 200: setHands)
 }
@@ -981,14 +985,14 @@ export function itemInfo(id) {
   const w = WEAPONS[id], x = GEAR[id]; const it = w || x; if (!it) return null;
   const raw = id.replace(/\^[el]$/, ''), heir = HEIRLOOMS[raw] || (/^f~keres_scythe~/.test(id) ? HEIRLOOMS.keres_scythe : /^f~tide_trident~/.test(id) ? HEIRLOOMS.tide_trident : null);
   const cat = heir?.cat || (w ? HEIR_STYLE_CAT[w.style] : SLOT_OF_HERO[x.slot]);
-  const F = FAMILIES[heir?.family], rr = it.grade === 2 ? 'legendary' : it.grade === 1 ? 'epic' : 'normal', b = x?.bonus || {};
+  const F = FAMILIES[heir?.family], rr = it.camGear ? it.rarity : it.grade === 2 ? 'legendary' : it.grade === 1 ? 'epic' : 'normal', b = x?.bonus || {}; // (Roy 03.12: a campaign item, campgear.js, keeps its own rarity)
   return { id, baseId: raw, name: it.name, desc: it.desc, rarity: rr, reqLevel: it.ilvl || it.minLevel || 1, slot: w || x.slot === 'shield' ? 'weapon' : cat, weaponType: w || x.slot === 'shield' ? cat : null,
     setId: null, setName: null, family: heir?.family || null, familyName: F ? F.name : null, familyPassive: F ? { name: F.passive.name, desc: F.passive.desc } : null,
     stats: w ? { power: w.dmg, atkSpeed: r4(w.speed / (CATS[cat]?.tempo || 1) - 1), crit: r4(Math.max(0, (w.crit || 0) - CRIT_BASE)), defense: null, hp: null, move: null }
       : { power: b.power ?? null, atkSpeed: null, crit: b.crit ?? null, defense: b.guard ?? null, hp: b.hp ?? null, move: b.speed ?? null },
     rated: ratedOf(cat, { power: w ? w.dmg : null, atkSpeed: w ? r4(w.speed / (CATS[cat]?.tempo || 1) - 1) : null, crit: w ? r4(Math.max(0, (w.crit || 0) - CRIT_BASE)) : b.crit ?? null }, it.ilvl || it.minLevel || 1, !!w),
     block: b.block ?? null, extra: {}, powerKind: w ? 'damage' : b.power != null ? 'percent' : null, tempo: CATS[cat]?.tempo ?? null, reach: w?.reach ?? null,
-    handling: HANDLING[cat] || null, standalone: false, heirloom: true, levelWindow: null, icon: id };
+    handling: HANDLING[cat] || null, standalone: false, heirloom: !it.camFind, levelWindow: null, icon: id };
 }
 
 // ------------------------------------------------------------------ legendary impacts (spec 11): one configured effect per weapon identity

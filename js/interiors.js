@@ -917,7 +917,7 @@ function payCaveChest(g, R, def, lv, at) {
   {
     if (c.ring) c.ring.visible = false; if (c.sparkles) c.sparkles.visible = false;
     g.flags['cave_' + def.id] = true; chestTaken(g, def.id); // (online: a time it fills again, caverest.js)
-    const items = [[chestWeapon(lv, Math.random, g.hero.level, rich), 1], ['drachma', Math.round((rich ? 60 : 15) + lv * (rich ? 12 : 5) * (.8 + Math.random() * .5))]];
+    const items = [[chestWeapon(lv, Math.random, g.hero.level, rich, def), 1], ['drachma', Math.round((rich ? 60 : 15) + lv * (rich ? 12 : 5) * (.8 + Math.random() * .5))]];
     items.push([potionFor(Math.random() < .65 ? 'hp' : 'mp', lv), rich ? 2 : 1]);
     if (!rich && Math.random() < .12) items.push(['treasure_map', 1]);
     if (!rich && Math.random() < .15) items.push(['lore_scroll', 1]);
