@@ -3,6 +3,26 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-12-03 — Satchel double-click use, drag onto the HUD bar, a still HUD (Roy 03.12; branch `invuse`; campaign and online)
+- **Asked (Roy 03.12):** double-click anything usable in the satchel uses it (online too); drag it onto the bottom HUD; the HUD must not
+  make any unnecessary reaction or movement.
+- **Found already in place (not rebuilt, RULE ZERO):** the satchel's double-click (`ui.js wireGrid`, two clicks within 500 ms = the same
+  `actOn` as the Use action: same checks, cooldowns, toasts, eating animation; a double-tap on touch is two clicks, so the same path) and the
+  drag onto the bar (`ui.js dndDown` -> `dragdrop.js` -> `quickbar.js`: the "+" slot / a quick slot / a potion key; icon, count, own key
+  `quickN` in keys.js, kept in `flags.quick` = the world save in the campaign and the online record). Both verified with the real mouse in
+  `tests/inv_dblbar.mjs` (3 quick clicks = one use; gear is left alone: its double-click equips exactly as before).
+- **HUD audit, changed:** (1) `main.js syncHud` (every frame) built the stats key as a joined array and ran `bar.view()` + `ui.setQuick`
+  (JSON.stringify of the list) + `keyPotion` x2 (`bestPotion`: spreads/maps/filters) every frame, with no change check: the stats key is now
+  four numbers, the quick slots and the two potion keys refresh at most every 100 ms (or at once on `force`: drink, drop, key change, icon).
+  (2) The "+" slot appearing at the start of a drag widened the centred bar and slid every slot ~35 px left (style.css, end of the quick-slot
+  block): the bar's centre now moves half the new width back (`translateX(calc(-50% + 32px * --hudk))`; 28 px on small screens), no slot moves.
+  Not touched (they are intended signals, no gratuitous trigger): the recast pulse, the ULT glow when ready, the potion flash on gaining one,
+  the cooldown rings, `skillsKey` (built each frame so rings stay smooth; unchanged).
+- **Measured (page, 5000 calls, `syncHud()` with two quick slots bound, nothing changing):** master 6.2-11.0 us per call (median 8.4), now
+  1.4-2.9 us (median 1.6); per-frame allocation in that path removed. Bar DOM mutations in 2 s idle: 0 (before and after).
+- **Tests:** new `tests/inv_dblbar.mjs` (44 checks, campaign + online + Hebrew layout identical to English). Pictures:
+  `/mnt/project-files/serpents-oath/invuse-1203/`.
+
 ## 2026-12-03 — Campaign skills spread over the levels (Roy 03.12; campaign only)
 - **Asked (Roy 03.12):** "the campaign's skills should be more graded: almost everything opens at level 10 at the start; one skill every few levels."
 - **Cause:** `campv4.js` gave every skill `lockLvl: 10`, so every skill she owned opened at level 10 (the data's campaign level only set its power).

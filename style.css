@@ -4199,6 +4199,13 @@ html.dnd-held, html.dnd-held * { cursor: var(--cur-hand, pointer); }
 #skillbar .qslots.has { margin-inline-start: 4px; padding-inline-start: 10px; border-inline-start: 1px solid var(--gw-gold-faint, var(--bronze-dk)); }
 #skillbar .qnew { display: none; opacity: .75; }
 html.dnd-on #skillbar .qnew, html.dnd-held #skillbar .qnew { display: block; }
+/* invuse (Roy 03.12, "the HUD must not make any unnecessary movement"): the bar is centred, so the "+" slot appearing at the start of a drag
+   widened it and slid every slot half a slot to the left. The bar's centre moves half the new width the other way (the slot's width,
+   scaled with the HUD), so the slots stay where they were and the "+" simply grows out on the right. */
+html.dnd-on #ui:not(:has(#touch)) .hud-bottom, html.dnd-held #ui:not(:has(#touch)) .hud-bottom { transform: translateX(calc(-50% + 32px * var(--hudk))) scale(var(--hudk)); }
+@media (max-width: 600px), (max-height: 500px) {
+  html.dnd-on #ui:not(:has(#touch)) .hud-bottom, html.dnd-held #ui:not(:has(#touch)) .hud-bottom { transform: translateX(calc(-50% + 28px * var(--hudk))) scale(var(--hudk)); }
+}
 #skillbar .qnew .ic { background: none; }
 #skillbar .qnew .ic::after { content: '+'; position: absolute; inset: 0; display: grid; place-items: center; font: 700 30px/1 var(--font-num); color: var(--gold); }
 #skillbar .qnew .key { display: none; }
