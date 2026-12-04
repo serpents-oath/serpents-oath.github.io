@@ -3,6 +3,11 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-12-04 — Campaign equipment A: audit and binding of the 60 weapons / 60 sets (Roy 03.12; branch `campgear`; CAMPAIGN ONLY)
+- **Asked (Roy 03.12, Opus list 1):** audit before building: the real level path, the start weapon, what chapters 1-4 already give, what V carries, the real weapon and monster sources; remap the package's 15-200 levels.
+- **Audit:** `/mnt/project-files/serpents-oath/opus-1203/AUDIT.md` (+ `AUDIT-he.md` for Roy). Story-only player: L10 at the end of chapter 4, 14-16 through chapters 5-20 (foes follow her from 14); the story's own weapons stop at chapter 4 (Tide Trident).
+- **Change:** `tools/campgear_data.mjs` binds `SerpentsOath_Campaign_Equipment.json` (ids kept, chapter from the `chapter` field) to the game -> `js/campgear/data.js` (families spear2 / sword2 / dualSword, required level 1/3/6/10 for chapters 1-4, 14 for 5-12, 15 for 13-20, rank 0-1, passives, kit + colours + motifs, Hebrew names, set bonuses without the 4-piece / wings). `tools/campgear_icons.py` bakes the concept icons (48 px WebP data URLs) -> `js/campgear/icons.js` (212 KB, loaded only by the campaign).
+
 ## 2026-12-04 — No rowing boats online; see-through only when over 70% of her is hidden (Roy 04.12; branch `boatsee`)
 - **Asked (Roy 04.12):** (1) BETA ONLINE: remove the small boats you can row. (2) Only things that hide more than 70% of her, counted from her feet up, turn transparent: a small boat she rides, or a fence / wall she stands against, was fading although she was in plain view.
 - **Change:** `js/vehicles.js`: `initBoats` returns with no boats online and the island boat is not made online (the campaign is unchanged; the ferries are ferry.js). `js/seethru.js hits`: for the hero, six rays at even heights feet -> head; the mesh counts as hiding her only when the lower five in a row are blocked (HERO_K / HERO_NEED). Cave signs keep the old rule. The instanced trees' GPU weight and the baked-prop local fade are unchanged.
