@@ -8,7 +8,9 @@
 // main.js installs this on the campaign's page only (never online), before the hero is made, so a save's CAM items resolve.
 //
 // WEAPONS  60 records registered in weapons.js WEAPONS (not enumerable: no list of the catalog sees them), classified in
-//          catalog.js HEIRLOOMS (spear2 / sword2 / dualSword: two-handed spear, great sword, a pair of short blades: what V carries).
+//          catalog.js HEIRLOOMS (spear2 / sword2 / dualSword: two-handed spear, great sword, a pair of short blades: what V carries;
+//          only for their category: dispose.js / toss.js read camFind, so the optional ones are sold and dropped like any find; a chapter's
+//          reward stays a keepsake, as the story's gifts).
 //          STRENGTH: attuned. The campaign's chapters 5-20 make their foes at her own level (campaign/chapter.js C.lv), so a weapon of a
 //          fixed level would go blunt as she grows; a CAM weapon's blow is a Normal catalog weapon of its category at HER level
 //          (catalog.js itemStats) x its place on the ladder (TIER: the package's 15-200 levels, a later chapter's always stronger),
@@ -80,13 +82,14 @@ let G = null; // the game (set by installCampGear)
 const heroL = () => Math.max(1, G?.hero?.level || 1);
 
 // ---------------------------------------------------------------------------------------------- weapon records
+// (camFind: sold and dropped like any find; a chapter's reward is a keepsake, as the story's gifts)
 function weaponRecord(d) {
   const C = CATS[d.cat], K = tierK(d), cache = { L: -1 };
   const at = () => { const lv = Math.max(d.lvl, heroL()); if (cache.L !== lv) { const st = itemStats({ cat: d.cat }, lv, 'normal'); cache.L = lv; cache.dmg = Math.round(st.power * K * 10) / 10; cache.as = st.atkSpeed; cache.cr = st.crit; } return cache; };
   const pas = { he: `${ON[d.pas.on].he}: ${FX[d.pas.fx].he}.`, en: `${ON[d.pas.on].en} ${FX[d.pas.fx].en}.` };
-  const w = { id: d.id, cat: true, camGear: true, base: d.id, model: d.id, baseId: d.id, family: null, weaponType: d.cat, grade: 0, rarity: d.rarity, origin: d.rarity,
+  const w = { id: d.id, cat: true, camGear: true, camFind: !d.reward, base: d.id, model: d.id, baseId: d.id, family: null, weaponType: d.cat, grade: 0, rarity: d.rarity, origin: d.rarity,
     minLevel: d.lvl, ilvl: d.lvl, style: C.style, reach: C.reach, element: null, trail: [d.pal[3], d.pal[1]], specials: [], twoHanded: C.hands !== 1, shield: null, cleave: C.cleave + (d.rarity === 'legendary' ? 1 : 0),
-    special: { type: 'family', he: pas.he, en: pas.en }, gift: true, chapter: d.ch,
+    special: { type: 'family', he: pas.he, en: pas.en }, chapter: d.ch,
     name: L(d.he, d.en), desc: L(`${FAM_HE[d.family]} מפרק ${d.ch}. ${pas.he}`, `${FAM_EN[d.family]} of chapter ${d.ch}. ${pas.en}`),
     source: (d.reward ? SRC_TX.chapter_reward : SRC_TX[d.src])(d.ch) };
   Object.defineProperties(w, {
@@ -102,7 +105,7 @@ function weaponRecord(d) {
 }
 function pieceRecord(s, [suf, cat, slot]) {
   const id = `${s.id}_${suf}`, K = ARM_TIER.base + ARM_TIER.span * Math.min(1, (s.rec - 20) / 180), cache = { L: -1 };
-  const x = { id, slot, camGear: true, camSet: s.id, base: id, model: id, baseId: id, grade: 0, rarity: RAR_SET[s.src], minLevel: s.lvl, ilvl: s.lvl, color: s.pal[0], tint: null, affixes: [], authBonus: {}, chapter: s.ch,
+  const x = { id, slot, camGear: true, camFind: true, camSet: s.id, base: id, model: id, baseId: id, grade: 0, rarity: RAR_SET[s.src], minLevel: s.lvl, ilvl: s.lvl, color: s.pal[0], tint: null, affixes: [], authBonus: {}, chapter: s.ch,
     name: L(`${s.he}: ${{ HELMET: 'קסדה', ARMOR: 'שריון', BOOTS: 'מגפיים' }[suf]}`, `${s.en.replace(/ Set$/, '')} ${{ HELMET: 'Helm', ARMOR: 'Armor', BOOTS: 'Boots' }[suf]}`),
     desc: L(`חלק מ${s.he} (פרק ${s.ch}). ${setText(s).he}`, `A piece of the ${s.en} (chapter ${s.ch}). ${setText(s).en}`), source: SET_SRC_TX[s.src](s.ch) };
   Object.defineProperty(x, 'bonus', { enumerable: true, get: () => { const lv = Math.max(s.lvl, heroL()); if (cache.L !== lv) { const st = itemStats({ cat }, lv, 'normal'); cache.L = lv; cache.b = {}; if (st.defense) cache.b.guard = st.defense * K; if (st.hp) cache.b.hp = Math.round(st.hp * K); if (st.power) cache.b.power = st.power * K; if (st.move) cache.b.speed = st.move * K; if (st.crit) cache.b.crit = st.crit * K; if (st.atkSpeed) cache.b.atkSpeed = st.atkSpeed * K; } return cache.b; } });

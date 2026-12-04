@@ -100,6 +100,10 @@ const browser = await browserUp();
     out.proc = g.items.stats['cam:slow'] || 0;
     out.W = { dmg: H.W.dmg, style: H.W.style, can: H.canWield ? H.canWield('CAM_W002') : null };
     try { e.dispose(); } catch { e.dead = true; }
+    // an optional find is sold and dropped like any find; a chapter's reward is a keepsake (as the story's gifts)
+    H.weapon = 'village_spear'; H._wK = null; g.player.equip?.('village_spear');
+    if (!H.weapons.includes('CAM_W027')) g.give('CAM_W027', 1, true);
+    out.toss = { find: g.toss.tossBlock('CAM_W027'), findDear: g.toss.valuable('CAM_W031'), reward: g.toss.tossBlock('CAM_W021'), piece: g.toss.tossBlock('CAM_S003_HELMET') };
     st.chN = chN0;
     return out;
   });
@@ -127,6 +131,7 @@ const browser = await browserUp();
   ok('a whole set: its bonuses count', R.set.worn.atk > 0 && R.set.worn.stagger > 0 && R.set.power[1] > R.set.power[0], R.set);
   ok("a campaign weapon's passive procs", R.proc >= 2, R.proc);
   ok('a campaign weapon in her hands', R.W.dmg > 0 && R.W.style, R.W);
+  ok('an optional find can be thrown away and an epic one asks first; a chapter reward is kept', R.toss.find === null && R.toss.findDear === true && R.toss.reward && R.toss.piece === null, R.toss);
   ok('no page errors (campaign)', errors.length === 0, errors[0]?.slice(0, 300) || '');
   await ctx.close(); srv.close?.();
 }

@@ -985,14 +985,14 @@ export function itemInfo(id) {
   const w = WEAPONS[id], x = GEAR[id]; const it = w || x; if (!it) return null;
   const raw = id.replace(/\^[el]$/, ''), heir = HEIRLOOMS[raw] || (/^f~keres_scythe~/.test(id) ? HEIRLOOMS.keres_scythe : /^f~tide_trident~/.test(id) ? HEIRLOOMS.tide_trident : null);
   const cat = heir?.cat || (w ? HEIR_STYLE_CAT[w.style] : SLOT_OF_HERO[x.slot]);
-  const F = FAMILIES[heir?.family], rr = it.grade === 2 ? 'legendary' : it.grade === 1 ? 'epic' : 'normal', b = x?.bonus || {};
+  const F = FAMILIES[heir?.family], rr = it.camGear ? it.rarity : it.grade === 2 ? 'legendary' : it.grade === 1 ? 'epic' : 'normal', b = x?.bonus || {}; // (Roy 03.12: a campaign item, campgear.js, keeps its own rarity)
   return { id, baseId: raw, name: it.name, desc: it.desc, rarity: rr, reqLevel: it.ilvl || it.minLevel || 1, slot: w || x.slot === 'shield' ? 'weapon' : cat, weaponType: w || x.slot === 'shield' ? cat : null,
     setId: null, setName: null, family: heir?.family || null, familyName: F ? F.name : null, familyPassive: F ? { name: F.passive.name, desc: F.passive.desc } : null,
     stats: w ? { power: w.dmg, atkSpeed: r4(w.speed / (CATS[cat]?.tempo || 1) - 1), crit: r4(Math.max(0, (w.crit || 0) - CRIT_BASE)), defense: null, hp: null, move: null }
       : { power: b.power ?? null, atkSpeed: null, crit: b.crit ?? null, defense: b.guard ?? null, hp: b.hp ?? null, move: b.speed ?? null },
     rated: ratedOf(cat, { power: w ? w.dmg : null, atkSpeed: w ? r4(w.speed / (CATS[cat]?.tempo || 1) - 1) : null, crit: w ? r4(Math.max(0, (w.crit || 0) - CRIT_BASE)) : b.crit ?? null }, it.ilvl || it.minLevel || 1, !!w),
     block: b.block ?? null, extra: {}, powerKind: w ? 'damage' : b.power != null ? 'percent' : null, tempo: CATS[cat]?.tempo ?? null, reach: w?.reach ?? null,
-    handling: HANDLING[cat] || null, standalone: false, heirloom: true, levelWindow: null, icon: id };
+    handling: HANDLING[cat] || null, standalone: false, heirloom: !it.camFind, levelWindow: null, icon: id };
 }
 
 // ------------------------------------------------------------------ legendary impacts (spec 11): one configured effect per weapon identity

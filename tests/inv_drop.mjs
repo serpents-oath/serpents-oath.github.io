@@ -147,6 +147,8 @@ async function stock(page, extra = {}) {
     // (ones she does not own yet: a random Normal she already had, e.g. set_argive_sword1 at ch2, made it 2 copies)
     const fresh = (id) => id && !H.copies(id) ? id : null;
     for (let i = 0; i < 200 && (!n || !e); i++) { n ||= fresh(D.dropItem(30, 0, Math.random, { kind: 'weapon' })); e ||= fresh(D.dropItem(30, 1, Math.random, { kind: 'weapon' })); }
+    // (Roy 03.12, campgear: the campaign drops no catalog weapon; its own weapons stand in: a rare one as the Normal, an epic one)
+    if (__g.campGear) { n = __g.campGear.W.map((d) => d.id).find((id) => fresh(id) && __g.campGear.WBY.get(id).rarity === 'rare'); e = __g.campGear.W.map((d) => d.id).find((id) => fresh(id) && __g.campGear.WBY.get(id).rarity === 'epic'); }
     // (the id as the satchel keeps it: a drop at its own native level is stored without the '@level', e.g.
     // sa_woodsman_bite@29 -> sa_woodsman_bite, so its card, its count and the worn weapon all use the stored id)
     const kept = (id) => { const was = new Set(H.weapons); __g.give(id, 1, true); return [...H.weapons].find((x) => !was.has(x)) || id; };
