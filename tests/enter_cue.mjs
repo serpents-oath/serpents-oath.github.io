@@ -81,8 +81,8 @@ async function campaign(label, store, click, q = '') {
   ok(`campaign ${label}: no page errors before the world loads`, errors.length === 0, errors[0]?.slice(0, 200) || '');
   await ctx.close(); return log;
 }
-const rec = { v: 2, wh: 5018, hero: { level: 3 }, story: { ch: 1, done: [] }, stage: 1, flags: {}, discovered: [], pt: 600, t: Date.now() - 864e5, sum: { ch: 1, lv: 3, area: 'elaia' } };
-await campaign('New Game', {}, (p) => p.click('[data-a=new]'));
+const rec = { v: 2, wh: 5018, hero: { level: 3 }, story: { ch: 1, done: [] }, stage: 1, flags: {}, discovered: [], pt: 600, t: Date.now() - 864e5, sum: { ch: 1, lv: 3, area: 'elaia' }, campaignDifficulty: { id: 'hero', locked: true, selectedAt: new Date().toISOString(), configVersionAtSelection: 1 } };
+await campaign('New Game', {}, async (p) => { await p.click('[data-a=new]'); await p.click('.dcard[data-tier=hero]'); await p.click('.dgo'); await p.click('[data-a=dyes]'); }); // (Roy 03.12: the difficulty is chosen first)
 await campaign('Continue', { 'serpents-oath-save-1': rec }, async (p) => { await p.click('[data-a=continue]'); await p.waitForSelector('.row[data-slot]', { timeout: 10000 }); await p.click('.row[data-slot]'); });
 await onlineEnter('', '');
 const o = await onlineEnter('?oldenter=1', '&oldenter=1');

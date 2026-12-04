@@ -200,7 +200,7 @@ class Heifer extends Enemy {
     sfx('quake_slam', { vol: 1 }); sfx('rock_land', { vol: .8 }); sfx('bell', { vol: .35 }); g.shake(.65);
     g.skillFx?.ring?.(this.pos, { r0: .6, r1: R, color: '#e8d8b0', life: .45 });
     g.fx.spawn(V3(this.pos.x, this.pos.y + .2, this.pos.z), 44, { colors: ['#8a7b62', '#b0a080', '#6a5e52'], speed: 9, life: .75, gravity: 6, spread: 2.4 });
-    if (p && !p.dead && Math.hypot(p.pos.x - this.pos.x, p.pos.z - this.pos.z) < R + .3) p.damage(this.dmg * 1.3, this.pos.clone(), { heavy: true, ground: true }); // (ground: the stomp's ring is marked first; JOBS evasion never takes it)
+    if (p && !p.dead && Math.hypot(p.pos.x - this.pos.x, p.pos.z - this.pos.z) < R + .3) p.damage(this.dmg * 1.3, this.pos.clone(), { heavy: true, ground: true, cat: 'boss' }); // (ground: the stomp's ring is marked first; JOBS evasion never takes it)
   }
   finish(dt) {
     const s = this.state;

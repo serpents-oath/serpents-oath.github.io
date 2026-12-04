@@ -14,6 +14,7 @@ import { L } from './text.js';
 import { PXART, pxDress } from './pxfoes.js';
 import { VFOES, tailRope, tickRopes } from './foestyle.js'; // round 33: the new V look (her snakes swing with weight)
 import { dotTicks } from './dotticks.js'; // dmg155 (Roy 13.11): a damage-over-time in 4 ticks, one every half second
+import { paceAttack } from './campdiff.js'; // Roy 03.12: the campaign's difficulty (g.camp; null online: nothing below changes)
 
 const TAU = Math.PI * 2, tmp = new THREE.Vector3();
 const sfx = (n, alt, o) => { if (audio.has ? audio.has(n) : true) audio.sfxPlay(n, o); else if (alt) audio.sfxPlay(alt, o); };
@@ -505,7 +506,7 @@ export class Boss extends Enemy {
       if (!v || v.dead || !test(v) || (v === g.player && g.playerVeiled)) continue; // (round 31: Hades' Veil, they can't see her)
       const hid = g.playerHidden;
       if (v === g.player && hid && hid.until > g.time && Math.hypot(v.pos.x - hid.x, v.pos.z - hid.z) < hid.r && Math.random() < .5) { g.floatAt?.(v.pos, 'miss', 'miss', 2.2); continue; }
-      v.damage(this.dmg * mul, o.from || this.pos, { heavy: o.heavy, tick: o.tick });
+      v.damage(this.dmg * mul, o.from || this.pos, { heavy: o.heavy, tick: o.tick, cat: 'boss' });
     }
   }
   begin(kind) {
@@ -517,8 +518,8 @@ export class Boss extends Enemy {
     else if (kind === 'sweep') { A.wind = P2 ? .8 : .98; A.end = A.wind + .7; A.tele = teleSector(g, this.pos.x, this.pos.z, this.facing, 7.4, 1.25, this.lift(this.pos.x, this.pos.z, 7.4)); sfx('boss_hiss'); }
     // poison breath: a cone from her mouth that leaves pools behind
     else if (kind === 'breath') { A.wind = P2 ? .78 : .92; A.end = A.wind + 1.2; A.tele = teleSector(g, this.pos.x, this.pos.z, this.facing, 8, .46, this.lift(this.pos.x, this.pos.z, 8)); sfx('boss_hiss'); }
-    else if (kind === 'sting') {
-      A.wind = P2 ? .72 : .9; A.end = A.wind + .7;
+    else if (kind === 'sting' || kind === 'sting2') { // (sting2, DEMIGOD+: the second sting, where she stands after the first; Roy 03.12)
+      A.wind = kind === 'sting2' ? .85 : P2 ? .72 : .9; A.end = A.wind + .7;
       const a = angTo(this.pos, p.pos), d = Math.min(8.6, Math.hypot(p.pos.x - this.pos.x, p.pos.z - this.pos.z));
       A.at = { x: this.pos.x + Math.sin(a) * d, z: this.pos.z + Math.cos(a) * d }; A.tele = teleCircle(g, A.at.x, A.at.z, 2.4, this.lift(A.at.x, A.at.z, 2.4));
     } else if (kind === 'spit') {
@@ -526,6 +527,7 @@ export class Boss extends Enemy {
     } else if (kind === 'slam') {
       A.wind = 1.35; A.end = A.wind + 1.5; A.tele = teleCircle(g, this.pos.x, this.pos.z, 7.2, this.lift(this.pos.x, this.pos.z, 7.2)); sfx('boss_roar', 'rumble', { vol: .7 });
     } else if (kind === 'roar') { A.wind = .55; A.end = 2.2; sfx('boss_roar', 'rumble'); g.shake?.(.5); }
+    paceAttack(g.camp, A); // Roy 03.12 (campaign difficulty): the wind-up by the tier's attack rate; the contact frame, the hitbox and the sound follow it
     this.act = A; this.history.push(kind); if (this.history.length > 3) this.history.shift();
     if (A.tele) this.teles.push(A.tele);
   }
@@ -591,7 +593,7 @@ export class Boss extends Enemy {
         const m = this.rig.head.getWorldPosition(tmp), fx = Math.sin(this.facing), fz = Math.cos(this.facing);
         for (let i = 0; i < 3; i++) { const u = Math.random(), sd = (Math.random() - .5) * u * 6, y0 = m.y + .2; g.fx.spawn(new THREE.Vector3(m.x + fx * (1 + u * 7) + fz * sd, y0 + (g.world.ground(m.x, m.z) - y0) * u * .9, m.z + fz * (1 + u * 7) - fx * sd), 2, { colors: ['#8fe05a', '#c8ff8a', '#3f7a3a'], speed: 1.5, life: .6, gravity: -.5, size: .22 }); }
       }
-    } else if (A.kind === 'sting') {
+    } else if (A.kind === 'sting' || A.kind === 'sting2') {
       this.faceTo(A.at, 1 - Math.pow(.01, dt)); A.tele.set(k);
       if (!A.struck && A.t >= A.wind - .17) { A.struck = 'snd'; sfx('tail_strike', 'heavy_swing'); }
       if (A.struck !== true && A.t >= A.wind) {
@@ -626,7 +628,17 @@ export class Boss extends Enemy {
     } else if (A.kind === 'roar') {
       if (!A.struck && A.t >= A.wind) { A.struck = true; this.summon(); g.flash?.(.25, '#9fffd8'); }
     }
-    if (A.t >= A.end) { this.act = null; st.act = 'idle'; st.ph = 'idle'; this.recoverT = (P2 ? .55 : .95) + Math.random() * (P2 ? .45 : .6) + (this.fed() ? .45 : 0); if (A.kind === 'slam') this.recoverT += .3; }
+    if (A.t >= A.end) {
+      this.act = null; st.act = 'idle'; st.ph = 'idle'; this.recoverT = (P2 ? .55 : .95) + Math.random() * (P2 ? .45 : .6) + (this.fed() ? .45 : 0); if (A.kind === 'slam') this.recoverT += .3;
+      // Roy 03.12 (campaign difficulty): the tier's recovery factor; DEMIGOD+: a sting is followed by a second one where she stands (its own telegraph), TITAN, in her
+      // second phase: a slam is followed by the spit (globs with their own circles), after the opening the slam gives
+      const C = g.camp;
+      if (C) {
+        this.recoverT *= C.rec;
+        const nxt = A.chain ? null : A.kind === 'sting' && C.adv ? 'sting2' : A.kind === 'slam' && C.ext && P2 ? 'spit' : null;
+        if (nxt && !this.dead) { this.begin(nxt); this.act.chain = true; }
+      }
+    }
   }
   update(dt) {
     const g = this.g, T = this.T, st = this.st;

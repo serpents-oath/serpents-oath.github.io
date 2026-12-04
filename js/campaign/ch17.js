@@ -72,7 +72,7 @@ function severPair(b, ok) {
 function wrongKnot(b) {
   const g = b.g, Q = AR.Q; Q.lock = 1.6; pickPosts(b, 2, false); showPair(b, AR.cand[0], AR.cand[1]);
   if (AR.line2.visible && AR.roye) placeLine(AR.line2, AR.posts[Q.fI], AR.roye);
-  b.say(L('הנדר הזה אמיתי', 'That vow is true'), 'miss'); g.S.sfx('clang'); g.player.damage(g.player.maxHp * .04, b.pos, { tick: true }); g.onHeraWrong?.();
+  b.say(L('הנדר הזה אמיתי', 'That vow is true'), 'miss'); g.S.sfx('clang'); g.player.damage(g.player.maxHp * .04, b.pos, { tick: true, cat: 'script' }); g.onHeraWrong?.();
 }
 
 function setup() {
@@ -125,7 +125,7 @@ function setup() {
         const P = AR.posts[T.i], d = Math.hypot(p.pos.x - P.x, p.pos.z - P.z); T.t -= dt; placeLine(AR.line, P, p.pos);
         if (d < 2.4) freeTether(b, true);
         else if (T.t <= 0) freeTether(b, false);
-        else if (d > 10 && (T.hurtT -= dt) <= 0) { T.hurtT = 1; p.damage(p.maxHp * .04, tv.set(P.x, 0, P.z), { tick: true }); b.say(L('הנדר מתהדק', 'The vow tightens'), 'miss'); }
+        else if (d > 10 && (T.hurtT -= dt) <= 0) { T.hurtT = 1; p.damage(p.maxHp * .04, tv.set(P.x, 0, P.z), { tick: true, cat: 'script' }); b.say(L('הנדר מתהדק', 'The vow tightens'), 'miss'); }
       }
       if (Q.on) {
         Q.t -= dt; Q.lock -= dt;

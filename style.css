@@ -1466,7 +1466,7 @@ html[lang="he"] #title.home .rail.online { top: 184px; }
 #title.home [data-screen="confirm"] .drawer { animation: none; }
 #title.home .drawer .bk { display: inline-flex; align-items: center; gap: 10px; font: 600 17px/1 var(--font-body); color: var(--rail-dim); }
 html[dir="ltr"] #title.home .drawer .bk .ic { transform: scaleX(-1); }
-#title.home .drawer h2 { margin: 18px 0 8px; white-space: nowrap; font: 700 40px/1 var(--font-title); color: var(--parch-hi); }
+#title.home .drawer h2 { margin: 18px 0 8px; white-space: nowrap; font: 700 30px/1 var(--font-title); color: var(--parch-hi); }
 #title.home .drawer .sub { margin: 0 0 18px; font: 500 19px/1.35 var(--font-body); color: rgba(206, 214, 255, .7); }
 #title.home [data-screen="new"] .drawer h2, #title.home [data-screen="confirm"] .drawer h2 { color: #ffb4a0; }
 #title.home .rows { display: grid; gap: 12px; }
@@ -1516,7 +1516,74 @@ html[lang="he"] #title.home .modal .top { letter-spacing: 0; font: 700 18px/1 va
 #title.home .mb.hold.holding::before { width: 100%; transition: width var(--hold, 2s) linear; }
 #title.home .mb.hold span, #title.home .mb.hold svg { position: relative; }
 #title.home .modal .hnote { display: block; margin-top: 14px; font: 500 15px/1 var(--font-body); color: rgba(206, 214, 255, .5); text-align: center; }
-@media (prefers-reduced-motion: reduce) { #title.home .logo, #title.home .logo.art::after, #title.home .drawer { animation: none; } #title.home .rail, #title.home .head { transition: none; } }
+/* ---- Roy 03.12: campaign difficulty (js/campdiff.js, home.js). The colours come from the catalog as --ta (accent) / --ti (text tint) / --tt (trim) set on the element ---- */
+#title.home [data-screen="diff"] .rail, #title.home [data-screen="diffok"] .rail { opacity: 0; transform: translateX(-30px); pointer-events: none; }
+#title.home [data-screen="diff"] .head, #title.home [data-screen="diffok"] .head { opacity: 0; }
+html[lang="he"] #title.home .dt { direction: rtl; text-align: right; } /* text lines only: the layout is never mirrored */
+#title.home .dscreen { position: absolute; inset: 0; display: grid; grid-template-rows: auto 1fr auto; gap: 10px; padding: 20px 56px 18px; direction: ltr; animation: homedrawer .28s ease-out;
+  background: linear-gradient(180deg, rgba(5, 6, 18, .93), rgba(8, 11, 30, .97)); }
+#title.home .dhead h2 { margin: 0 0 6px; font: 700 40px/1 var(--font-title); color: var(--parch-hi); }
+#title.home .dhead p { margin: 0; font: 500 16px/1.3 var(--font-body); color: rgba(206, 214, 255, .75); }
+#title.home .dcards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; min-height: 0; }
+#title.home .dcard { position: relative; display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 10px 12px 8px 20px; border-radius: 14px; color: var(--rail-ink); overflow-x: hidden; overflow-y: auto; scrollbar-width: thin;
+  background: rgba(30, 36, 76, .6); box-shadow: inset 0 0 0 2px rgba(120, 132, 200, .25); }
+#title.home .dstrip { position: absolute; left: 0; top: 0; bottom: 0; width: 7px; background: var(--ta); }
+#title.home .dtop { display: flex; align-items: center; justify-content: space-between; min-height: 44px; }
+#title.home .dmotif { color: var(--ta); display: block; line-height: 0; }
+#title.home .dmotif .ic { width: 44px; height: 44px; }
+#title.home .drec { padding: 4px 8px 3px; border-radius: 5px; font: 700 11px/1 "Silkscreen", monospace; letter-spacing: .08em; text-transform: uppercase; color: #0a0d1f; background: #e7e2d4; }
+#title.home .dname { display: block; font: 700 28px/1 var(--font-title); letter-spacing: .02em; color: var(--ti); text-shadow: 0 3px 0 rgba(10, 6, 14, .7); }
+#title.home .dfam { display: block; font: 700 13px/1 "Silkscreen", monospace; letter-spacing: .16em; color: var(--rail-ink); opacity: .85; }
+#title.home .dtag { display: block; margin-top: 4px; font: 600 15px/1.25 var(--font-body); color: var(--ti); }
+#title.home .ddesc { display: block; min-height: 0; font: 500 12.5px/1.36 var(--font-body); color: #d9dcf0; }
+#title.home .dcmp { display: grid; gap: 3px; margin-top: auto; padding-top: 6px; border-top: 1px solid rgba(206, 214, 255, .16); }
+#title.home .dr { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font: 500 12.5px/1.2 var(--font-body); color: rgba(206, 214, 255, .8); }
+#title.home .dv { font-weight: 700; color: var(--ti); text-align: right; white-space: nowrap; }
+#title.home .dr:last-child { align-items: flex-start; }
+#title.home .dr:last-child .dv { white-space: normal; direction: ltr; }
+#title.home .dwarn { display: flex; align-items: flex-start; gap: 6px; padding-top: 6px; font: 500 11.5px/1.25 var(--font-body); color: rgba(206, 214, 255, .62); }
+#title.home .dwarn .ic { flex: none; width: 9px; height: 9px; margin-top: 2px; }
+#title.home .dcard.sel { background: linear-gradient(180deg, rgba(46, 54, 104, .85), rgba(30, 36, 76, .7)); box-shadow: inset 0 0 0 3px var(--ta), 0 0 24px rgba(0, 0, 0, .35); }
+#title.home .dcard.focus { box-shadow: inset 0 0 0 2px var(--gold), 0 0 0 3px #05061a, 0 0 0 5px var(--gold); }
+#title.home .dcard.sel.focus { box-shadow: inset 0 0 0 3px var(--ta), 0 0 0 3px #05061a, 0 0 0 5px var(--gold); }
+/* the tiers' own trim (static, no blur or animation): DEMIGOD a Greek-key corner, TITAN dark bronze with crimson ember dots */
+#title.home .dcard[data-tier="mortal"] { box-shadow: inset 0 0 0 2px rgba(176, 122, 58, .5); }
+#title.home .dcard[data-tier="hero"] { box-shadow: inset 0 0 0 2px rgba(174, 185, 200, .45); }
+#title.home .dcard[data-tier="demigod"]::after { content: ""; position: absolute; right: 8px; top: 8px; width: 40px; height: 40px; opacity: .9;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10' shape-rendering='crispEdges'%3E%3Cpath d='M0 0h10v2H2v6h6V4H4v2h2v-1' fill='none' stroke='%23c9a24e' stroke-width='1'/%3E%3C/svg%3E") center / contain no-repeat; }
+#title.home .dcard[data-tier="titan"] { box-shadow: inset 0 0 0 2px rgba(106, 74, 42, .9); background: linear-gradient(180deg, rgba(48, 22, 30, .7), rgba(30, 36, 76, .55)); }
+#title.home .dcard[data-tier="titan"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 26px; pointer-events: none; opacity: .5;
+  background: radial-gradient(circle at 12% 70%, #d94b4b 0 1.6px, transparent 2px), radial-gradient(circle at 38% 40%, #ff8e6a 0 1.4px, transparent 2px), radial-gradient(circle at 63% 75%, #d94b4b 0 1.6px, transparent 2px), radial-gradient(circle at 88% 45%, #ff8e6a 0 1.4px, transparent 2px); }
+#title.home .dcard[data-tier="titan"].sel { box-shadow: inset 0 0 0 3px var(--ta), 0 0 24px rgba(0, 0, 0, .35); }
+#title.home .dfoot2 { display: flex; align-items: center; justify-content: space-between; }
+#title.home .dfoot2 .bk { display: inline-flex; align-items: center; gap: 10px; font: 600 17px/1 var(--font-body); color: var(--rail-dim); }
+html[dir="ltr"] #title.home .dfoot2 .bk .ic { transform: scaleX(-1); }
+#title.home .dgo { height: 60px; padding: 0 32px; border-radius: 12px; font: 700 23px/1 var(--font-title); color: #0a0d1f; background: var(--ta, #e7e2d4); box-shadow: 0 0 0 3px #05061a; }
+#title.home .dgo b { font-weight: 700; letter-spacing: .04em; }
+#title.home .dgo[disabled] { color: var(--rail-dim); background: none; box-shadow: inset 0 0 0 2px var(--rail-line); cursor: default; }
+#title.home .dgo.focus { box-shadow: 0 0 0 3px #05061a, 0 0 0 6px var(--gold); }
+#title.home .dmodal .top { background: var(--ta); color: #0a0d1f; }
+#title.home .dmodal h3 .dn { color: var(--ti); }
+#title.home .dmodal .mb.yes { color: #0a0d1f; background: var(--ta); box-shadow: 0 0 0 3px #05061a; }
+#title.home .dmodal .mb.yes.focus { box-shadow: 0 0 0 3px #05061a, 0 0 0 6px var(--gold); }
+#title.home .derr { margin: 14px 0 0; font: 600 16px/1.4 var(--font-body); color: #f0907a; }
+/* the save card's tier (the card keeps its size: a line under the details, a coloured strip on its edge) */
+#title.home .row[data-tier]::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 5px; border-radius: 0 3px 3px 0; background: var(--ta, rgba(206, 214, 255, .3)); }
+#title.home .row[data-tier="none"]::before { background: repeating-linear-gradient(180deg, rgba(206, 214, 255, .45) 0 4px, transparent 4px 7px); }
+#title.home .row[data-tier="bad"]::before { background: #e0705a; }
+#title.home .dtier { display: flex; align-items: center; gap: 8px; margin-top: 8px; font: 600 14px/1 var(--font-body); white-space: nowrap; color: var(--rail-dim); }
+#title.home .dtier .dcrest { display: inline-block; line-height: 0; color: var(--ta); }
+#title.home .dtier .dcrest .ic { width: 18px; height: 18px; }
+#title.home .dtier .dnm { font: 700 15px/1 "Pixelify Sans", var(--font-body); letter-spacing: .08em; color: var(--ti); }
+html[lang="he"] #title.home .dtier .dnm { font-family: var(--font-body); letter-spacing: 0; }
+#title.home .dtier .dlbl { padding-inline-start: 8px; border-inline-start: 1px solid rgba(206, 214, 255, .3); font: 700 12px/1 "Silkscreen", monospace; letter-spacing: .12em; color: var(--rail-ink); }
+#title.home .dtier .dlk { display: none; align-items: center; gap: 6px; font: 600 13px/1 var(--font-body); color: var(--rail-ink); }
+#title.home .dtier .dlk .ic { width: 9px; height: 9px; }
+#title.home .dtier.none .dcrest, #title.home .dtier.none .dnm { color: rgba(206, 214, 255, .75); }
+#title.home .dtier.bad .dcrest, #title.home .dtier.bad .dnm { color: #f0907a; }
+#title.home .cont .dtier { margin-top: 6px; }
+#title.home .cont .dtier .dlk { display: none !important; }
+@media (prefers-reduced-motion: reduce) { #title.home .logo, #title.home .logo.art::after, #title.home .drawer, #title.home .dscreen { animation: none; } #title.home .rail, #title.home .head { transition: none; } }
 /* the settings window over the home screen (main.js togglePause, mode 'home') */
 #pause.homeset { background: rgba(8, 4, 10, .7); align-items: center; justify-content: center; padding: calc(12px + var(--saT)) 12px calc(12px + var(--saB)); } /* centred on the screen (Roy 26.10) */
 #pause.homeset .pfoot { grid-template-columns: 1fr; }

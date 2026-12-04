@@ -2496,8 +2496,21 @@ export class Story {
         });
       }
     };
+    // Roy 03.12 (campaign difficulty, DEMIGOD+): an echo of the slam from the other realm: a second ring, drawn where she stood as the slam fell, comes
+    // down 1.3 s later (TITAN: and a third, on the far side of him from her, 2.4 s later), each with its own marked circle, each ending as the slam does
+    const echo = (x, z, delay) => {
+      const tl = g.proj.circle(x, z, SLAM_R * .85); let tk = 0;
+      g.updaters.push({ fn: (dt) => {
+        if (boss.dead || !boss.rig.root.parent || p.dead) { tl.kill(); return false; }
+        tk += dt; tl.set(Math.min(1, tk / delay)); if (tk < delay) return true;
+        tl.kill(); S.sfx('quake_slam'); S.fx(V3(x, W.ground(x, z) + .3, z), 24, { colors: ['#b07aff', '#2a2436', '#ffffff'], speed: 5, life: .7, gravity: 8, size: .16 });
+        if (!p.dead && p.inv <= 0 && Math.hypot(p.pos.x - x, p.pos.z - z) < SLAM_R * .85 + .3) { p.block = false; pd.call(p, Math.max(0, H.hp - 1), boss.pos, { heavy: true, pierce: true }); H.hp = 1; fire(); }
+        return false;
+      } });
+    };
     const slam = (c) => {
       const y = W.ground(c.x, c.z);
+      if (g.camp?.adv && !p.dead) { echo(p.pos.x, p.pos.z, 1.3); if (g.camp.ext) echo(2 * boss.pos.x - p.pos.x, 2 * boss.pos.z - p.pos.z, 2.4); }
       g.shake(1.2); g.hitstop?.(.1); S.flash(.1, '#b07aff'); S.sfx('quake_slam'); S.sfx('crack', { delay: .06 });
       S.fx(V3(c.x, y + .3, c.z), 46, { colors: ['#3a3640', '#26222c', '#5a5460', '#b07aff'], speed: 7, life: 1.1, gravity: 14, size: .18 });
       crackFloor(g, c.x, c.z, aimA);

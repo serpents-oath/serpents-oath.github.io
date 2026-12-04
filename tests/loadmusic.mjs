@@ -69,6 +69,7 @@ if (want('campaign')) await run('campaign', 'lang=en&nohow=1', null, async (page
   await page.waitForFunction(() => __g.audio.current && __g.audio.ctx?.state === 'running' && __g.audio.ctx.currentTime > 2, null, { timeout: 120000 });
   await sleep(1500);
   await page.click('#title [data-a=new]');
+  await page.click('.dcard[data-tier=hero]'); await page.click('.dgo'); await page.click('[data-a=dyes]'); // (Roy 03.12: New Game now asks the permanent difficulty first)
 });
 if (want('online')) await run('online', 'mode=online&play=1&lang=en&nohow=1&nosave=1', 'home');
 

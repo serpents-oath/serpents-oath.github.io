@@ -31,6 +31,7 @@ import { L } from './text.js';
 import { bossDrops, dropItem, itemRoll } from './drops.js';
 import { openKnucklebones, closeKnucklebones, isOpen as knucklesOpen } from './astragaloi.js';
 import { dotTicks } from './dotticks.js'; // dmg155 (Roy 13.11): a damage-over-time in 4 ticks, one every half second
+import { windFor } from './campdiff.js'; // Roy 03.12: the campaign's difficulty (g.camp; null online: nothing below changes)
 
 // ---------------------------------------------------------------- tuning
 export const KRAKEN_CHANCE = .95; // Roy's call (round 30): the Kraken rises on 95% of crossings
@@ -1083,6 +1084,7 @@ export class KrakenArm extends Enemy {
       for (let k = 0; pts.length < n && k < 40; k++) { const x = (Math.random() * 2 - 1) * (SHIP.HW - 2.2), z = SHIP.zQ + 1.5 + Math.random() * (SHIP.zB - SHIP.zQ - 3); if (Math.abs(x) < wIn(z) - .8 && pts.every((q) => Math.hypot(q.x - x, q.z - z) > 3.2)) pts.push({ x, z }); }
       A.pts = pts; A.r = 1.7; A.wind = K.p2 ? 1.2 : 1.45; A.teles = pts.map((q) => g.proj.circle(q.x, q.z, A.r)); A.a = this.spot.yaw; sfx('boss_hiss', { vol: .6 }); sfx('wave_rise', { vol: .5 }); this.mode = 'iwind';
     }
+    if (g.camp && A.wind) A.wind = windFor(A.wind, g.camp.rate); // Roy 03.12 (campaign difficulty): the wind-up by the tier's attack rate (the strike follows it)
     this.act = A; this.mt = 0; this.attacks++;
   }
   endAct() { const A = this.act; if (A?.tele) A.tele.kill(); if (A?.teles) for (const t2 of A.teles) t2.kill(); if (this.K?.held === this) this.release(false); this.act = null; }
@@ -1091,7 +1093,7 @@ export class KrakenArm extends Enemy {
     const g = this.g;
     for (const v of [g.player, ...g.allies]) {
       if (!v || v.dead || !test(v)) continue;
-      v.damage(this.dmg * mul, tmp2.set(o.kx ?? this.base.x, 0, o.kz ?? this.base.z), { heavy: true });
+      v.damage(this.dmg * mul, tmp2.set(o.kx ?? this.base.x, 0, o.kz ?? this.base.z), { heavy: true, cat: 'boss' });
       if (o.knock && v.knock) { const a = Math.atan2(v.pos.x - (o.kx ?? this.base.x), v.pos.z - (o.kz ?? this.base.z)); v.knock.set(Math.sin(a) * o.knock, 0, Math.cos(a) * o.knock); }
     }
   }
@@ -1131,7 +1133,7 @@ export class KrakenArm extends Enemy {
   // them"): an arm can be hurt only while it lies across the planks (or holds her), and it lies there 4-8 s after every blow
   // that lands on the deck (a slam, a grab, the end of a sweep, dashing her down); the first time, a line says so
   toLie() {
-    this.mode = 'lie'; this.mt = 0; this.lieT = 4 + Math.random() * 4;
+    this.mode = 'lie'; this.mt = 0; this.lieT = (4 + Math.random() * 4) * (this.g.camp ? this.g.camp.rec : 1); // (Roy 03.12: the tier's recovery factor)
     const K = this.K; if (!K.hinted) { K.hinted = true; this.g.ui?.toast?.(t(L('הזרוע שוכבת על הסיפון: זה הרגע להכות בה!', 'The arm is down on the deck: strike it now!')), 2600); }
   }
   get open() { return this.mode === 'lie' || this.mode === 'hold'; }
@@ -1183,7 +1185,9 @@ export class KrakenArm extends Enemy {
       case 'lie': pose = 'lie'; rate = 6; tiltT = 0;
         if (this.mt > this.lieT) {
           // past half its strength it strikes twice: up, and straight down again somewhere new
-          if (A && A.kind === 'slam' && this.K.p2 && !A.again && !g.cutscene) { this.endAct(); this.start('slam', { again: true }); this.K.attacked(this); break; }
+          // (Roy 03.12, campaign difficulty: DEMIGOD+ strikes twice from the first phase; TITAN also follows a sweep with a slam where she stands, its own circle)
+          if (A && A.kind === 'slam' && (this.K.p2 || g.camp?.adv) && !A.again && !g.cutscene) { this.endAct(); this.start('slam', { again: true }); this.K.attacked(this); break; }
+          if (A && A.kind === 'sweep' && g.camp?.ext && !A.chain && !g.cutscene) { this.endAct(); this.start('slam', { again: true, chain: true }); this.K.attacked(this); break; }
           this.mode = 'lift'; this.mt = 0; this.endAct();
         }
         break;
@@ -1195,7 +1199,7 @@ export class KrakenArm extends Enemy {
         for (const v of [p, ...g.allies]) {
           if (!v || v.dead || A.hit.has(v)) continue;
           const dx = v.pos.x - this.base.x, dz = v.pos.z - this.base.z, along = dx * Math.sin(A.a) + dz * Math.cos(A.a), across = dx * A.px + dz * A.pz;
-          if (along > -1 && along < A.len && Math.abs(across - off) < 1.5 + (v.radius || .4)) { A.hit.add(v); v.damage(this.dmg * 1.1, tmp2.set(v.pos.x - A.px * A.dir, 0, v.pos.z - A.pz * A.dir), { heavy: true }); v.knock?.set(A.px * A.dir * 13, 0, A.pz * A.dir * 13); }
+          if (along > -1 && along < A.len && Math.abs(across - off) < 1.5 + (v.radius || .4)) { A.hit.add(v); v.damage(this.dmg * 1.1, tmp2.set(v.pos.x - A.px * A.dir, 0, v.pos.z - A.pz * A.dir), { heavy: true, cat: 'boss' }); v.knock?.set(A.px * A.dir * 13, 0, A.pz * A.dir * 13); }
         }
         if (Math.random() < dt * 30) { const along = 2 + Math.random() * (A.len - 4); g.fx.spawn(tmp.set(this.base.x + Math.sin(A.a) * along + A.px * off, SHIP.D + .3, this.base.z + Math.cos(A.a) * along + A.pz * off), 2, { colors: ['#8a6438', '#c8a060', '#ffffff'], speed: 3, life: .5, gravity: 10, size: .14 }); }
         if (!A.struck && this.mt > .3) { A.struck = true; this.K.hull(-.02); g.impact?.(.22, A.px * A.dir, A.pz * A.dir); g.shake?.(.1); g.sound?.krakenStrike?.(.5); }
@@ -1228,7 +1232,7 @@ export class KrakenArm extends Enemy {
         }
         break; }
       case 'ink': pose = 'idle'; rate = 3; if (this.mt > .9) { this.mode = 'lift'; this.mt = 0; this.endAct(); } break;
-      case 'lift': pose = 'idle'; rate = 3; yawK = 1; this.sweepA *= Math.max(0, 1 - dt * 4); this.sweepOff *= Math.max(0, 1 - dt * 4); if (this.mt > .8) { this.mode = 'idle'; this.mt = 0; this.sweepOff = 0; this.cd = (this.K.p2 ? 1 : 1.6) + Math.random() * 1.6; } break;
+      case 'lift': pose = 'idle'; rate = 3; yawK = 1; this.sweepA *= Math.max(0, 1 - dt * 4); this.sweepOff *= Math.max(0, 1 - dt * 4); if (this.mt > .8) { this.mode = 'idle'; this.mt = 0; this.sweepOff = 0; this.cd = ((this.K.p2 ? 1 : 1.6) + Math.random() * 1.6) * (g.camp ? g.camp.rec : 1); } break;
       case 'sink': pose = 'sink'; liftT = -12 * AK; rate = 2; if (Math.random() < dt * 8) this.splash(4);
         if (this.mt > 1.6) { this.mode = 'sub'; this.rig.root.visible = false; if (this.spot) this.spot.arm = null; this.spot = null; this.K.sunk(this); return; }
         break;

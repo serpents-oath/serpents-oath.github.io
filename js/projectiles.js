@@ -235,7 +235,7 @@ export class Projectiles {
     const g = this.g, S = SHOTS[kind]; if (!S) return;
     const root = new THREE.Group(); S.mesh(root); finishShot(root); root.position.copy(from); g.scene.add(root);
     const a = Math.atan2(to.x - from.x, to.z - from.z);
-    const P = { kind, S, root, dmg, from: from.clone(), t: 0, realm: g.world.realm, heavy: !!(S.heavy || o.heavy), src: o.src || from.clone() };
+    const P = { kind, S, root, dmg, from: from.clone(), t: 0, realm: g.world.realm, heavy: !!(S.heavy || o.heavy), src: o.src || from.clone(), cat: o.cat };
     if (S.lob) {
       const ty = g.world.ground(to.x, to.z);
       P.to = new THREE.Vector3(to.x, ty, to.z); P.tele = this.circle(to.x, to.z, S.aoe); P.dur = S.flight * (o.flightMul || 1);
@@ -262,7 +262,7 @@ export class Projectiles {
           sfx(S.land, 'hit', { vol: Math.max(.25, 1 - (p ? P.to.distanceTo(p.pos) : 0) / 30) });
           g.fx.spawn(tmp.copy(P.to).setY(P.to.y + .3), S.heavy ? 22 : 12, { colors: S.glow ? [S.glow, '#ffffff'] : ['#8a7b62', '#b0a080', '#5a4a3a'], speed: S.heavy ? 6 : 4, life: .55, gravity: 10 });
           if (S.heavy && p && P.to.distanceTo(p.pos) < 12) g.shake(.35);
-          if (p && !p.dead && Math.hypot(p.pos.x - P.to.x, p.pos.z - P.to.z) < S.aoe + p.radius * .5 && p.damage(P.dmg, P.src, { heavy: P.heavy, ranged: true, ground: true }) === true && S.snare) p.slowBy?.(...S.snare);
+          if (p && !p.dead && Math.hypot(p.pos.x - P.to.x, p.pos.z - P.to.z) < S.aoe + p.radius * .5 && p.damage(P.dmg, P.src, { heavy: P.heavy, ranged: true, ground: true, cat: P.cat }) === true && S.snare) p.slowBy?.(...S.snare);
           this.kill(i);
         }
         continue;
@@ -287,7 +287,7 @@ export class Projectiles {
       pos.y += (gy + 1.1 - pos.y) * Math.min(1, dt * (S.homing ? 3 : 2.5)); // shots from on high drop to chest height
       if (S.glow && Math.random() < .6) g.fx.spawn(pos, 1, { color: S.glow, speed: .3, life: .3, gravity: 0, size: .09 });
       if (p && !p.dead && Math.hypot(p.pos.x - pos.x, p.pos.z - pos.z) < S.r + p.radius && Math.abs(pos.y - (p.pos.y + 1)) < 1.5) {
-        const r = p.damage(P.dmg, P.src, { heavy: P.heavy, ranged: true });
+        const r = p.damage(P.dmg, P.src, { heavy: P.heavy, ranged: true, cat: P.cat });
         if (r === false && p.inv > 0) continue; // rolled through it: the shot flies on
         // round 43: inside her hit immunity (entities.js HIT_IFRAMES) it does nothing: a pale poof, no blood, no thud
         if (r === false && p.immune?.()) { g.fx.spawn(pos, 5, { colors: ['#ffffff', '#cfd8e0'], speed: 1.8, life: .28, gravity: 0, size: .09 }); this.kill(i); continue; }
