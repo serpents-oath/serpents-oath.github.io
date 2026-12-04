@@ -17,6 +17,7 @@ import * as THREE from './three.module.min.js';
 import { FAMILIES, SET_PASSIVES, SET_BY, procMul, CATS, parseId, impactFor } from './catalog.js';
 import { audio } from './audio.js';
 import { hitR } from './hitbox.js'; // Roy 13.11: the monsters' hitbox x1.3 (her hit tests only)
+import { gain as campStaGain } from './campsta.js'; // Roy 03.12: the campaign's wisdom / insight give stamina back, not mana
 
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const isBoss = (e) => !!(e?.boss || e?.T?.boss || e?.T?.bossScale || e?.story);
@@ -102,7 +103,7 @@ export class ItemRuntime {
       case 'burn': if (this.roll(F.chance) && this.ready('fam:burn', F.icd)) { e.addDot?.('burn', base * F.dps, F.dur); this.count('fam:burn'); } break;
       case 'siphon': this.heal(amount * F.leech, .02); break;
       case 'sunder': { const k = Math.min(F.max, ((e._vuln?.sunder?.until > n ? e._vuln.sunder.amt : 0) / F.per) + 1); this.addVuln(e, 'sunder', k * F.per, F.dur); break; }
-      case 'wisdom': H.mp = Math.min(H.maxMp, H.mp + F.mana * pm); if (this.roll(F.chance) && this.ready('fam:wisdom', F.icd)) { this.shave(F.shave); this.count('fam:wisdom'); } break;
+      case 'wisdom': if (this.g.campSta) campStaGain(this.g, F.mana * pm); else H.mp = Math.min(H.maxMp, H.mp + F.mana * pm); if (this.roll(F.chance) && this.ready('fam:wisdom', F.icd)) { this.shave(F.shave); this.count('fam:wisdom'); } break;
       case 'static': if (this.roll(F.chance) && this.ready('fam:static', F.icd)) { g.skillFx?.chain?.(e, F.jumps, 5, base * F.dmg); this.count('fam:static'); } break;
       case 'distort': if (this.roll(F.chance) && this.ready('fam:distort', F.icd)) { const a = base * F.dmg * (boss ? .6 : 1); g.skillFx?.after?.(.18, () => { if (alive(e)) { this.procHit(e, a, 'shadow'); this.fx(at, F, 'rift'); } }); this.count('fam:distort'); } break;
     }
@@ -125,7 +126,7 @@ export class ItemRuntime {
           if (v.stagger && info.heavy && !boss && !e.T?.noStagger && this.ready('set:shackle', P.icd)) { e.state = 'stagger'; e.t = .7; this.count('set:shackle'); }
           break;
         }
-        case 'insight': H.mp = Math.min(H.maxMp, H.mp + v.mana * pm); if (this.roll(v.chance) && this.ready('set:insight', P.icd)) { this.shave(v.shave); this.count('set:insight'); } break;
+        case 'insight': if (this.g.campSta) campStaGain(this.g, v.mana * pm); else H.mp = Math.min(H.maxMp, H.mp + v.mana * pm); if (this.roll(v.chance) && this.ready('set:insight', P.icd)) { this.shave(v.shave); this.count('set:insight'); } break;
         case 'tempest': if (this.roll(v.chance) && this.ready('set:tempest', P.icd)) { g.skillFx?.chain?.(e, v.jumps, 5.5, base * v.dmg); this.count('set:tempest'); } break;
         case 'void': if (this.roll(v.chance) && this.ready('set:void', v.icd)) {
           const a = base * v.dmg, foes = this.near(e, 2.5, v.targets);

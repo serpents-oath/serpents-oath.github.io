@@ -16,7 +16,7 @@ import * as PR from './props.js';
 import * as T from './terrain.js';
 import { L } from './text.js';
 import { t, NAMES } from './i18n.js';
-import { regionLevel, monsterLevel } from './rpg.js';
+import { regionLevel, monsterLevel, isManaPotion } from './rpg.js';
 import { stagesFights } from './online/mobs.js'; // BETA ONLINE: no staged ambush where the land's monsters are under 30
 import { WEAPONS, ITEMS, GEAR, iconFor, rollWeapon } from './weapons.js';
 import { chestWeapon, drachmaPrice } from './drops.js';
@@ -498,7 +498,7 @@ export class Encounters {
       }
       const gear = Object.values(GEAR).filter((x) => !x.gift && !x.set && x.slot !== 'shield' && (x.minLevel || 1) <= lv + 3 && (x.minLevel || 1) >= lv - 8); // never a story gift (her sun-and-moon shield, Poseidon's scallop) nor the dragon set
       if (gear.length) { const x = pickR(R, gear); out.push({ key: 'g:' + x.id, id: x.id, kind: 'gear', name: x.name, desc: x.desc, icon: iconFor(x.id), rarity: x.rarity, slot: x.slot, cost: Math.round(drachmaPrice(x.minLevel || 1, { gear: true }) * 1.3 / 5) * 5, once: true, min: x.minLevel || 1 }); }
-      for (const [id, cost, once] of [[potionFor('hp', lv), potionPrice(potionFor('hp', lv))], [potionFor('mp', lv), potionPrice(potionFor('mp', lv))], ['treasure_map', (90 + lv * 10) * 3, true], ['lore_scroll', (40 + lv * 5) * 3, true]])
+      for (const [id, cost, once] of [[potionFor('hp', lv), potionPrice(potionFor('hp', lv))], [potionFor('mp', lv), potionPrice(potionFor('mp', lv))], ['treasure_map', (90 + lv * 10) * 3, true], ['lore_scroll', (40 + lv * 5) * 3, true]].filter(([id]) => !isManaPotion(id))) // (Roy 03.12: no mana draught in the campaign)
         out.push({ key: 'i:' + id, id, kind: 'item', name: ITEMS[id].name, desc: ITEMS[id].desc, icon: iconFor(id), rarity: ITEMS[id].rarity || 'common', cost, once: !!once });
       if (tr.spare) out.unshift({ ...horseOffer(tr.spare, null), cost: horsePrice(lv), once: true });
       tr.stock = out;

@@ -492,7 +492,7 @@ export class Player extends Actor {
     let depth = g6.world.depthAt(this.pos.x, this.pos.z);
     this.inWater = depth;
     let wadeK = depth > 0.15 ? Math.max(0.55, 1 - depth * 0.5) : 1, swim = this.swimming = depth > (this.swimming ? 0.95 : 1.05) && !this.walkTarget;
-    this.stT > 0 ? this.stT -= dt2 : this.st = Math.min(this.stMax, this.st + dt2 * (this.tired ? 22 : 34)), this.tired && this.st > 30 && (this.tired = false), this.sprinting = false;
+    this.stT > 0 ? this.stT -= dt2 : this.st = Math.min(this.stMax, this.st + dt2 * (this.g.staRegen ? this.g.staRegen(this) : this.tired ? 22 : 34)), this.tired && this.st > 30 && (this.tired = false), this.sprinting = false;
     let sp = false, n_p = this.roll >= 0;
     if (this.holdT = ctl && ctl.attackHeld ? this.holdT + dt2 : 0, swim && this.skillT >= 0 && (g6.interruptSkill?.("swim"), this.skillT >= 0 && (this.skillT = -1, this.anim.skill = null, this.skillTick = null, this.skillMove = 0, this.skillId = null, this.skillWalk = false, this.lift = 0)), swim && this.skillT < 0) {
       if (this.cancelAttack(), this.cancelCharge(), this.roll = -1, this.block = false, this.anim.attackT = -1, moving && ctl) {

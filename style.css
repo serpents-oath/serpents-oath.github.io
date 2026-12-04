@@ -1306,6 +1306,15 @@ html[lang="he"] .gsl { font: 700 16px/1.2 var(--font-body); letter-spacing: 0; }
 .bar.sp.flash .track { animation: spflash .18s steps(2) 3; }
 @keyframes spflash { 50% { background: #b83a2a; } }
 
+/* Roy 03.12 (campsta.js, campaign only): no mana. The ST bar takes the MP bar's place, EXP spans the second row, the mana-potion slot is gone */
+#stats.campsta .bar.mp { display: none; }
+#stats.campsta .bar.sp { grid-area: 1 / 2; }
+#stats.campsta .bar.exp { grid-area: 2 / 1 / 3 / -1; }
+#stats.campsta .bar.sp .lab { font-size: 13px; font-weight: 700; }
+#stats.campsta .bar.sp .track { height: 22px; }
+#ui:has(#touch) #stats.campsta .bar.sp .track { height: 16px; }
+.campsta .slot.pmp, .campsta #touch .tb.p2 { display: none !important; }
+
 /* touch sprint toggle */
 #touch .tb.run { --s: var(--s-sm); --x: 40px; --y: 218px; --tbi: var(--pi-chevrons); font-size: 0; }
 #touch .tb.run.lit { box-shadow: inset 0 0 0 3px #9be05a, 0 0 0 3px #3d7a2a; }

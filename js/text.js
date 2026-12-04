@@ -1,12 +1,14 @@
 // Engine-level text for the open world (HUD hints, loading, travel, levels). Story and quest lines live with their scripts.
 import { actionKey } from './keys.js';
 import { t, UI, NAMES } from './i18n.js';
+import { campSta, staPool } from './campsta.js';
 
 export const L = (he, en, es) => (es == null ? { he, en } : { he, en, es }); // (es: BETA ONLINE's Spanish, where a line has one; without it t() falls back to English)
 const pct = (v) => Math.round(v * 100);
+const poolOf = (H) => Math.round(campSta() ? staPool(H.level) : H.maxMp); // Roy 03.12: the campaign's second pool is stamina (campsta.js), the label swaps via i18n t()
 
 export const TX = {
-  levelUpSub: (H) => L(`חיים ${Math.round(H.maxHp)} · מאנה ${Math.round(H.maxMp)} · עוצמה ${pct(H.stats.power)}%`, `Health ${Math.round(H.maxHp)} · Mana ${Math.round(H.maxMp)} · Power ${pct(H.stats.power)}%`),
+  levelUpSub: (H) => L(`חיים ${Math.round(H.maxHp)} · מאנה ${poolOf(H)} · עוצמה ${pct(H.stats.power)}%`, `Health ${Math.round(H.maxHp)} · Mana ${poolOf(H)} · Power ${pct(H.stats.power)}%`),
   canWield: (names) => L(`עכשיו את יכולה להחזיק: <b>${names}</b>. החליפי בתיק (${actionKey('inventory')}).`, `You can now wield: <b>${names}</b>. Swap in your satchel (${actionKey('inventory')}).`),
   get equipHint() { const k = actionKey('inventory'); return L(`נשק חדש וחזק יותר! הצטיידי בו בתיק (${k}).`, `A stronger weapon! Equip it in your satchel (${k}).`); },
   get gearHint() { const k = actionKey('inventory'); return L(`ציוד חדש! לבשי אותו בתיק (${k}).`, `New gear! Put it on in your satchel (${k}).`); },

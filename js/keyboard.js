@@ -7,6 +7,7 @@
 // button anywhere in the window puts it there too; the real left button picks the drawn cap under it, as on any key).
 import { t } from './i18n.js';
 import { keys, keyLabel, ACTION, ACTIONS, LOCKED, BROWSER, isMouseCode } from './keys.js';
+import { campSta } from './campsta.js'; // Roy 03.12: no mana potion key in the campaign
 import { audio } from './audio.js';
 import { input } from './input.js';
 import { makeDraggable } from './winmgr.js';
@@ -149,7 +150,7 @@ export function openKeyboard(root, opts = {}) {
     chips.innerHTML = list.map(chipHtml).join('') + off.map(([c, a]) => `<span class="kchip off"><kbd>${esc(keyLabel(c))}</kbd><span>${tx(D(a).name)}</span></span>`).join('')
       || `<span class="dim">${tx(KX.trayEmpty)}</span>`;
     drawBar();
-    pchips.innerHTML = ACTIONS.filter((x) => x.group !== 'skill').map((x) => chipHtml(x.id)).join('');
+    pchips.innerHTML = ACTIONS.filter((x) => x.group !== 'skill' && !(x.id === 'potion1' && campSta())).map((x) => chipHtml(x.id)).join('');
     tray.classList.toggle('drop', !!(pick && !pick.skill && pick.from));
     tray.title = pick && pick.from ? t(KX.trayDrop) : '';
     hint.innerHTML = msg || (pick ? fmt(t(KX.holding), { a: esc(pickName()) }) : t(KX.idle));
