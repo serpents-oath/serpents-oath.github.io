@@ -25,7 +25,7 @@ const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || 
 
 // a save as the game writes it (v 2, a hero), small: chapter, level, where, when
 const DAY = 864e5;
-const rec = (lv, ch, place, ago, pt) => ({ v: 2, wh: 5018, hero: { level: lv }, story: { ch, done: [] }, stage: 1, flags: {}, discovered: [], pt, t: Date.now() - ago, sum: { ch, lv, area: place } });
+const rec = (lv, ch, place, ago, pt) => ({ v: 2, wh: 5018, hero: { level: lv }, story: { ch, done: [] }, stage: 1, flags: {}, discovered: [], pt, t: Date.now() - ago, sum: { ch, lv, area: place }, campaignDifficulty: { id: 'hero', locked: true, selectedAt: new Date().toISOString(), configVersionAtSelection: 1 } }); // (Roy 03.12: a save carries its permanent difficulty)
 const AREA = { elaia: { he: 'אליאה', en: 'Elaia' }, thebai: { he: 'תבאי', en: 'Thebes' }, knossos: { he: 'קנוסוס', en: 'Knossos' } };
 async function home(store, lang = 'en') {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
@@ -46,6 +46,8 @@ const view = (page) => page.evaluate(() => ({
   text: document.querySelector('#title .scene')?.innerText || '',
 }));
 const ls = (page, k) => page.evaluate((k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return localStorage.getItem(k); } }, k);
+// Roy 03.12: New Game (and a freed slot) first asks the permanent difficulty: pick HERO and confirm
+const pickHero = async (page) => { await page.click('.dcard[data-tier=hero]'); await page.click('.dgo'); await page.click('[data-a=dyes]'); };
 const waitPlay = (page) => page.waitForFunction(() => window.__g && __g.state === 'play' && __g.player?.rig, null, { timeout: 240000 });
 
 // ================================================================== 1. a fresh player
@@ -56,7 +58,7 @@ const waitPlay = (page) => page.waitForFunction(() => window.__g && __g.state ==
   ok('fresh: New Game takes the Continue card\'s place and the focus', /cont first/.test(v.neu) && v.focus === 'new', `${v.neu} / focus ${v.focus}`);
   ok('fresh: no save letters anywhere', !/\b[ABC]\b|[ΑΒΓ]/.test(v.text));
   ok('language kept for the launcher: own key and the old save\'s lang', (await ls(page, 'serpents-oath-lang')) === 'en' && (await ls(page, 'serpents-oath-save'))?.lang === 'en');
-  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter'); await sleep(300); await pickHero(page);
   await waitPlay(page);
   ok('fresh: New Game starts the game in slot 1', (await ls(page, 'serpents-oath-active')) === 1);
   await sleep(4000);
@@ -84,7 +86,7 @@ const waitPlay = (page) => page.waitForFunction(() => window.__g && __g.state ==
   ok('one save: Esc goes back home, focus on Continue', v.screen === 'home' && v.focus === 'continue');
   await page.keyboard.press('ArrowDown'); await sleep(100);
   ok('one save: arrow down reaches New Game', (await view(page)).focus === 'new');
-  await page.keyboard.press('Enter'); await page.waitForFunction(() => !document.getElementById('title'), null, { timeout: 8000 }).catch(() => {}); // (loadfade 19.11: the home screen first fades to black, about 0.6-0.9 s, then the slot is taken)
+  await page.keyboard.press('Enter'); await sleep(300); await pickHero(page); await page.waitForFunction(() => !document.getElementById('title'), null, { timeout: 8000 }).catch(() => {}); // (Roy 03.12: the difficulty first; loadfade 19.11: the home screen first fades to black, about 0.6-0.9 s, then the slot is taken)
   ok('one save: New Game goes straight to a free slot (1), nothing deleted', (await ls(page, 'serpents-oath-active')) === 1 && (await ls(page, 'serpents-oath-save-2'))?.hero?.level === 7 && !(await page.$('#title')));
   ok('one save ran without page errors', errors.length === 0, errors[0]?.slice(0, 200));
   await page.close();
@@ -177,6 +179,7 @@ const THREE = { 'serpents-oath-slots': '1', 'serpents-oath-save-1': rec(5, 'ch1'
   await page.mouse.move(hb.x + hb.width / 2, hb.y + hb.height / 2); await page.mouse.down(); await sleep(2400); await page.mouse.up(); await sleep(800);
   const s3 = await ls(page, 'serpents-oath-save-3');
   ok('full: Delete forever empties that slot (the others stay)', !s3?.hero && s3?.del === 1 && (await ls(page, 'serpents-oath-save-1'))?.hero?.level === 5 && (await ls(page, 'serpents-oath-save-2'))?.hero?.level === 31);
+  await sleep(300); await pickHero(page); await page.waitForFunction(() => !document.getElementById('title'), null, { timeout: 8000 }).catch(() => {});
   ok('full: the new game takes the freed slot', (await ls(page, 'serpents-oath-active')) === 3 && !(await page.$('#title')));
   await waitPlay(page);
   await page.evaluate(() => __g.autosave()); await sleep(1200);

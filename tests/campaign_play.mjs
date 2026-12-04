@@ -1,6 +1,7 @@
 // Campaign chapters 5-20 (js/campaign/): a bot plays one chapter from its start to the next chapter's first step.
 //   CH=5 PORT=8791 node tests/campaign_play.mjs           (starts its own static server; one browser)
 //   DONE=c5_open,c5_market   beats already done (default: none: the chapter's own opening plays too)
+//   DIFF=titan|mortal|demigod|hero   run the chapter at that campaign difficulty (Roy 03.12; the dev ?diff= start)
 //   SIDES=1   also runs the optional errands        DRAW=1   draws the 3D (slow here) and reports draw calls in the stage
 //   HOOK=path.js   page-side script that may set window.__botHook = (g, e) => true when it handled boss e itself this tick
 //   LVL=20    the hero's level   GOD=0  no god mode (she can fall; the story's own retry runs)   FAIR=1  foes are cut at the hero's own pace
@@ -23,7 +24,7 @@ const page = await ctx.newPage(), errors = [];
 page.on('pageerror', (e) => { errors.push(String(e.stack || e)); console.log('PAGEERROR', String(e.stack || e).slice(0, 600)); });
 page.on('console', (m) => { if (m.type() === 'warning' && /campaign|boss reset|chapter/.test(m.text())) console.log('WARN', m.text().slice(0, 300)); });
 const done = process.env.DONE || '';
-await page.goto(`http://localhost:${PORT}/index.html?mouse=0&play=1&nohow=1&nosave=1&lang=en${process.env.GOD === '0' ? '' : '&god=1'}&lvl=${LVL}&story=ch${CH}&done=${done}&place=elaia&hour=11`, { waitUntil: 'domcontentloaded', timeout: 120000 });
+await page.goto(`http://localhost:${PORT}/index.html?mouse=0&play=1&nohow=1&nosave=1&lang=en${process.env.GOD === '0' ? '' : '&god=1'}&lvl=${LVL}&story=ch${CH}&done=${done}&place=elaia&hour=11${process.env.DIFF ? "&diff=" + process.env.DIFF : ""}`, { waitUntil: 'domcontentloaded', timeout: 120000 });
 await page.waitForFunction(() => window.__g && __g.state === 'play' && __g.player?.rig, null, { timeout: 600000 });
 if (!DRAW) await noDraw(page);
 if (process.env.HOOK) await page.evaluate(await readFile(process.env.HOOK, 'utf8'));

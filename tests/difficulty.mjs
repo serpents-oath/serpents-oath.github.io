@@ -44,7 +44,7 @@ const open = async (port, q, { w = 1280, h = 720 } = {}) => {
   const page = await ctx.newPage(), errors = [];
   page.on('pageerror', (e) => { errors.push(String(e.stack || e)); console.log('PAGEERROR', String(e.stack || e).slice(0, 400)); });
   await page.goto(`http://localhost:${port}/index.html?mouse=0&play=1&nohow=1&nosave=1&lang=en&lvl=40&hour=11${q}`, { waitUntil: 'domcontentloaded', timeout: 120000 });
-  await page.waitForFunction(() => window.__g && __g.state === 'play' && __g.player?.rig && !__g.cutscene, null, { timeout: 600000 });
+  await page.waitForFunction(() => window.__g && __g.state === 'play' && __g.player?.rig, null, { timeout: 600000 });
   await noDraw(page); await sleep(800);
   return { page, ctx, errors };
 };
@@ -57,11 +57,12 @@ const R = await C.page.evaluate(async () => {
   out.campSet = !!real && real.id === 'hero';
   // ---- D09 regular monster -> player, D11 boss -> player (ratio against no tier)
   p.hero.stats.guard = 0; p.hero.temp && (p.hero.temp.ward = 0); const savedItems = g.items; g.items = null;
-  const hit = (cat) => { p.hp = p.maxHp = 100000; p.hurtUntil = -99; p.inv = 0; p.dead = false; p.damage(1000, { x: p.pos.x + 3, z: p.pos.z }, { cat, tick: true }); return 100000 - p.hp; };
-  g.camp = null; const base = { reg: hit(), boss: hit('boss'), script: hit('script'), pierce: (p.hp = 1e5, p.hurtUntil = -99, p.damage(1000, { x: p.pos.x + 3, z: p.pos.z }, { pierce: true }), 1e5 - p.hp) };
+  const lose = (o) => { p.hp = p.maxHp; p.hurtUntil = -99; p.inv = 0; p.dead = false; const h = p.hp; p.damage(200, { x: p.pos.x + 3, z: p.pos.z }, o); return h - p.hp; };
+  const hit = (cat) => lose({ cat, tick: true });
+  g.camp = null; const base = { reg: hit(), boss: hit('boss'), script: hit('script'), pierce: lose({ pierce: true }) };
   out.base = base;
   out.in = {};
-  for (const id of TIERS) { g.camp = CD.ctxFor(id); const q = { reg: hit(), boss: hit('boss'), script: hit('script') }; p.hp = 1e5; p.hurtUntil = -99; p.damage(1000, { x: p.pos.x + 3, z: p.pos.z }, { pierce: true }); q.pierce = 1e5 - p.hp; out.in[id] = q; }
+  for (const id of TIERS) { g.camp = CD.ctxFor(id); const q = { reg: hit(), boss: hit('boss'), script: hit('script') }; q.pierce = lose({ pierce: true }); out.in[id] = q; }
   g.items = savedItems;
   // ---- D10 player -> monster (the same blow on a dummy regular monster, the level gate off)
   const mk = (type, o = {}) => { const e = g.spawnEnemy(type, p.pos.x + 30, p.pos.z + 30, { level: 40, ...o }); e.state = 'idle'; return e; };
@@ -110,7 +111,7 @@ const R = await C.page.evaluate(async () => {
   out.d01 = {};
   TIERS.forEach((id, i) => { const r = SV.chooseDifficulty(i % 3 + 1, id, 'new'); const d = readJ(key(i % 3 + 1)); out.d01[id] = { ok: r.ok, stored: d?.campaignDifficulty?.id, locked: d?.campaignDifficulty?.locked, mirror: readJ(key(i % 3 + 1) + '-diff')?.id, hasGame: SV.hasGame ? SV.hasGame(d) : null }; if (i < 3) LS.removeItem(key(i % 3 + 1)); LS.removeItem(key(i % 3 + 1) + '-diff'); });
   // D02: a failing setItem: error code, nothing stored, retry works
-  const realSet = Storage.prototype.setItem; let failing = true;
+  LS.removeItem(key(1)); LS.removeItem(key(1) + '-diff'); LS.removeItem(key(1) + '-prediff'); const realSet = Storage.prototype.setItem; let failing = true;
   Storage.prototype.setItem = function (k, v) { if (failing && /^serpents-oath-save-1/.test(k)) throw new Error('quota'); return realSet.call(this, k, v); };
   const f1 = SV.chooseDifficulty(1, 'titan', 'new'); const afterFail = readJ(key(1));
   failing = false; const f2 = SV.chooseDifficulty(1, 'titan', 'new'); Storage.prototype.setItem = realSet;
@@ -139,7 +140,7 @@ const R = await C.page.evaluate(async () => {
   for (const k of Object.keys(LS)) if (/^serpents-oath-save-/.test(k)) LS.removeItem(k);
   // D16: strings, styles
   const css = await (await fetch('/style.css')).text(), home = await (await fetch('/js/home.js')).text();
-  out.d16 = { css: ['.dcard', '.dtier', '.dscreen', '.dgo', 'data-tier'].every((s) => css.includes(s)), home: ['DIFFICULTY NOT SELECTED', 'CONFIRM', 'permanent'].every((s) => home.includes(s)), he: css.includes('html[lang="he"] .dt') };
+  out.d16 = { css: ['.dcard', '.dtier', '.dscreen', '.dgo', 'data-tier'].every((s) => css.includes(s)), home: ['DIFFICULTY NOT SELECTED', 'CONFIRM & BEGIN', 'WARNING'].every((s) => home.includes(s)), he: css.includes('html[lang="he"] #title.home .dt {') };
   // D20: the hooks allocate nothing: 20000 calls on both pipelines, heap-free (no object churn is measurable here: time per call)
   g.camp = CD.ctxFor('titan'); const t0 = performance.now(); for (let i = 0; i < 20000; i++) CD.incomingK(g.camp, 'boss'); out.d20 = (performance.now() - t0) / 20000 * 1e6; // ns per call
   g.camp = real;
@@ -184,13 +185,13 @@ await C.ctx.close();
 { const O = await open(PORT, '&mode=online&story=ch2&place=elaia&diff=titan');
   const X = await O.page.evaluate(async () => {
     const g = __g, p = g.player; const SV = await import('/js/save.js'); p.hero.stats.guard = 0; g.items = null;
-    p.hp = p.maxHp = 1e5; p.hurtUntil = -99; p.damage(1000, { x: p.pos.x + 3, z: p.pos.z }, { cat: 'boss', tick: true });
+    const lose = (o) => { p.hp = p.maxHp; p.hurtUntil = -99; p.inv = 0; const h = p.hp; p.damage(200, { x: p.pos.x + 3, z: p.pos.z }, o); return h - p.hp; }; const reg = lose({ tick: true }), boss = lose({ cat: 'boss', tick: true });
     const e = g.spawnEnemy('wolf', p.pos.x + 30, p.pos.z + 30, { level: 40 }); e.hp = e.maxHp = 1e7; e.damage(1000, p.pos, { noLevel: true });
     const keys = Object.keys(localStorage).filter((k) => /-diff$|-prediff$/.test(k));
-    return { camp: g.camp ?? null, took: 1e5 - p.hp, dealt: 1e7 - e.hp, keys, choose: typeof SV.chooseDifficulty };
+    return { camp: g.camp ?? null, took: reg, boss, dealt: 1e7 - e.hp, keys, choose: typeof SV.chooseDifficulty };
   });
   ok('D18 online: g.camp is null even with ?diff=titan', X.camp === null, X);
-  ok('D18 online: blows are not scaled by any tier (titan would give 1750 / 700)', X.took > 0 && X.dealt > 0 && X.took !== 1750 && X.dealt !== 700, { took: X.took, dealt: X.dealt });
+  ok('D18 online: a boss blow equals a regular one (no tier), and the hero deals her plain blow', X.took > 0 && X.took === X.boss && X.dealt === 1000, X);
   ok('D18 online: no campaign difficulty keys', X.keys.length === 0, X.keys);
   ok('D18 online: no page errors', O.errors.length === 0);
   await O.ctx.close(); }
@@ -200,7 +201,7 @@ if (!process.env.NOMASTER) {
   let mt = null; try { mt = await masterTree(process.env.MASTER_REF || 'master', '/tmp/claude-0/-home-claude/74703188-d8f3-55f1-abdd-58bc3f840e0b/scratchpad/dd/master-tree'); } catch (e) { console.log('(master tree not available: ' + String(e.message).slice(0, 100) + ')'); }
   if (mt) {
     servers.push(await serve(mt, PORT + 1));
-    const probe = async (port, q) => { const o = await open(port, q); const r = await o.page.evaluate(() => { const g = __g, p = g.player; p.hero.stats.guard = 0; g.items = null; p.hp = p.maxHp = 1e5; p.hurtUntil = -99; p.damage(1000, { x: p.pos.x + 3, z: p.pos.z }, { tick: true }); const e = g.spawnEnemy('wolf', p.pos.x + 30, p.pos.z + 30, { level: 40 }); e.hp = e.maxHp = 1e7; e.damage(1000, p.pos, { noLevel: true }); const b = g.spawnEnemy('c5_hound', p.pos.x + 60, p.pos.z + 60, { level: 40, story: true, frozen: true }); return { took: 1e5 - p.hp, dealt: 1e7 - e.hp, bossHp: b.maxHp }; }); await o.ctx.close(); return r; };
+    const probe = async (port, q) => { const o = await open(port, q); const r = await o.page.evaluate(() => { const g = __g, p = g.player; p.hero.stats.guard = 0; g.items = null; p.hp = p.maxHp; p.hurtUntil = -99; const h0 = p.hp; p.damage(200, { x: p.pos.x + 3, z: p.pos.z }, { tick: true }); const took = h0 - p.hp; const e = g.spawnEnemy('wolf', p.pos.x + 30, p.pos.z + 30, { level: 40 }); e.hp = e.maxHp = 1e7; e.damage(1000, p.pos, { noLevel: true }); const b = g.spawnEnemy('c5_hound', p.pos.x + 60, p.pos.z + 60, { level: 40, story: true, frozen: true }); return { took, dealt: 1e7 - e.hp, bossHp: b.maxHp }; }); await o.ctx.close(); return r; };
     const a = await probe(PORT, '&story=ch5&diff=hero'), b = await probe(PORT + 1, '&story=ch5');
     ok('D19 HERO damage and boss HP equal master', JSON.stringify(a) === JSON.stringify(b), { branch: a, master: b });
   }

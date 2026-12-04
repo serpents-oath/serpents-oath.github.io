@@ -73,6 +73,7 @@ if (want('campaign')) {
   const grab = async (label) => { try { frames.push({ label, b: await page.screenshot({ type: 'jpeg', quality: 80, timeout: 120000 }) }); } catch (e) { console.log('  (no frame', label, ')'); } };
   if (process.env.SHEET) await grab('home screen');
   await page.click('#title [data-a=new]');
+  await page.click('.dcard[data-tier=hero]'); await page.click('.dgo'); await page.click('[data-a=dyes]'); // (Roy 03.12: New Game now asks the permanent difficulty first)
   if (process.env.SHEET) { await sleep(170); await grab('fade out'); }
   await page.waitForFunction(() => __lf.hintOn != null || __g.state === 'play', null, { timeout: 600000, polling: 100 });
   if (process.env.SHEET) { await sleep(600); await grab('loading: black, the serpent'); }

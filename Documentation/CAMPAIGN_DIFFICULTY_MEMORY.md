@@ -29,7 +29,8 @@ CAMPAIGN ONLY. Online never reads any of this.
 - `g.flags.c_easy` (the package's Story setting) is untouched. `?diff=<id>` is a dev start, only with `nosave`.
 
 ## Tests and evidence
-- `tests/difficulty.mjs` (D01-D20). Existing tests run: see the ledger entry and the hand-back.
+- `tests/difficulty.mjs`: 39/39. Also run green: save_ambiguous 12, v31b_home 85, loadfade 11, loadmusic 8, enter_cue 13, campaign_play ch5 titan / ch5 mortal / ch12 titan (`DIFF=<id>` env). See the ledger entry.
+- Tests that click New Game pick HERO first (the selector comes before the game); test saves carry a `campaignDifficulty`.
 
 ## Known issues / pending balance
 - Numbers are the spec's first tuning; no playtest balance pass has been done. Boss variants were built to the spec's rules (own telegraph, wind >= .85 s, a safe place) but have not been played through by a human.
