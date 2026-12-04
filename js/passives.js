@@ -24,6 +24,8 @@ const isBoss = (e) => !!(e?.boss || e?.T?.boss || e?.T?.bossScale || e?.story);
 const alive = (e) => e && !e.dead && e.state !== 'spawn';
 const sfx = (id, o) => { try { audio.sfxPlay(id, o); } catch (_) { /* (no sound in a test page) */ } };
 
+// Roy 03.12 (campaign only): js/campgear.js fills these (its weapons' own passives, its sets' combat bonuses); null online
+export const CAMP = { pre: null, post: null, hurt: null, critAdd: null, onKill: null };
 export class ItemRuntime {
   constructor(g) {
     this.g = g; this.cd = {}; this.stats = {}; // stats: proc counts (tests, the addendum's section 8)
@@ -86,6 +88,7 @@ export class ItemRuntime {
       }
     }
     mul *= 1 + this.vuln(e);
+    if (CAMP.pre) mul *= CAMP.pre(this, e, info);
     return { mul, add };
   }
 
@@ -136,6 +139,7 @@ export class ItemRuntime {
         }
       }
     }
+    CAMP.post?.(this, e, amount, info);
     // the legendary impact (spec 11): cosmetic, on the blow that landed, throttled so a pair's flurry doesn't stack them
     const imp = impactFor(H.weapon);
     if (imp && !info.skill && (info.fin || info.heavy || n - this.impactAt > .45)) { this.impactAt = n; this.count('impact'); playImpact(g, imp, at, info, g.player?.facing ?? 0); }
@@ -152,6 +156,7 @@ export class ItemRuntime {
       }
     }
     if (this.lastFoe === e) this.lastFoe = null;
+    CAMP.onKill?.(e);
     void n;
   }
   // ---------------------------------------------------------------- a blow on V
@@ -170,6 +175,7 @@ export class ItemRuntime {
       }
     }
     if (F?.kind === 'blessing' && this.bless >= F.charges) { amount *= 1 - F.dr; this.bless = 0; this.count('fam:blessing'); this.shine(FAMILIES.olympian.colors[1]); }
+    if (CAMP.hurt) amount = CAMP.hurt(this, amount);
     return amount;
   }
   // Cyclopean Stone: may a heavy blow fail to break her swing?

@@ -491,7 +491,7 @@ export class Encounters {
     if (!tr.stock) {
       const R = PR.rng(tr.seed || 1), out = [];
       // round 28: Normal grade only, at the level of the land he rides; the price follows the item's level (drops.js)
-      for (let i = 0; i < 2; i++) {
+      for (let i = 0; i < (this.g.campGear ? 0 : 2); i++) { // (Roy 03.12: the campaign sells only its own weapons, campgear.js)
         const id = rollWeapon(Math.max(1, lv + Math.round((R() - .3) * 3)), R), W = WEAPONS[id];
         out.push({ key: 'w:' + id, id, kind: 'weapon', name: W.name, desc: L(`נזק ${W.dmg}, מהירות ${W.speed}, טווח ${W.reach}. נשק ברמה ${W.ilvl}.`, `Damage ${W.dmg}, speed ${W.speed}, reach ${W.reach}. A level ${W.ilvl} weapon.`),
           icon: iconFor(id), rarity: W.rarity, style: W.style, cost: Math.round(drachmaPrice(W.ilvl) * 1.3 / 5) * 5, once: true, min: W.minLevel }); // (a traveller asks a third over the smith)

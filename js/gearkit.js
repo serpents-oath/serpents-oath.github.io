@@ -807,6 +807,7 @@ for (const def of Object.values(BASES)) {
   else if (!def.signature && setBuilder(def)) BUILD[def.id] = setBuilder(def);
 }
 function kit0(S) { return SETK[S.id](S.pal); }
+KIT.SET_KITS = SETK; // Roy 03.12 (campaign only): js/campgear.js cuts its own weapons from these kits in its own colours
 
 // -------------------------------------------------------------------------------------- Chaos signature weapons (spec 12)
 const CHP = SET_BY.chaos.pal;

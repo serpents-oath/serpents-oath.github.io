@@ -3339,6 +3339,7 @@ async function startGame(sv) {
   if (!isOnline()) setCampGrowth(true); // Roy 27.11 (item 13, campaign only): more strength with every level (rpg.js CAMP_GROWTH)
   if (!isOnline()) { setCampNoMana(true); await installCampSta(g); ui.setCampSta?.(true); } // Roy 03.12 (campaign only): stamina instead of mana, no mana potions (campsta.js, rpg.js)
   if (!isOnline()) { try { (await import('./campweapons.js')).installCampWeapons(); } catch (e) { console.warn('campweapons', e); } } // Roy 27.11 (item 11, campaign only): the story's weapons, each a step over the last
+  if (!isOnline()) { try { (await import('./campgear.js')).installCampGear(g); } catch (e) { console.warn('campgear', e); } } // Roy 03.12 (campaign only): the campaign's own 60 weapons and 60 sets (campgear.js)
   if (!isOnline()) { try { const [m, d] = await Promise.all([import('./campv4.js'), import('./campv4data.js')]); await m.installCampV4(g); setCampRemap(d.campOld); g.campOld = d.campOld; } catch (e) { console.warn('campv4', e); } }
   g.hero = new Hero(sv.hero || (newJourney ? { bare: true } : {}));
   if (sv.hero?.devKit) g.hero.devKit = true; // Roy 29.10: the lvl= test start owns every weapon and piece: no satchel slot limit for it (satchel.js free), as the MAX code

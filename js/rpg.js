@@ -299,7 +299,7 @@ export const WEAPON_GRACE = 3;
 // round 33 (spec 5.2): the one weapon-level adequacy multiplier (mlevels.js), told how much the weapon's own lower damage already
 // takes off (its item level's place on the damage curve against the monster's), so an old weapon is never punished twice
 // (the gap is counted on the ladder's own slope, progress.js ladderGap: past level 100 a level is a smaller step)
-export const weaponEdge = (w, monLvl) => { const wl = Math.max(1, itemLevel(w) || 1), m = Math.max(1, monLvl || 1); if (m <= wl) return 1; return weaponLevelAdequacyMultiplier(1, 1 + ladderGap(wl, m), weaponDmgRef(wl) / weaponDmgRef(m)); };
+export const weaponEdge = (w, monLvl) => { const wl = Math.max(1, w?.attune || itemLevel(w) || 1), m = Math.max(1, monLvl || 1); if (m <= wl) return 1; return weaponLevelAdequacyMultiplier(1, 1 + ladderGap(wl, m), weaponDmgRef(wl) / weaponDmgRef(m)); };
 // how hard a swing lands: weapon damage x level power x the combo's weight, maybe a critical
 // (a skill passes its own base: skillBase below)
 // dmgfont (Roy 19.11: purple "when it's the MAX DMG the character can do in that hit, should come out once in a while"): the roll

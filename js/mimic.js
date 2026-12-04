@@ -138,7 +138,7 @@ export function installMimic(g) {
     if (M.A) return M.A.id === id; // (its own chase in progress: nothing pays; another chest: the cap, it opens normally)
     if (!mimicOn() || def.den || (g.caveHolds || []).some((h) => h(R, def))) return false;
     if (def.bossCave && !R.ropeDown) return false; // (a boss cave's reward waits only once the cave is completed and its rope is down)
-    M.stats.rolls++; if (!mimicRoll(id)) return false;
+    M.stats.rolls++; if (!def.mimicDen && !mimicRoll(id)) return false; // (Roy 03.12, campaign: the Mimic's own cave always runs, campgear.js)
     // older cycles' unresolved marks of this cave go (online: each cycle is a new chest)
     for (const k of Object.keys(g.flags)) if (k.startsWith('mimic_cave:' + def.id + ':') && k !== FK(id)) delete g.flags[k];
     const c = R.chest; c.root.updateMatrixWorld(true); c.root.getWorldPosition(_v);

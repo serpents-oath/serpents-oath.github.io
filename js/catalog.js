@@ -902,6 +902,9 @@ const scalePkg = (p, k) => ({ power: r4(p.power * k), atkSpeed: r4(p.atkSpeed * 
 export const CAPS = { crit: .85, atkSpeed: .75, guard: .6, move: .6, block: .95 }; // final combat caps (spec 7.1, 7.2.8)
 // everything the worn equipment gives, cached by the caller on the equipment key: { bonus (summed gear), set: {pkg, passives},
 // family, stance, gripMul, cat }
+// Roy 03.12 (campaign only): js/campgear.js adds its sets' bonuses here; null online
+let EQUIP_HOOK = null;
+export function setEquipHook(f) { EQUIP_HOOK = f; }
 export function heroEquip(hero) {
   const G = hero.gear || {}, lvl = hero.level || 1;
   const b = { guard: 0, hp: 0, mp: 0, power: 0, crit: 0, mpRegen: 0, hpRegen: 0, exp: 0, lifesteal: 0, speed: 0, block: 0, atkSpeed: 0 };
@@ -925,6 +928,7 @@ export function heroEquip(hero) {
   }
   const cat = catOf(hero.weapon), fam = familyOf(hero.weapon), F = FAMILIES[fam]?.passive;
   const famStatic = { crit: F?.kind === 'trueedge' ? F.crit : F?.kind === 'keen' ? F.crit : 0 };
+  EQUIP_HOOK?.(hero, b, pkg);
   const grip = gripModeOf(hero.weapon, G.shield, lvl), offW = stance === 'dual' ? G.shield : null; // combat93: the spec's gripMode, and the second weapon
   return { bonus: b, pkg, passives, stance, grip, offW, gripMul: HANDS?.gripMul?.(hero, stance) ?? (stance === 'mastery' ? MASTERY_DMG : 1), cat, family: fam, famStatic, counts, ffStats }; // (WEAPONS 200: setHands)
 }
