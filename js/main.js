@@ -7,6 +7,7 @@ import { createRenderer, LOOK, pxRig, GFX, GFX_LEVELS, setGfx } from './render.j
 import { rigProbes } from './rigbatch.js'; // (opt2811: warmWorld)
 import { seeThruFrame, seeThruCount, seeThruGhosts, seeThruSettle } from './seethru.js'; // Roy 03.11: nothing may hide her or a cave sign
 import { fpsOn, setFps, markFrame } from './fpsmeter.js';
+import { syncHideUi } from './hideui.js'; // Roy 05.12: Settings > Display > Hide all UI (one class on <html>, style.css)
 import { pref, setPref, PREF_TEXT, SPEED_RANGE, frameDue, SENS_RANGE, PAD_LAYOUTS, AIM_ASSIST } from './prefs.js'; // Roy 02.11: the general settings (camera lock, speeds, shake, numbers, frame cap)
 import { padDiagram } from './paddiagram.js'; // Roy 02.11: the controller, drawn, in Settings > Controls
 import { padOn, setPad, pollPad, padArmed, onPadAuto, rumble } from './gamepad.js';
@@ -2853,7 +2854,8 @@ function togglePause(tab, mode) {
       <button class="slab ghost" data-a="juice">${t(PREF_TEXT['juice_' + pref('combatJuice')] || PREF_TEXT.juice_full)}</button>
       <button class="slab ghost" data-a="dmgnums" aria-pressed="${pref('dmgNums')}">${t(pref('dmgNums') ? PREF_TEXT.dmgOn : PREF_TEXT.dmgOff)}</button>
       <button class="slab ghost" data-a="fx2d" aria-pressed="${pref('fx2d')}">${t(pref('fx2d') ? PREF_TEXT.fx2dOn : PREF_TEXT.fx2dOff)}</button>
-      <button class="slab ghost" data-a="aimhint" aria-pressed="${pref('aimHint')}">${t(pref('aimHint') ? PREF_TEXT.aimOn : PREF_TEXT.aimOff)}</button>`)}
+      <button class="slab ghost" data-a="aimhint" aria-pressed="${pref('aimHint')}">${t(pref('aimHint') ? PREF_TEXT.aimOn : PREF_TEXT.aimOff)}</button>
+      <button class="slab ghost" data-a="hideui" aria-pressed="${pref('hideUI')}">${t(pref('hideUI') ? PREF_TEXT.hideOn : PREF_TEXT.hideOff)}</button>`)}
     ${pane('camera', `<fieldset class="volbox cambox"><legend>${t(PREF_TEXT.camera)}</legend>
       <button class="slab ghost" data-a="camlock" aria-pressed="${pref('camLock')}">${t(pref('camLock') ? PREF_TEXT.lockOn : PREF_TEXT.lockOff)}</button>
       <small class="sethelp camhelp">${t(PREF_TEXT.lockHelp).replace('{k}', `<kbd class="gw-kbd">${actionKey('camcentre')}</kbd>`)}</small>
@@ -2882,6 +2884,7 @@ function togglePause(tab, mode) {
   flip('dmgnums', 'dmgNums', PREF_TEXT.dmgOn, PREF_TEXT.dmgOff);
   flip('fx2d', 'fx2d', PREF_TEXT.fx2dOn, PREF_TEXT.fx2dOff); // Roy 06.11: the 2D effects over the skills (fx2d.js)
   flip('aimhint', 'aimHint', PREF_TEXT.aimOn, PREF_TEXT.aimOff);
+  flip('hideui', 'hideUI', PREF_TEXT.hideOn, PREF_TEXT.hideOff); // Roy 05.12: hideui.js
   if (!input.touch) wirePadSet(o, drawPad); // Roy 05.11: Settings > Controls > Controller
   wireFps(o, () => audio.sfxPlay('ui')); // Roy 05.11: Unlimited, or a limit of her own (fpsopts.js)
   wireVsync(o, () => audio.sfxPlay('ui'));
@@ -3067,7 +3070,7 @@ function titleUpdate(dt) {
 // slot, or (three saves) which one to delete and a second "cannot be undone"; Settings is the game's own settings window.
 // The language is not chosen here (the launcher's, v31b-lang); no "press any button" step (audio.js wakes on the first gesture).
 function showTitle() {
-  g.state = 'title'; buildTitle(); g.camp = null; // (Roy 03.12: no tier carries over from a campaign start)
+  g.state = 'title'; syncHideUi(false); buildTitle(); g.camp = null; // (Roy 03.12: no tier carries over from a campaign start)
   audio.init(); audio.play('home', { fade: 2.5 });
   ui.pauseBtn.setAttribute('aria-label', t(isOnline() ? UI.settings : UI.paused)); // nopause: online the button opens settings that don't pause
   const pl = player(); // the player's music / sound choices (an old save's are moved here by loadSlots)
@@ -3289,7 +3292,7 @@ async function startGame(sv) {
     if (sv.vehicles) { if (sv.vehicles.horse) { sv.vehicles.horse.x *= k; sv.vehicles.horse.z *= k; } sv.vehicles.boats = []; sv.vehicles.aboard = null; }
     if (sv.quests) sv.quests.spots = {};
   }
-  g.state = 'loading';
+  g.state = 'loading'; syncHideUi(false);
   musicAhead(true); // Roy 19.11: the music plays on through the load (audio.js setAhead)
   const ld = loadingScreen();
   ld.set(.03, TX.ldLand); await frame();
@@ -3435,7 +3438,7 @@ async function startGame(sv) {
   snapCam();
   await warmWorld(); // Roy 19.11: the first world frame is ready (black) before the veil lifts
   ld.done();
-  g.state = 'play'; g.paused = false; g.musicAuto = true; idleWarm();
+  g.state = 'play'; syncHideUi(true); g.paused = false; g.musicAuto = true; idleWarm();
   musicAhead(false); // (a few seconds on: the first frames in the world still compile and warm)
   ui.showHud(true); ui.showMinimap(true); syncHud(true); ui.setClock(W.sky.hour);
   herculesUiReady({ round: BUILD_ROUND, mode: isOnline() ? 'online' : 'campaign' }); // the HUD is up: the HERCULES badge, once per launch (js/hercules.js)
@@ -3454,7 +3457,7 @@ setLang(resolveLang(qs.get('lang')));
 storeLang(LANG);
 if (!qs.get('play')) showTitle();
 if (qs.get('play')) {
-  g.state = 'title'; buildTitle(); audio.init();
+  g.state = 'title'; syncHideUi(false); buildTitle(); audio.init();
   if (qs.get('touch')) touchUI = buildTouch(document.getElementById('ui'), TX.touchLabels());
   if (qs.get('god')) g.godmode = true;
   if (qs.get('droprate')) g.dropRate = +qs.get('droprate');
