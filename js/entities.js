@@ -32,6 +32,7 @@ import { phaseOf, FACE, MASTERY, rollCost, turnRate, jobOfStyle, motionOf, ATK_Q
 import { lungeDist, softLock, SNAP, DASH } from './combatfeel.js'; // feel62 (Roy 09.11): the step in closes on a foe ahead; a mouse click a little off a foe takes it
 import { MP_REGEN_PCT } from './vitals.js'; // Roy 08.11: max health and mana by job; mana regen has a small share of the pool
 import { applyDot, dotTicks } from './dotticks.js'; // dmg155 (Roy 13.11): a damage-over-time in 4 ticks, one every half second
+import { HIDE } from './hideui.js'; // Roy 05.12: Hide all UI (the monsters' HP plates and quest arrow are not drawn)
 
 const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3();
 const FOE_HEAL = { foe: true }; // Roy 03.12: a foe's own heal number (main.js hideNum: hidden with the blows when the numbers are off)
@@ -898,7 +899,7 @@ function tagPass(g, cam) {
     }
   }
   levelPass(g, cam);
-  markPass(g, cam, on, PLATE.lift + PLATE.sy / 2); // (Roy 3.11: the arrow over a monster a quest asks for, mobmarks.js)
+  markPass(g, cam, on && !HIDE.on, PLATE.lift + PLATE.sy / 2); // (Roy 3.11: the arrow over a monster a quest asks for, mobmarks.js)
   for (let i = 0; i < Math.max(used.length, TAGS.pool.length); i++) {
     let s = TAGS.pool[i];
     if (!s) { if (i >= used.length) break; s = document.createElement('span'); s.dir = 'auto'; s.style.cssText = 'position:absolute;left:0;top:0;white-space:nowrap;will-change:transform,opacity;padding:2px 8px 3px;border-radius:3px;background:rgba(14,9,6,.6);box-shadow:0 0 0 1px rgba(14,9,6,.35);-webkit-text-stroke:2px #140d08;paint-order:stroke fill;text-shadow:' + TAG_INK; TAGS.el.appendChild(s); TAGS.pool.push(s); } // (names60: MU's name box, a stroke under the rim)
@@ -1499,7 +1500,7 @@ export class Enemy extends Actor {
     const g = this.g;
     this.bar.position.set(this.pos.x, this.pos.y + this.hop + ((this.T.height || 2) + (this.rig.lift || 0)) * (this.elite ? 1.25 : 1) + PLATE.lift, this.pos.z);
     const show = (this.hp < this.maxHp || this.state === 'chase' || this.elite) && !this.dead && !this.hidden && this.state !== 'lurk';
-    this.bar.visible = show;
+    this.bar.visible = show && !HIDE.on; // (Roy 05.12: Hide all UI, hideui.js)
     const k = Math.round(this.hp / this.maxHp * 51);
     if (k !== this._k) { this._k = k; this.drawBar(this.hp / this.maxHp); }
   }

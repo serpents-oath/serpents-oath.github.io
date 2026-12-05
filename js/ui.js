@@ -35,6 +35,7 @@ import { FLOAT_TEXT_K } from './combattext.js'; // combat57: combat text x1.4; d
 import { lineGap } from './skilllines.js'; // Roy 07.11: a skill's lines stack in a column (floatText o.col)
 import { hudOption, applyHudOption, expbarOption, applyExpbar } from './hudopts.js'; // Roy 30.10: the HUD options (?hud=1..8, default 8; hudopts.css)
 import { TX as SATX, TAB_NAME as SAT_TAB } from './satchel.js'; // Roy 29.10: the satchel's slots, its rows bought
+import { HIDE } from './hideui.js'; // Roy 05.12: Hide all UI
 import { OPT167 } from './opt167.js'; // logic167: the minimap's width and the north arrow (?opt167=0: as before)
 // round 33: the strings of the new satchel sections, the preview window and the skills window (Hebrew + English)
 const L = (he, en) => ({ he, en });
@@ -1638,7 +1639,7 @@ export function createUI(root) {
       toDrawable(src).then((d) => { if (MMS.imgSrc === src) { MMS.img = d; if (MMS.last) ui.updateMinimap(MMS.last); } });
     }
     if (o.fog) mmFog(o.fog, o.fogVersion); else { MMS.fogSrc = undefined; MMS.fogC = null; }
-    if (mm.classList.contains('hidden') || hud.classList.contains('hidden')) return;
+    if (mm.classList.contains('hidden') || hud.classList.contains('hidden') || HIDE.on) return; // (Roy 05.12: Hide all UI: nothing to draw)
     const c = ui.minimapCanvas; let W = mmW; // logic167: its width is read (a forced style and layout pass) only after the canvas changed size
     if (!W) { W = Math.max(48, Math.round(c.clientWidth) || 160); if (mmRO === c) mmW = W; }
     if (c.width !== W) { c.width = W; c.height = W; }
