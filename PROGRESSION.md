@@ -151,8 +151,8 @@ before; buyable weapons and sets open after a chapter, not a level; keep the mon
   sheet's level, the save cards' level, quest EXP chips: hidden). Inside, `H.level` = `POWER[chapter she is in]`:
   prologue 1, chapters 1-4 3 / 5 / 8 / 10, then 11 .. 26 (one a chapter). `syncPower` sets it at 2 Hz (not with `?lvl=` or MAX).
 - Every level gate N reads as the first chapter whose power reaches N ("Unlocks after chapter N-1", `reqText`): the campaign weapons
-  and sets require `POWER[their chapter]` (`campgear/data.js lvl`), the skills open by `skillChapter` (levels 10-36 spread over
-  chapters 4-20, same order; their power and price stay by their old level), town quests by their level's chapter.
+  and sets require `POWER[their chapter]` (`campgear/data.js lvl`), the skills by their own chapter (below), town quests by their
+  level's chapter.
 - Older saves: level = the chapter's power; a higher old level is kept as `legacyLevel` (`rpg.js` canWield / canWear), so owned gear stays usable.
 - Monsters keep their levels: chapter foes at her power + 1 (`floorFor` = the chapter's power), the boss +1, the last judge +2.
 - Paired short blades x `CAT_DPS` 1.14 (`campgear.js`) so each chapter's weapon does more damage a second than the last.
@@ -162,3 +162,21 @@ before; buyable weapons and sets open after a chapter, not a level; keep the mon
 - No EXP potions in the campaign (each one comes as 400 drachmas; an old save's refunded once). A requirement past power 26
   reads "Unlocks after chapter 20" and opens once chapter 20 is done (`H.storyDone`, `rpg.js gateLevel`).
 
+### Skills by chapter (Roy 05.12, CAMPAIGN ONLY; `js/campv4data.js` GIFTS / LESSONS `ch`, `js/campv4.js`)
+Roy: "So there is logic in how she gets the skills, not 5 skills at the start all locked to level 10; the skills must follow
+CHAPTERS too, like the other items."
+- Every campaign skill has a chapter. A gift (story or quest) is the chapter it is given in (a quest: the first chapter whose power
+  reaches its level); she can use it at once. No campaign skill carries a level lock (`lockLvl`): what she owns, an old save's
+  skills included, is usable. A temple lesson is sold from its chapter on (`s.unlock = chGate(ch)`, "Unlocks after chapter N").
+- Gifts: ch1 Bronze Aegis (Athena), Lion's Leap (q_hermes); ch2 Cyclone of Steel (Philon), Iron Verdict (Atropos); ch3 Emberbolt
+  (Hades), Crimson Wound (Kampe), Battle Fervor (q_moly); ch4 Oceanic Ring (Poseidon); ch5 Fourfold Assault (q_amazons2); ch8 the
+  ultimate Wrath of the Faultline (q_oath); ch10 Astral Shower (q_forge), Phalanx Oath (q_seer); ch11 Colossus Sundering (q_quake);
+  ch15 Forked Thunder (q_thunder); ch19 the ultimate Rain of Helios (q_zeus); after chapter 20 the ultimates of q_inferno / q_gaia /
+  q_void.
+- Lessons: ch4 Bronze Thrust, ch5 Crescent Slash, ch6 Recoil Strike, ch7 Fortune's Pull, ch9 Earthscar, ch11 Phalanx Pierce, ch12
+  Solar Lance, ch13 Twin Verdict, ch14 Maelstrom Cleave, ch16 Black Rift, ch18 Hexblade Onslaught, ch20 Spiral Cataclysm.
+- New skills a chapter (1-20): 2 2 3 2 2 1 1 1 1 2 2 1 1 1 1 1 0 1 1 1; skills she can hold: 2 4 7 9 11 ... 27 (plus Charge).
+- Power, stamina cost and price of each skill stay those of its campaign level (stamina: chapter-1 skills cost 9-10 of a 120 pool,
+  the chapter-8 ultimate 45 of 140: unchanged, `tests/camp_stamina.mjs`). The skills window's chip reads "Ch. N" (he "פרק N"), its
+  locked state "Locked: Unlocks after chapter N"; the temple's tooltip names the chapter (`reqword.js reqChip`).
+- `BOSS_K` of chapters 3-13 re-fitted for the skills she now holds there (same lengths: Kampe 5, Echo 5.5, 6 -> 8 min).

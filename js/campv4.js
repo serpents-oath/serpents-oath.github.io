@@ -4,7 +4,9 @@
 // What it does, once:
 //   SKILLS        each roster skill as a campaign record: the v4 skill's own cast (skillsv4/skills/wa_war.js, wiz.js: its look,
 //                 sounds and pose), its numbers by the CAMPAIGN's rule for the Path of Ascent (skillcat.js tierK / manaFor at its
-//                 campaign level), opening at 10 like every skill (skillrules.js lockLvl), its icon from the v4 sheets
+//                 campaign level), its icon from the v4 sheets. Roy 05.12: no level lock; it belongs to a CHAPTER (campv4data.js
+//                 ch, s.campCh): a gift is hers to use the moment the story or a quest gives it, a lesson the temples sell from its
+//                 chapter on (s.unlock = campttk.js chGate(ch): "Unlocks after chapter N"); an old save's skills stay usable
 //   the cast      skills.js addCast -> skillpacks castCatalog -> the v4 entry's run (as skillsv4/registry.js does online)
 //   the quests    a quest that gave an old skill or ultimate gives its successor (QUESTS rewards, this page only)
 //   Athena's gift the first gift is Bronze Aegis (story.js FIRST_GIFT reads firstGift)
@@ -18,7 +20,7 @@ import { addCast } from './skills.js';
 import { POSE_VAR } from './posevar.js';
 import { addSfx, SFX_NAMES } from './audio.js';
 import { QUESTS } from './quests.js';
-import { skillGate } from './campttk.js'; // Roy 05.12: the campaign's skills open by chapter (no levels in the campaign)
+import { chGate } from './campttk.js'; // Roy 05.12: the campaign's skills open by chapter (no levels in the campaign)
 import { BY_ID } from './skillsv4/index.js';
 import WA_WAR from './skillsv4/skills/wa_war.js';
 import WIZ from './skillsv4/skills/wiz.js';
@@ -45,11 +47,11 @@ export async function installCampV4(g) {
     const d = a.e, ult = r.cat === 'ULTIMATE';
     // the entry as the campaign's Path of Ascent writes one (skillcat.js): k and mana by its campaign level, a v4 ultimate's own cooldown
     const e = { ...d, id, lvl: R0.lvl, name: r.name, desc: d.desc, budget: d.budget ?? +budgetOf(d).toFixed(3), slot: ult ? 'ult' : 'job', seg: 0, crowdK: 1,
-      ready: true, node: { req: [] }, vfx: 'vfx_' + id, sfx: 'sfx_' + id, icon: 'icon_' + id, lockLvl: skillGate(Math.max(10, R0.lvl)), lvlWas: R0.lvl }; // Roy 05.12: opens with a chapter (campttk.js skillGate: its chapter's power; its numbers stay by R0.lvl)
+      ready: true, node: { req: [] }, vfx: 'vfx_' + id, sfx: 'sfx_' + id, icon: 'icon_' + id }; // (Roy 05.12: no lockLvl: a campaign skill she owns is never level-locked; its numbers stay by R0.lvl)
     e.k = tierK(R0.lvl); e.mana = r.passive ? 0 : manaFor(e); e.cdS = fixedCd(id) ?? (d.cd || .01);
     if (ult) e.ult = Math.max(1, r.tier);
     const s = toSkill(e);
-    Object.assign(s, { anim: d.anim || s.anim, source: R0.gift ? SRC_GIFT : SRC_TEMPLE, unlock: skillGate(Math.max(10, R0.lvl)), priceLvl: R0.lvl, tags: d.tags || [], v4: r, campV4: true, gift: R0.gift }); // (catalog stays true, as registry.js leaves it online: the core's lock and interrupt rules, skills.js)
+    Object.assign(s, { anim: d.anim || s.anim, source: R0.gift ? SRC_GIFT : SRC_TEMPLE, unlock: chGate(R0.ch), campCh: R0.ch, priceLvl: R0.lvl, tags: d.tags || [], v4: r, campV4: true, gift: R0.gift }); // (catalog stays true, as registry.js leaves it online: the core's lock and interrupt rules, skills.js)
     delete s.unlockWas;
     if (ult) { s.ult = true; s.ultTier = r.tier; s.rank = +(R0.lvl / 10).toFixed(1); }
     if (d.fx2d !== undefined) s.fx2d = d.fx2d;

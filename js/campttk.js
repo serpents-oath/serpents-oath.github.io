@@ -31,8 +31,8 @@
 //               every chapter: 1 in the prologue, 3 / 5 / 8 / 10 in chapters 1-4 (where the story alone took her before:
 //               tests/pacing_sim.mjs), then one a chapter to 26 in chapter 20. syncPower sets it (2 Hz, an integer compare).
 //   GATES       a level requirement N is the first chapter whose power reaches N (chapterFor): the campaign's weapons and sets
-//               (campgear/data.js lvl = POWER[their chapter]), the skills (campv4.js: SKILL_CH spreads the old levels 10-36 over
-//               chapters 4-20, in the same order), the town quests; every such text reads "Unlocks after chapter N" (reqword.js).
+//               (campgear/data.js lvl = POWER[their chapter]), the town quests; every such text reads "Unlocks after chapter N"
+//               (reqword.js). The skills: see SKILLS below.
 //   OLD SAVES   her level becomes her chapter's power; a save whose level was higher keeps it as legacyLevel (rpg.js), so what she
 //               owned and could wield stays usable. Nothing is taken away.
 //   MONSTERS    keep their level on show: the chapter foes stand at her power (+1, the boss +1, the last judge +2: floorFor).
@@ -41,6 +41,13 @@
 //               TIER_BOSS.demigod over the tier's own boss factor (campdiff.js, unchanged).
 //   PAST 26     a requirement over the last chapter's power (a town quest, a find, a piece) opens once chapter 20 is done
 //               ("Unlocks after chapter 20"): syncPower sets H.storyDone, rpg.js gateLevel opens every gate.
+// Roy 05.12 (CAMPAIGN ONLY): "Did you sort out the skills? So there is logic in how she gets them, not 5 skills at the start all
+//   locked to level 10 as now. The skills must follow CHAPTERS too, like the other items."
+//   SKILLS      each campaign skill has its own chapter (campv4data.js GIFTS / LESSONS ch): a gift of the story or a quest is the
+//               chapter it is given in (a quest: the chapter its level opens, chapterFor), usable the moment she gets it; a temple
+//               lesson opens with its chapter (spread over chapters 4-20 between the gifts, about one new skill a chapter). No
+//               campaign skill carries a level lock any more: what she owns she can use (old saves too); the temples sell a lesson
+//               from its chapter on (skill.unlock = chGate(ch), its text "Unlocks after chapter N" by reqText).
 // Cost: one multiply per monster spawn; nothing per frame.
 import { isOnline } from './mode.js';
 import { CHAPTER_LEVEL } from './progress.js';
@@ -55,10 +62,9 @@ export const LAST_CH = POWER.length - 1;
 export const powerFor = (n) => POWER[Math.max(0, Math.min(LAST_CH, n | 0))];
 // the first chapter whose power reaches level L (LAST_CH + 1: past the story)
 export const chapterFor = (L) => { for (let c = 0; c <= LAST_CH; c++) if (POWER[c] >= L) return c; return LAST_CH + 1; };
-// the campaign's skills (campv4data.js: levels 10-36, a few ultimates at 40 / 45 / 60): the same order and spacing over chapters 4-20
-export const SKILL_CH = { lv: [10, 36], ch: [4, 20] };
-export const skillChapter = (lvl) => { const [a, b] = SKILL_CH.lv, [c, d] = SKILL_CH.ch; return Math.max(c, Math.min(d, c + Math.round((Math.max(a, lvl) - a) * (d - c) / (b - a)))); };
-export const skillGate = (lvl) => powerFor(skillChapter(lvl));
+// the requirement (a level) of something that opens in chapter n: that chapter's power; past the last chapter (a quest after the
+// story, campv4data.js ch 21): one over it, so it reads "Unlocks after chapter 20" and opens once the story is done (rpg.js gateLevel)
+export const chGate = (n) => ((n | 0) > LAST_CH ? POWER[LAST_CH] + 1 : powerFor(n));
 // a requirement of level n in words: the chapter after which it opens
 export const reqText = (n) => {
   const c = chapterFor(n);
@@ -66,6 +72,13 @@ export const reqText = (n) => {
   if (c === 1) return L('נפתח אחרי הפרולוג', 'Unlocks after the prologue');
   if (c > LAST_CH) return L(`נפתח אחרי פרק ${LAST_CH}`, `Unlocks after chapter ${LAST_CH}`); // (past the last chapter's power: open once chapter 20 is done, rpg.js gateLevel)
   return L(`נפתח אחרי פרק ${c - 1}`, `Unlocks after chapter ${c - 1}`);
+};
+// the same, short (the skills window's chip): the chapter it opens in
+export const reqChip = (n) => {
+  const c = chapterFor(n);
+  if (c <= 0) return L('מההתחלה', 'Start');
+  if (c > LAST_CH) return L(`אחרי פרק ${LAST_CH}`, `After ch. ${LAST_CH}`);
+  return L(`פרק ${c}`, `Ch. ${c}`);
 };
 // TITAN: the chapter bosses' HP over TITAN's own boss factor (campdiff.js, unchanged), so the last judge takes about 25 minutes
 export const TITAN_BOSS = 0.56;
@@ -85,9 +98,12 @@ export const BOSS_K = { // (x its HP as the game makes it; tests/camp_ttk2.mjs p
   // Roy 05.12: re-fitted to her chapter's power (11 .. 26 in chapters 5-20, the skills of the chapters she reached); was
   // kampe 4.65, isleEcho 5.1, c5 7.4, c6 6.5, c7 6.65, c8 5.6, c9 7.4, c10 7.15, c11 6.2, c12 6.6, c13 6.5, c14 5.95, c15 10.85,
   // c16 7.8, c17 10.35, c18 8.35, c19 8.2, c20 11.4
-  kampe: 4.62, isleEcho: 5.85,
-  c5_hound: 7.07, c6_warden: 6.43, c7_oracle: 6.81, c8_asterion: 6.9, c9_charon: 9.03, c10_cerberus: 9.12, c11_erinyes: 9.64, c12_hades: 9.33,
-  c13_deucalion: 9.47, c14_sentinel: 10.31, c15_hermes: 19.47, c16_colossus: 16.39, c17_hera: 19.26, c18_ares: 16.02, c19_eagle: 16.19, c20_zeus: 24.28,
+  // Roy 05.12 (skills by chapter): her skills now come with their chapters (the story's gifts from chapter 1, the lessons from 4), so
+  // the bosses of chapters 3-13 re-fitted to the same lengths with the skills she holds there; was kampe 4.62, isleEcho 5.85, c5 7.07,
+  // c6 6.43, c7 6.81, c8 6.9, c9 9.03, c10 9.12, c12 9.33, c13 9.47 (c11 and c14-c20 unchanged)
+  kampe: 7.29, isleEcho: 9.47,
+  c5_hound: 8.58, c6_warden: 7.83, c7_oracle: 8.37, c8_asterion: 8.06, c9_charon: 9.74, c10_cerberus: 9.72, c11_erinyes: 9.64, c12_hades: 11,
+  c13_deucalion: 11.23, c14_sentinel: 10.31, c15_hermes: 19.47, c16_colossus: 16.39, c17_hera: 19.26, c18_ares: 16.02, c19_eagle: 16.19, c20_zeus: 24.28,
 };
 // the HP factor of a monster as it spawns (entities.js): type, its level, whether it is a boss of any kind
 export const hpK = (type, L, bossy) => (bossy ? (BOSS_K[type] ? BOSS_K[type] * (TIER_BOSS[G?.camp?.id] ?? 1) : 1) : regK(L));
@@ -127,7 +143,7 @@ export function installCampTtk(g) {
   G = g;
   g.campHp = hpK;
   g.noLevels = true; g.syncPower = syncPower;
-  setReqWord(reqText);
+  setReqWord(reqText, reqChip);
   setStoryFloor(storyFloor, storyCap);
   let acc = 0; g.updaters?.push?.({ fn: (dt) => { if ((acc += dt) >= .5) { acc = 0; syncPower(g); } } });
 }

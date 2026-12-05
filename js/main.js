@@ -2617,7 +2617,7 @@ function skillData() {
   const H = g.hero, d = invData();
   // v31: the Path of Ascent's skills that are not taught yet (their behaviour is still a placeholder) are shown in the tree, locked
   const soon = CATALOG.filter((e) => !SKILLS[e.id] && !g.campOld).map((e) => ({ ...catSkill(e), icon: iconFor(e.id), learned: false, unlocked: false, soon: true, note: null, slot: -1 }));
-  return { level: H.level, skills: [...d.skills, ...soon], slots: d.slots, keys: d.keys, bar: d.bar, bindKeys: d.bindKeys, cds: H.cds };
+  return { level: H.level, ...(g.noLevels ? { gate: H.gateLevel } : {}), skills: [...d.skills, ...soon], slots: d.slots, keys: d.keys, bar: d.bar, bindKeys: d.bindKeys, cds: H.cds }; // (gate: Roy 05.12, the campaign's chapter gate: the story over opens every skill, rpg.js gateLevel)
 }
 function openSkillsWin() {
   const H = g.hero; if (!H || g.state !== 'play' || g.cutscene) return;

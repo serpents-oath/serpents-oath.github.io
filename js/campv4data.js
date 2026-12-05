@@ -5,38 +5,44 @@
 // Pure data (no imports but skillcat.js's catalog), read by campv4.js (the runtime, loaded only in the campaign), rpg.js (old
 // saves), main.js (learnSkill, the skills window) and shops.js (the temples). ONLINE never reads it: every hook checks the mode.
 //   GIFTS    the story's and the quests' skills, each in the place of the old one at the same moment (story.js, isle.js, quests.js)
-//   LESSONS  what the temples' priests teach now (shops.js), by level
+//   LESSONS  what the temples' priests teach now (shops.js), by chapter (Roy 05.12)
 //   OLD      every old campaign skill id -> its v4 successor (a save's learnt skills, places and ultimate; a grant by an old id).
 //            Charge (the start kit, Roy 05.11) and RISE (the Hades story's own ultimate, quest q_rise) stay as they are.
 // Each v4 skill is taught once: by one gift or one temple lesson, never both.
 import { CAT } from './skillcat.js';
 
-// [v4 id, campaign level, where it comes from]
+// Roy 05.12 (no levels in the campaign): every skill has its CHAPTER (ch): a gift the chapter it is given in (the story's scene; a
+// quest: the first chapter whose power reaches the quest's level, campttk.js chapterFor; 21 = a quest after the story), usable at
+// once; a lesson the chapter from which the temples teach it. The campaign level stays its numbers' and price's (skillcat.js tierK).
+// New skills by chapter (G gift, L lesson): 1 G G · 2 G G · 3 G G G · 4 G L · 5 G L · 6 L · 7 L · 8 G(ult) · 9 L · 10 G G · 11 G L ·
+// 12 L · 13 L · 14 L · 15 G · 16 L · 18 L · 19 G(ult) · 20 L · after the story: 3 ultimates (tests/camp_nolevels.mjs checks it).
+// [v4 id, campaign level, chapter, where it comes from]
 export const GIFTS = [
-  ['SKL-005', 10, 'ch1 Athena (was Skin of Stone)'],
-  ['SKL-009', 12, 'quest q_hermes (was Hermes\' Stride)'],
-  ['SKL-200', 15, 'quest q_moly (was Holy Heal)'],
-  ['SKL-012', 14, 'ch2 Philon (was Cyclone of Ares)'],
-  ['SKL-193', 16, 'ch2 Atropos (was Atropos\' Edge)'],
-  ['SKL-204', 18, 'quest q_amazons2 (was Dagger Flurry)'],
-  ['SKL-120', 19, 'ch3 Hades (was Fire of the Phlegethon)'],
-  ['SKL-028', 21, 'ch3 Kampe (was Kampe\'s Venom Trail)'],
-  ['SKL-203', 23, 'quest q_oath, ultimate (was The Serpent\'s Oath)'],
-  ['SKL-287', 25, 'ch4 Poseidon (was Water Wave)'],
-  ['SKL-281', 27, 'quest q_forge (was Deadly Fireball)'],
-  ['SKL-021', 28, 'quest q_seer (was Tiresias\' Prophecy)'],
-  ['SKL-022', 30, 'quest q_quake (was Axe Smash)'],
-  ['SKL-279', 32, 'quest q_thunder (was Lightning Call)'],
-  ['SKL-284', 35, 'quest q_zeus, ultimate (was Wrath of Olympus)'],
-  ['SKL-211', 40, 'quest q_inferno, ultimate (was Inferno of Hephaestus)'],
-  ['SKL-208', 45, 'quest q_gaia, ultimate (was Wrath of Gaia)'],
-  ['SKL-298', 60, 'quest q_void, ultimate (was Maw of Chaos)'],
+  ['SKL-005', 10, 1, 'ch1 Athena (was Skin of Stone)'],
+  ['SKL-009', 12, 1, 'quest q_hermes (was Hermes\' Stride)'],
+  ['SKL-200', 15, 3, 'quest q_moly (was Holy Heal)'],
+  ['SKL-012', 14, 2, 'ch2 Philon (was Cyclone of Ares)'],
+  ['SKL-193', 16, 2, 'ch2 Atropos (was Atropos\' Edge)'],
+  ['SKL-204', 18, 5, 'quest q_amazons2 (was Dagger Flurry)'],
+  ['SKL-120', 19, 3, 'ch3 Hades (was Fire of the Phlegethon)'],
+  ['SKL-028', 21, 3, 'ch3 Kampe (was Kampe\'s Venom Trail)'],
+  ['SKL-203', 23, 8, 'quest q_oath, ultimate (was The Serpent\'s Oath)'],
+  ['SKL-287', 25, 4, 'ch4 Poseidon (was Water Wave)'],
+  ['SKL-281', 27, 10, 'quest q_forge (was Deadly Fireball)'],
+  ['SKL-021', 28, 10, 'quest q_seer (was Tiresias\' Prophecy)'],
+  ['SKL-022', 30, 11, 'quest q_quake (was Axe Smash)'],
+  ['SKL-279', 32, 15, 'quest q_thunder (was Lightning Call)'],
+  ['SKL-284', 35, 19, 'quest q_zeus, ultimate (was Wrath of Olympus)'],
+  ['SKL-211', 40, 21, 'quest q_inferno, ultimate (was Inferno of Hephaestus)'],
+  ['SKL-208', 45, 21, 'quest q_gaia, ultimate (was Wrath of Gaia)'],
+  ['SKL-298', 60, 21, 'quest q_void, ultimate (was Maw of Chaos)'],
 ];
+// [v4 id, campaign level, chapter]
 export const LESSONS = [
-  ['SKL-001', 11], ['SKL-004', 13], ['SKL-197', 17], ['SKL-202', 20], ['SKL-196', 22], ['SKL-198', 24], ['SKL-278', 26],
-  ['SKL-199', 29], ['SKL-205', 31], ['SKL-207', 33], ['SKL-209', 34], ['SKL-214', 36],
+  ['SKL-001', 11, 4], ['SKL-004', 13, 5], ['SKL-197', 17, 6], ['SKL-202', 20, 7], ['SKL-196', 22, 9], ['SKL-198', 24, 11], ['SKL-278', 26, 12],
+  ['SKL-199', 29, 13], ['SKL-205', 31, 14], ['SKL-207', 33, 16], ['SKL-209', 34, 18], ['SKL-214', 36, 20],
 ];
-export const ROSTER = [...GIFTS.map(([id, lvl, from]) => ({ id, lvl, from, gift: true })), ...LESSONS.map(([id, lvl]) => ({ id, lvl, from: 'temple', gift: false }))];
+export const ROSTER = [...GIFTS.map(([id, lvl, ch, from]) => ({ id, lvl, ch, from, gift: true })), ...LESSONS.map(([id, lvl, ch]) => ({ id, lvl, ch, from: 'temple', gift: false }))];
 export const ROSTER_BY = new Map(ROSTER.map((r) => [r.id, r]));
 
 // the old campaign skills -> their successors
