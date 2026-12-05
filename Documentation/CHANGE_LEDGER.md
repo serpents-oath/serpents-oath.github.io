@@ -10,6 +10,7 @@ what changed, why, verification. Keep entries to a few lines; details belong in 
 - **Not changed (needs Roy):** DEMIGOD bosses (not measured here; by its factors bossHp 1.25 / out .85 likely longer than the new TITAN); town quests / items whose level is over 26 read "Beyond the story"; EXP potions still exist as quest rewards (no use in the campaign).
 - **Verified:** see the commit / hand-back (camp_ttk2 CHECK=1 178/0 incl. online hash = master; camp_nolevels; campgear_ttk; campgear; difficulty).
 - **Perf:** one integer compare at 2 Hz; nothing per frame.
+
 ## 2026-12-05 — Campaign equipment: the checks left "not verified" (Roy 04.12; branch `cgverify`; CAMPAIGN ONLY)
 - **Asked:** check the campgear items reported as not verified: the 60 weapons in V's hands, save -> reload, the armourer on touch, a bot play-through.
 - **Test:** `tests/campgear_verify.mjs` (`hands`, `save`, `shop` under flock; `play` by name, each bot run takes the lock). Contact sheet of the 60 in hand: `/mnt/project-files/serpents-oath/opus-1203/weapons-in-hand.png`.
