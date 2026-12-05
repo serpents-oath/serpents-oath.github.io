@@ -122,8 +122,10 @@ const SA = {
 // Roy 04.12 (campttk.js): chapters 5-20 now follow her from the chapter's own floor, floorFor(n) = 10 + one level every three chapters
 // (15 at chapter 20; a story-only hero is about 10 after chapter 4, tests/pacing_sim.mjs), so 5-20 require that floor (was 14 / 15:
 // a level-11 hero finishing chapter 5 could not hold its reward)
-const CH_LVL = (ch) => (ch <= 4 ? [1, 3, 6, 10][ch - 1] : 10 + Math.floor((ch - 5) / 3));
-const camLevel = (ch, rec) => { const base = 15 + 10 * (ch - 1); return CH_LVL(ch) + (ch <= 4 && rec - base >= 5 ? 1 : 0); };
+// Roy 05.12 (no levels in the campaign): an item's required level is the hidden power of its chapter (js/campttk.js POWER, copied
+// here: this tool reads no game module), so "level >= lvl" is "she reached that chapter": the shops and the rewards open by chapter
+const POWER = [1, 3, 5, 8, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26];
+const camLevel = (ch) => POWER[ch];
 
 const FAM = { spear: 'spear2', greatsword: 'sword2', dual_blades: 'dualSword' };
 const RAR = { chapter_relic: 'legendary', epic: 'epic', rare: 'rare' };

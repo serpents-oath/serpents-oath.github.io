@@ -11,6 +11,7 @@
 // Roy 03.12 (campaign difficulty, campdiff.js): New Game and a save with no tier yet open the selector (four cards, then a confirm: BACK /
 // CONFIRM & BEGIN) before anything starts; every save card shows its tier (colour strip, crest, name, familiar label, a lock). The choice is
 // written by opts.chooseDifficulty (save.js) and only then does the game start. Online never shows any of it.
+// Roy 05.12 (no levels in the campaign, campttk.js): a save card shows no level any more (its chapter, place and time stay).
 // Roy 20.11 (the new logo): the name is now the gold logotype (js/logodata.js, an inlined picture) in the lettered name's place.
 import { drawTitleArt, ART_H } from './titleart.js';
 import { PLACES, HALF } from './terrain.js';
@@ -247,7 +248,7 @@ export function createHome(root, opts) {
     return `<button type="button" class="row" data-slot="${s.n}"${q.st === 'ok' ? ` style="--ta:${q.D.accent};--ti:${q.D.ink};--tt:${q.D.trim}"` : ''} data-tier="${q.st === 'ok' ? q.D.id : q.st === 'legacy' ? 'none' : 'bad'}" title="${esc(q.st === 'ok' ? `${q.D.name} (${q.D.label}): ${t3(q.D.tag)} ${tx('dLocked')}.` : '')}" aria-label="${esc(`${chapLabel(m.ch)}: ${chapName(m.ch)}. ${areaTxt(m)}. ${tx('lv')} ${m.lv}. ${fmtTime(m.pt)}. ${fmtWhen(m.t)}. ${tn}`)}">
       <span class="shot"><img src="${pic(s)}" alt=""></span>
       <span class="info"><span class="ch">${chapLabel(m.ch)}</span><span class="nm">${esc(chapName(m.ch))}</span>
-      <span class="hmeta"><span class="lvb">${tx('lv')} <span class="num">${m.lv}</span></span>${m.area ? `<span>${icon('pin')}${esc(areaTxt(m))}</span>` : ''}<span>${icon('hourglass')}<span class="num">${fmtTime(m.pt)}</span></span><span>${icon('clock')}${fmtWhen(m.t)}</span></span>${tierLine(q)}</span>
+      <span class="hmeta">${m.area ? `<span>${icon('pin')}${esc(areaTxt(m))}</span>` : ''}<span>${icon('hourglass')}<span class="num">${fmtTime(m.pt)}</span></span><span>${icon('clock')}${fmtWhen(m.t)}</span></span>${tierLine(q)}</span>
       ${i === 0 && !del ? `<span class="hbadge">${tx('latest')}</span>` : ''}<span class="go">${del ? icon('trash') + tx('del') : `<kbd>Enter</kbd>${tx('play')}`}</span></button>`;
   };
 

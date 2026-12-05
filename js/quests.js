@@ -10,6 +10,7 @@ import { WEAPONS, GEAR, ITEMS, SKILLS } from './rpg.js';
 import { rollWeapon, withGrade } from './weapons.js';
 import { questGrade, questItem, itemRoll } from './drops.js';
 import { isOnline } from './mode.js';
+import { reqWord } from './reqword.js'; // Roy 05.12 (campaign only): a quest's level reads as the chapter that opens it
 import { questExp } from './pacing.js';
 import { onlineQuestLevels, takeLevel } from './online/questlevels.js';
 import { ANCHORS as ONLINE_ANCHORS } from './online/levels.js';
@@ -1089,8 +1090,8 @@ const TXQ = {
   back: (name, place) => L(`חזרי אל ${name.he} ב${place.he}`, `Return to ${name.en} in ${place.en}`),
   skill: (s) => L(`כישור: ${s.name.he}`, `Skill: ${s.name.en}`),
   night: L('רק בלילה', 'Night only'),
-  needLvl: (n) => L(`תחזרי אליי ברמה ${n}, יהיה לי משהו בשבילך.`, `Come back at level ${n}, I'll have something for you.`),
-  recLvl: (n) => L(`רמה מומלצת ${n}`, `Recommended level ${n}`),
+  needLvl: (n) => reqWord(n) || L(`תחזרי אליי ברמה ${n}, יהיה לי משהו בשבילך.`, `Come back at level ${n}, I'll have something for you.`), // (Roy 05.12: the campaign names the chapter: reqword.js)
+  recLvl: (n) => reqWord(n) || L(`רמה מומלצת ${n}`, `Recommended level ${n}`),
   story: L('הסיפור', 'The story'),
   where: (q) => L(`משימה: ${q.title.he}`, `Quest: ${q.title.en}`),
 };

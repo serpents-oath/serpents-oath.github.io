@@ -21,10 +21,50 @@
 //   level-15 boss at once). The overworld's story floor past chapter 4 (monsterdb.js baseLevelAt) is that same floor of the chapter
 //   she is in, not 14: the land's own rise away from Elaia still shows above it (the far places stay dangerous, as they were).
 //   Chapters 1-4: the story's road (the Valley of Heroes, the Acheron) is held to ROAD.cap while the story sends her along it.
+// Roy 05.12 (CAMPAIGN ONLY): "Let's just drop the levels in the campaign, they are not relevant. Every chapter the character
+//   should grow a little stronger, and the weapon she gets is necessarily better than the one before. The weapons you can buy:
+//   let them follow the end of a chapter, not a level (buyable only after finishing chapter 9, say). The same for the sets.
+//   You can keep the monsters' levels, it is cute: then you know how strong you are although you have no level."
+//   POWER       Val has no level and gains no EXP (main.js giveExp, ui.js: no level, EXP bar, level-up or EXP number anywhere).
+//               Inside, her level is POWER[the chapter she is in], so every formula of the game (her health, power and guard:
+//               pacing.js / rpg.js CAMP_GROWTH; the attuned campaign weapons and sets: campgear.js) reads it as before. It rises
+//               every chapter: 1 in the prologue, 3 / 5 / 8 / 10 in chapters 1-4 (where the story alone took her before:
+//               tests/pacing_sim.mjs), then one a chapter to 26 in chapter 20. syncPower sets it (2 Hz, an integer compare).
+//   GATES       a level requirement N is the first chapter whose power reaches N (chapterFor): the campaign's weapons and sets
+//               (campgear/data.js lvl = POWER[their chapter]), the skills (campv4.js: SKILL_CH spreads the old levels 10-36 over
+//               chapters 4-20, in the same order), the town quests; every such text reads "Unlocks after chapter N" (reqword.js).
+//   OLD SAVES   her level becomes her chapter's power; a save whose level was higher keeps it as legacyLevel (rpg.js), so what she
+//               owned and could wield stays usable. Nothing is taken away.
+//   MONSTERS    keep their level on show: the chapter foes stand at her power (+1, the boss +1, the last judge +2: floorFor).
+//   TITAN       the chapter bosses' fight on TITAN is about 1.25x HERO's (the last judge about 25 minutes, not 44): TITAN_BOSS.
 // Cost: one multiply per monster spawn; nothing per frame.
 import { isOnline } from './mode.js';
 import { CHAPTER_LEVEL } from './progress.js';
 import { setStoryFloor } from './monsterdb.js';
+const L = (he, en) => ({ he, en }); // (text.js's L, without its imports)
+import { setReqWord } from './reqword.js';
+
+// ---------------------------------------------------------------------------------------------- Roy 05.12: no levels
+// her hidden power in each chapter (0 the prologue .. 20): strictly rising, so a level gate is a chapter gate
+export const POWER = [1, 3, 5, 8, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26];
+export const LAST_CH = POWER.length - 1;
+export const powerFor = (n) => POWER[Math.max(0, Math.min(LAST_CH, n | 0))];
+// the first chapter whose power reaches level L (LAST_CH + 1: past the story)
+export const chapterFor = (L) => { for (let c = 0; c <= LAST_CH; c++) if (POWER[c] >= L) return c; return LAST_CH + 1; };
+// the campaign's skills (campv4data.js: levels 10-36, a few ultimates at 40 / 45 / 60): the same order and spacing over chapters 4-20
+export const SKILL_CH = { lv: [10, 36], ch: [4, 20] };
+export const skillChapter = (lvl) => { const [a, b] = SKILL_CH.lv, [c, d] = SKILL_CH.ch; return Math.max(c, Math.min(d, c + Math.round((Math.max(a, lvl) - a) * (d - c) / (b - a)))); };
+export const skillGate = (lvl) => powerFor(skillChapter(lvl));
+// a requirement of level n in words: the chapter after which it opens
+export const reqText = (n) => {
+  const c = chapterFor(n);
+  if (c <= 0) return L('פתוח מההתחלה', 'Open from the start');
+  if (c === 1) return L('נפתח אחרי הפרולוג', 'Unlocks after the prologue');
+  if (c > LAST_CH) return L('מעבר לסיפור', 'Beyond the story');
+  return L(`נפתח אחרי פרק ${c - 1}`, `Unlocks after chapter ${c - 1}`);
+};
+// TITAN: the chapter bosses' HP over TITAN's own boss factor (campdiff.js, unchanged), so the last judge takes about 25 minutes
+export const TITAN_BOSS = 0.56;
 
 // a regular monster's HP factor by its level (linear between the points; flat past the ends). The blows it was (campgear E): about
 // 2.5 at levels 1-6, 2.1 at 10, 2.0 at 14, 1.8 at 16-20, 1.7 at 27-36
@@ -36,16 +76,19 @@ export function regK(L) {
 }
 // the chapter bosses (types: boss.js kampe, isle_foes.js isleEcho, campaign/chNN.js)
 export const BOSS_K = { // (x its HP as the game makes it; tests/camp_ttk2.mjs prints the factor each needs for its target: kFor)
-  kampe: 4.65, isleEcho: 5.1,
-  c5_hound: 7.4, c6_warden: 6.5, c7_oracle: 6.65, c8_asterion: 5.6, c9_charon: 7.4, c10_cerberus: 7.15, c11_erinyes: 6.2, c12_hades: 6.6,
-  c13_deucalion: 6.5, c14_sentinel: 5.95, c15_hermes: 10.85, c16_colossus: 7.8, c17_hera: 10.35, c18_ares: 8.35, c19_eagle: 8.2, c20_zeus: 11.4,
+  // Roy 05.12: re-fitted to her chapter's power (11 .. 26 in chapters 5-20, the skills of the chapters she reached); was
+  // kampe 4.65, isleEcho 5.1, c5 7.4, c6 6.5, c7 6.65, c8 5.6, c9 7.4, c10 7.15, c11 6.2, c12 6.6, c13 6.5, c14 5.95, c15 10.85,
+  // c16 7.8, c17 10.35, c18 8.35, c19 8.2, c20 11.4
+  kampe: 4.62, isleEcho: 5.85,
+  c5_hound: 7.07, c6_warden: 6.43, c7_oracle: 6.81, c8_asterion: 6.9, c9_charon: 9.03, c10_cerberus: 9.12, c11_erinyes: 9.64, c12_hades: 9.33,
+  c13_deucalion: 9.47, c14_sentinel: 10.31, c15_hermes: 19.47, c16_colossus: 16.39, c17_hera: 19.26, c18_ares: 16.02, c19_eagle: 16.19, c20_zeus: 24.28,
 };
 // the HP factor of a monster as it spawns (entities.js): type, its level, whether it is a boss of any kind
-export const hpK = (type, L, bossy) => (bossy ? BOSS_K[type] ?? 1 : regK(L));
+export const hpK = (type, L, bossy) => (bossy ? (BOSS_K[type] ? BOSS_K[type] * (G?.camp?.id === 'titan' ? TITAN_BOSS : 1) : 1) : regK(L));
 
-// the chapters' floor (chapters 5-20: campaign/chapter.js C.lv, monsterdb.js baseLevelAt past chapter 4)
-export const FLOOR = { first: 10, every: 3 };
-export const floorFor = (n) => FLOOR.first + Math.floor((Math.max(5, n | 0) - 5) / FLOOR.every);
+// the chapters' floor (chapters 5-20: campaign/chapter.js C.lv, monsterdb.js baseLevelAt past chapter 4): her power there
+// (Roy 04.12 had 10 + one level every three chapters, under a level she earned; Roy 05.12: the chapter's power, 11 .. 26)
+export const floorFor = (n) => powerFor(Math.max(5, n | 0));
 
 let G = null, probeCh = null;
 // the chapter she is in (story.js: 'ch5' ... while it runs; past the last one: 20)
@@ -59,9 +102,25 @@ export const storyFloor = (stage) => ((stage | 0) >= 4 ? floorFor(chapterNow()) 
 export const ROAD = { places: new Set(['heroes', 'acheron']), cap: [5, 7, 10, 12] };
 export const storyCap = (x, z, stage, nearest) => { if ((stage | 0) >= 4) return Infinity; const R = nearest(x, z); return R && ROAD.places.has(R.regionId) ? ROAD.cap[Math.max(0, stage | 0)] : Infinity; };
 
+// her level = her chapter's power (a save's higher level is kept as legacyLevel: what she could wield stays hers). Not with the
+// developer's ?lvl= start or the MAX code (cheats.js noLocks), which set a level on purpose
+const DEV_LVL = typeof location !== 'undefined' && new URLSearchParams(location.search).has('lvl');
+export function syncPower(g = G) {
+  const H = g?.hero; if (!H || DEV_LVL || H.noLocks || !g.story?.chN) return false;
+  const P = powerFor(Math.max(0, g.story.chN()));
+  if (H.level === P && !H.exp) return false;
+  if (H.level > P) H.legacyLevel = Math.max(H.legacyLevel | 0, H.level);
+  const up = P > H.level; H.level = P; H.exp = 0;
+  if (up) { H.hp = H.maxHp; H.mp = H.maxMp; }
+  return true;
+}
+
 export function installCampTtk(g) {
   if (isOnline()) return;
   G = g;
   g.campHp = hpK;
+  g.noLevels = true; g.syncPower = syncPower;
+  setReqWord(reqText);
   setStoryFloor(storyFloor, storyCap);
+  let acc = 0; g.updaters?.push?.({ fn: (dt) => { if ((acc += dt) >= .5) { acc = 0; syncPower(g); } } });
 }

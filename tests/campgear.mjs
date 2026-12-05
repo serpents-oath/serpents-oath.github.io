@@ -115,7 +115,7 @@ const browser = await browserUp();
   ok('every set piece model builds', !R.pBad.length, R.pBad.slice(0, 5).join(', '));
   ok("a weapon model is no heavier than the catalog's own (parts a hand, materials)", R.wMax <= R.cMax && R.wMat <= R.cMat, `CAM max ${R.wMax} parts a hand, ${R.wMat} materials; catalog ${R.cMax}, ${R.cMat}`);
   ok('3 weapons and 3 sets per chapter, one reward per chapter', /^3{20}$/.test(R.perCh) && /^3{20}$/.test(R.setsPerCh) && R.rewards === 20, `${R.perCh} ${R.setsPerCh} ${R.rewards}`);
-  ok('no item needs more than level 15 (no story reward lockout)', R.maxLvl <= 15, R.maxLvl);
+  ok('no item needs more than the last chapter\'s power, 26 (Roy 05.12: an item opens with its chapter, campttk.js POWER)', R.maxLvl <= 26, R.maxLvl);
   ok("each chapter's reward at least as strong as the one before", R.ladder);
   ok('a weapon grows with her level', R.attuned);
   ok('chapter rewards 1-7 paid once at chapter 8', R.rew[0] === 7 && R.rew[1] === 7 && R.rew[2], R.rew);

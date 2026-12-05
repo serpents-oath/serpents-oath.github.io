@@ -238,11 +238,13 @@ if (PARTS.has('save')) {
   const toHome = async () => { await page.goto(HOME, { waitUntil: 'domcontentloaded', timeout: 120000 }); await page.waitForSelector('[data-a=continue]', { state: 'visible', timeout: 300000 }); };
   const rewardToasts = () => page.evaluate(() => window.__toasts.filter((h) => /Chapter \d+ reward|Rewards of the chapters/.test(h)));
   // the state a reload must keep
-  const snap = () => page.evaluate(async () => { window.__GEAR = (await import('/js/weapons.js')).GEAR;
-    const g = __g, H = g.hero, CG = g.campGear;
-    return { weapon: H.weapon, cam: H.weapons.filter((id) => CG.isCam(id)).sort(), weapons: H.weapons.filter((id) => !CG.isCam(id)).sort(), gear: { ...H.gear }, camGear: H.gearOwned.filter((id) => CG.isCam(id)).sort(), gearOwned: H.gearOwned.filter((id) => !CG.isCam(id)).sort(),
-      sets: CG.wornSets(H), power: +H.stats.power.toFixed(4), pkg: JSON.stringify(H.equip?.pkg), temp: JSON.stringify(H.temp || {}), eqb: JSON.stringify(H.equip.bonus), pieces: JSON.stringify(Object.values(H.gear).filter(Boolean).map((id) => [id, window.__GEAR?.[id]?.bonus?.hp, window.__GEAR?.[id]?.minLevel])), level: H.level, drachma: H.items.drachma || 0, cg: JSON.parse(JSON.stringify(g.flags.cg || null)), log: CG.log.slice(), ch: g.story.ch, wdmg: H.W.dmg, style: H.W.style };
-  });
+  // (Roy 05.12: her level is her chapter's power; atL reads her at that level, for a reload that opens the next chapter)
+  const snap = (atL = 0) => page.evaluate(async (atL) => { window.__GEAR = (await import('/js/weapons.js')).GEAR;
+    const g = __g, H = g.hero, CG = g.campGear, L0 = H.level; if (atL) H.level = atL;
+    const out = { weapon: H.weapon, cam: H.weapons.filter((id) => CG.isCam(id)).sort(), weapons: H.weapons.filter((id) => !CG.isCam(id)).sort(), gear: { ...H.gear }, camGear: H.gearOwned.filter((id) => CG.isCam(id)).sort(), gearOwned: H.gearOwned.filter((id) => !CG.isCam(id)).sort(),
+      sets: CG.wornSets(H), power: +H.stats.power.toFixed(4), pkg: JSON.stringify(H.equip?.pkg), temp: JSON.stringify(H.temp || {}), eqb: JSON.stringify(H.equip.bonus), pieces: JSON.stringify(Object.values(H.gear).filter(Boolean).map((id) => [id, window.__GEAR?.[id]?.bonus?.hp, window.__GEAR?.[id]?.minLevel])), level: H.level, drachma: H.items.drachma || 0, cg: JSON.parse(JSON.stringify(g.flags.cg || null)), log: CG.log.slice(), ch: g.story.ch, wdmg: H.W.dmg, style: H.W.style };;
+    H.level = L0; return out;
+  }, atL);
   // 1. New Game in slot 1 on HERO, through the home screen
   await page.goto(HOME, { waitUntil: 'domcontentloaded', timeout: 120000 });
   await click('[data-a=new]'); await click('.dcard[data-tier=hero]'); await click('[data-a=dgo]'); await click('[data-a=dyes]');
@@ -287,7 +289,7 @@ if (PARTS.has('save')) {
   const before1 = await snap();
   ok('save: the outfit worn: a campaign weapon, set A 2 pieces (its 2-piece bonus), set B 1 piece', before1.weapon === w1.w && Object.keys(before1.sets).length > 0 && w1.rec.hero.weapon === w1.w && JSON.stringify(w1.rec.flags.cg) === JSON.stringify(before1.cg), { sets: before1.sets, weapon: before1.weapon });
   await cont();
-  const after1 = await snap(), t1 = await rewardToasts();
+  const after1 = await snap(before1.level), t1 = await rewardToasts(); // (the reload opens chapter 9: her power 15 there; compared at the level saved)
   const same = (x, y, keys) => keys.filter((k) => JSON.stringify(x[k]) !== JSON.stringify(y[k]));
   const K = ['weapon', 'cam', 'weapons', 'gear', 'camGear', 'gearOwned', 'sets', 'power', 'level', 'drachma', 'cg', 'wdmg', 'style']; // (not the chapter: her chapter 8 ended above, so the story opens chapter 9 on the reload)
   ok('save: reload + Continue: weapon, campaign weapons, set pieces, outfit, set bonuses, power, flags.cg all as saved', !same(before1, after1, K).length, same(before1, after1, K).map((k) => `${k}: ${JSON.stringify(before1[k])} -> ${JSON.stringify(after1[k])}`).concat(same(before1, after1, K).includes('power') ? [`pkg ${before1.pkg} -> ${after1.pkg}; temp ${before1.temp} -> ${after1.temp}; pieces ${before1.pieces} -> ${after1.pieces}; bonus ${before1.eqb} -> ${after1.eqb}`] : []));
@@ -319,10 +321,11 @@ if (PARTS.has('save')) {
   await cont();
   const o1 = await snap(), oT = await rewardToasts();
   const names = await page.evaluate(() => __g.campGear.W.filter((d) => d.reward && d.ch <= 6).map((d) => d.en));
-  const ofix = await page.evaluate(() => { const H = __g.hero; return { weapon: H.weapon, weapons: H.weapons.filter((id) => !__g.campGear.isCam(id)).sort(), gearOwned: H.gearOwned.filter((id) => !__g.campGear.isCam(id)).sort(), gear: H.gear, level: H.level, items: H.items, skills: H.skills, flags: Object.keys(__g.flags).filter((k) => k !== 'cg').sort() }; });
+  const ofix = await page.evaluate(() => { const H = __g.hero; return { weapon: H.weapon, weapons: H.weapons.filter((id) => !__g.campGear.isCam(id)).sort(), gearOwned: H.gearOwned.filter((id) => !__g.campGear.isCam(id)).sort(), gear: H.gear, level: Math.max(H.level, H.legacyLevel | 0), items: H.items, skills: H.skills, flags: Object.keys(__g.flags).filter((k) => k !== 'cg').sort() }; });
   ok('old save: the rewards of chapters 1-6 paid, once each', [1, 2, 3, 4, 5, 6].every((c) => o1.cg?.r?.[c] === 1) && !o1.cg?.r?.[7] && o1.log.filter((x) => x.startsWith('reward:')).length === 6 && o1.cam.length === 6, { r: o1.cg?.r, cam: o1.cam, log: o1.log });
   const gets = await page.evaluate(() => (window.__gets || []).slice());
   ok('old save: in ONE message naming all six', oT.length === 1 && names.every((n) => oT[0].includes(n)), { message: oT.map((x) => x.replace(/<[^>]+>/g, '').slice(0, 300)), alsoItemBanners: gets, allToasts: (await page.evaluate(() => window.__toasts.map((x) => x.replace(/<[^>]+>/g, '').slice(0, 100)))) });
+  // (Roy 05.12, campttk.js: her level is her chapter's power now; an older save's higher level is kept as legacyLevel, compared here)
   const lost = ['weapon', 'weapons', 'gearOwned', 'gear', 'level', 'skills'].filter((k) => JSON.stringify(old[k]) !== JSON.stringify(ofix[k]));
   const itemsLost = Object.entries(old.items || {}).filter(([k, v]) => (ofix.items[k] || 0) < v).map(([k, v]) => `${k} ${v}->${ofix.items[k] || 0}`);
   ok('old save: nothing lost (weapon, weapons, gear, level, skills, items, flags)', !lost.length && !itemsLost.length && old.flags.every((k) => ofix.flags.includes(k)), { lost: lost.map((k) => `${k}: ${JSON.stringify(old[k])} -> ${JSON.stringify(ofix[k])}`), itemsLost, flags: old.flags.filter((k) => !ofix.flags.includes(k)) });

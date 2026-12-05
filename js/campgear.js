@@ -16,6 +16,8 @@
 //          (catalog.js itemStats) x its place on the ladder (TIER: the package's 15-200 levels, a later chapter's always stronger),
 //          read through getters, so the tooltip, the shop and the blow always agree and follow every level-up. Its required level is
 //          its chapter's level (data.js lvl): a chapter's reward never waits for a level (the package's "no story reward lockout").
+//          Roy 05.12 (no levels in the campaign): that level is the hidden power of its chapter (campttk.js POWER), and her own level
+//          is her chapter's power, so an item opens with its chapter ("Unlocks after chapter N") and a later chapter's is stronger.
 //          rpg.js weaponEdge reads w.attune (her level), so an attuned weapon is never blunted.
 // SETS     60 x 3 pieces (CAM_Sxxx_HELMET / _ARMOR / _BOOTS; no wings: her level never reaches 150) in GEAR, the same attuned
 //          way (a Normal catalog piece of the slot at her level). The set's 2- and 3-piece bonuses (data.js bonus) through
@@ -51,6 +53,11 @@ import { ICONS } from './campgear/icons.js';
 // (Roy 27.11: every weapon she gets is a bit stronger than the one before), and a later chapter's is always the stronger at any level.
 export const TIER = { base: .94, span: .08, rarity: { legendary: .04, epic: .02, rare: 0 } };
 export const tierK = (d) => TIER.base + TIER.span * d.rank + (TIER.rarity[d.rarity] || 0);
+// Roy 05.12 ("the weapon she gets is necessarily better than the one before"): a pair of short blades strikes about 12% less a
+// second than a spear or a great sword of the same level and place (catalog.js, its quicker, lighter blows), so a chapter's paired
+// reward fell under the one before it. Its blows x CAT_DPS bring the three families level (tests/camp_ttk2.mjs D: every chapter's
+// weapon hits harder a second than the last). tierK (the ladder) is unchanged.
+export const CAT_DPS = { dualSword: 1.14 };
 const ARM_TIER = { base: 1, span: .35 }; // a set piece over a Normal catalog piece of her level (shop .. boss)
 const RAR_SET = { shop: 'rare', quest: 'epic', monster_drop: 'epic', boss_drop: 'epic' };
 const PIECES = [['HELMET', 'helmet', 'head'], ['ARMOR', 'body', 'body'], ['BOOTS', 'boots', 'feet']];
@@ -84,7 +91,7 @@ const heroL = () => Math.max(1, G?.hero?.level || 1);
 // ---------------------------------------------------------------------------------------------- weapon records
 // (camFind: sold and dropped like any find; a chapter's reward is a keepsake, as the story's gifts)
 function weaponRecord(d) {
-  const C = CATS[d.cat], K = tierK(d), cache = { L: -1 };
+  const C = CATS[d.cat], K = tierK(d) * (CAT_DPS[d.cat] || 1), cache = { L: -1 };
   const at = () => { const lv = Math.max(d.lvl, heroL()); if (cache.L !== lv) { const st = itemStats({ cat: d.cat }, lv, 'normal'); cache.L = lv; cache.dmg = Math.round(st.power * K * 10) / 10; cache.as = st.atkSpeed; cache.cr = st.crit; } return cache; };
   const pas = { he: `${ON[d.pas.on].he}: ${FX[d.pas.fx].he}.`, en: `${ON[d.pas.on].en} ${FX[d.pas.fx].en}.` };
   const w = { id: d.id, cat: true, camGear: true, camFind: !d.reward, base: d.id, model: d.id, baseId: d.id, family: null, weaponType: d.cat, grade: 0, rarity: d.rarity, origin: d.rarity,
@@ -407,7 +414,7 @@ const passCrit = () => 0;
 // the weapons a hero of level L would hold "on par": the chapters she plays at that level, each with its reward and its two optional
 // ones. Chapters 1-4 at their own levels; a story-only player plays 5-20 at 14-16 (the bot: 14 at chapter 5, 16 by chapter 20);
 // a player who did the town quests too finishes at 20-27, and the skills run on to 36 (chapter 20's weapons still in hand)
-const PROBE_CH = { 1: [1], 3: [2], 6: [3], 10: [4], 14: [5, 12], 16: [20], 20: [20], 28: [20], 36: [20] };
+const PROBE_CH = { 1: [1], 3: [1], 6: [2], 10: [4], 14: [8], 16: [10], 20: [14], 28: [20], 36: [20] }; // (Roy 05.12: the chapter whose power is that level, campttk.js POWER)
 function probeList(lv) {
   return (PROBE_CH[lv] || []).flatMap((ch) => WD.filter((d) => d.ch === ch).map((d) => [d.id, (d.reward ? 'par-reward' : 'par-' + d.src) + ' ch' + d.ch]));
 }

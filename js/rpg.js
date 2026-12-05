@@ -65,6 +65,7 @@ export class Hero {
     // too); set only by campv4.js's page (setCampRemap), so online saves are never touched
     if (CAMP_REMAP) { const sub = (x) => (x ? CAMP_REMAP(x) : x); if ((d.skills || []).some((x) => sub(x) !== x) || (d.ult && sub(d.ult) !== d.ult)) d = { ...d, skills: [...new Set((d.skills || []).map(sub))], slots: (d.slots || []).map(sub), ult: sub(d.ult) }; }
     this.level = Math.max(1, Math.min(MAX_LEVEL, d.level | 0 || 1)); this.exp = d.exp || 0;
+    if (d.legacyLevel) this.legacyLevel = d.legacyLevel | 0; // Roy 05.12 (campaign only, campttk.js syncPower): the level an older save had over her chapter's power; what it could wield stays usable
     this.kills = d.kills | 0; // every monster V ever felled: the wild grows stronger with each one (see killGrowth)
     // a new V sets out with the two-handed spear (Philon gives her his sword in chapter 2); old saves keep what they hold
     // Roy 05.11 (playtest: "why did I even have a weapon? there shouldn't be one"): a NEW journey's V owns no weapon at all
@@ -189,7 +190,7 @@ export class Hero {
   }
   // the first weapon of a bare V (the fallback spear, when the opening ends with no weapon bought: story.js morning)
   arm() { if (!this.bare || this.weapon === FISTS) return; /* (body76: one who took hers off stays bare) */ this.bare = false; if (!this.weapons.includes(this.weapon)) this.weapons.unshift(this.weapon); }
-  toJSON() { return { kills: this.kills, level: this.level, exp: this.exp, weapon: this.weapon, weapons: this.weapons, bare: this.bare || undefined, items: this.items, skills: this.skills, slots: this.slots, ult: this.ult, ultsEarned: true, hp: Math.round(this.hp), mp: Math.round(this.mp), newWeapons: [...this.newWeapons], gear: this.gear, gearOwned: this.gearOwned, newGear: [...this.newGear], spare: this.spare, stowedShield: this.stowedShield || null, bag: this.bag || {} }; }
+  toJSON() { return { kills: this.kills, level: this.level, exp: this.exp, weapon: this.weapon, weapons: this.weapons, bare: this.bare || undefined, items: this.items, skills: this.skills, slots: this.slots, ult: this.ult, ultsEarned: true, hp: Math.round(this.hp), mp: Math.round(this.mp), newWeapons: [...this.newWeapons], gear: this.gear, gearOwned: this.gearOwned, newGear: [...this.newGear], spare: this.spare, stowedShield: this.stowedShield || null, bag: this.bag || {}, legacyLevel: this.legacyLevel || undefined }; }
   // returns the number of levels gained
   gainExp(n) {
     if (this.level >= MAX_LEVEL) return 0;
@@ -214,9 +215,9 @@ export class Hero {
     if (n > take) { this.weapons = this.weapons.filter((x) => x !== id); this.gearOwned = this.gearOwned.filter((x) => x !== id); this.newWeapons.delete(id); this.newGear.delete(id); if (this.stowedShield === id) this.stowedShield = null; }
     if (this.offWeapon() === id && !this.offFits(id)) this.gear.shield = null; // combat93: the second copy in the off hand went with it
   }
-  canWield(id) { const w = forgedWeapon(id); return !!w && (this.noLocks || itemLevel(w) <= this.level); } // item level = minimum level (weapons.js itemLevel), Normal / Epic / Legendary alike // noLocks: the MAX code (cheats.js)
+  canWield(id) { const w = forgedWeapon(id); return !!w && (this.noLocks || itemLevel(w) <= Math.max(this.level, this.legacyLevel | 0)); } // item level = minimum level (weapons.js itemLevel), Normal / Epic / Legendary alike // noLocks: the MAX code (cheats.js)
   addGear(id) { id = heroicOnly(id); if (!itemOf(id) || !GEAR[id]) return false; if (this.gearOwned.includes(id)) return this.addSpare(id); this.gearOwned.push(id); this.newGear.add(id); return true; }
-  canWear(id) { return !!GEAR[id] && (this.noLocks || itemLevel(GEAR[id]) <= this.level); }
+  canWear(id) { return !!GEAR[id] && (this.noLocks || itemLevel(GEAR[id]) <= Math.max(this.level, this.legacyLevel | 0)); }
   // put a piece on (or take it off with wear(null, slot)); returns the slot changed, or null with the reason in lastRefusal
   // (catalog.js EQUIP_TEXT: needLevel, noShieldTwo, noShieldPair)
   wear(id, slot) {

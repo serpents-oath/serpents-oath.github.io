@@ -6,6 +6,7 @@ import { t, UI, NAMES } from './i18n.js';
 import * as I18N from './i18n.js';
 import { input, consume, moveKey } from './input.js';
 import { isOnline } from './mode.js';
+import { reqWord } from './reqword.js'; // Roy 05.12 (campaign only): a level requirement reads as the chapter that opens it
 import { QARROW_ART, QARROW_PAL } from './questarrow.js'; // Roy 06.11: the quest arrow on the maps
 import { keys as KEYS, actionKey, keyLabel } from './keys.js';
 import { audio } from './audio.js';
@@ -163,6 +164,7 @@ const tx = (o) => esc(t(o));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const sfx = (n) => { try { audio.sfxPlay(n); } catch (e) { /* audio not started yet */ } };
 const fmt = (s, vars) => String(s).replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? '');
+const needTx = (n) => (reqWord(n) ? t(reqWord(n)) : fmt(t(UI.needLevel), { n })); // (Roy 05.12: the campaign names the chapter: reqword.js)
 export const UI_IX = IX; // BETA ONLINE JOBS (js/online/jobarms.js): the jobs' weapon kinds add their names to IX.cat online
 // WEAPONS 200 (Roy 16.11, only with ?weapons200=1: js/weapons200/play.js): its items' own hands lines on an item card (lines(e, level):
 // [{ t: {he, en, es}, cls?: 'ok' | 'warn' }] or null for any other item: today's lines, unchanged)
@@ -1433,6 +1435,8 @@ export function createUI(root) {
       if (up) { stats.classList.remove('lvpulse'); void stats.offsetWidth; stats.classList.add('lvpulse'); }
     }
   };
+  // Roy 05.12 (campaign only, campttk.js): Val has no level: the HUD's level badge and EXP bar are hidden (online: never called)
+  ui.setNoLevels = (on) => { ui.noLevels = !!on; $('.lvl', stats)?.classList.toggle('hidden', !!on); fills.exp.bar.classList.toggle('hidden', !!on); };
   ui.setHp = (f) => { if (f < lastHpF - 1e-4) hpHit(); lastHpF = f; setFill('hp', f); stats.classList.toggle('low', f < 0.25 && f > 0); };
   ui.setAlly = (f, who) => {
     const b = fills.ally.bar;
@@ -1835,7 +1839,7 @@ export function createUI(root) {
     if (!s) html = `<div class="tt-h"><b>${esc(t(UI.emptySlot))}</b><kbd>${esc(k)}</kbd></div><p>${esc(fmt(t(UI.skTipEmpty), { k: actionKey('skills', true) || 'K' }))}</p>`;
     else {
       const wrong = !!(s.wrongWeapon ?? !needsOk(s.needs, ui.weaponStyle)), n = Array.isArray(s.needs) ? s.needs[0] : s.needs;
-      const cdLeft = (s.cd || 0) * (s.cdRing ?? s.cdTotal ?? 0), state = s.lockLvl ? ['bad', fmt(t(UI.skTipLockLvl), { n: s.lockLvl })] : wrong ? ['bad', t(UI.wrongWeapon)] : cdLeft > 0 ? ['cool', fmt(t(UI.skTipCool), { n: cdLeft.toFixed(1) })] : s.noMana ? ['bad', t(UI.noMana)] : ['ok', t(UI.skTipReady)];
+      const cdLeft = (s.cd || 0) * (s.cdRing ?? s.cdTotal ?? 0), state = s.lockLvl ? ['bad', reqWord(s.lockLvl) ? t(reqWord(s.lockLvl)) : fmt(t(UI.skTipLockLvl), { n: s.lockLvl })] : wrong ? ['bad', t(UI.wrongWeapon)] : cdLeft > 0 ? ['cool', fmt(t(UI.skTipCool), { n: cdLeft.toFixed(1) })] : s.noMana ? ['bad', t(UI.noMana)] : ['ok', t(UI.skTipReady)];
       html = `<div class="tt-h"><b style="color:${esc(s.color || '#f2cf72')}">${esc(label(s.name))}</b><kbd>${esc(k)}</kbd></div>`
         + (ui.skillProfTag && s.id ? `<div class="tt-prof">${esc(ui.skillProfTag(s.id))}</div>` : '') // (BETA ONLINE, Roy r36: the skill's profession)
         + `<div class="tt-t${n && wrong ? ' bad' : ''}">${esc(s.ult ? t(UI.skTipUlt) : n ? fmt(t(UI.needs), { x: t(UI.needsKind[n]) || n }) : t(UI.skTipAny))}</div>`
@@ -2632,7 +2636,7 @@ export function createUI(root) {
       const hb = m.beacon ? '<span class="ring hb" aria-hidden="true"></span><span class="ring hb r2" aria-hidden="true"></span><span class="hdisc" aria-hidden="true"></span><span class="hpin" aria-hidden="true"></span>' : '';
       const e = add(`<button type="button" class="${cls}" aria-label="${esc(aria)}">
         ${m.next ? '<span class="ring" aria-hidden="true"></span><span class="ring r2" aria-hidden="true"></span>' : ''}${hb}${ico(MK_ICON[kind], m.beacon ? 3 : MK_SCALE[kind] || 2)}${m.hall ? '<span class="hmark" aria-hidden="true"></span>' : '' /* Roy 19.11: a master's village: the plain pin and one small mark in its hue */}
-        ${m.next ? `<span class="nstar" aria-hidden="true">${ico('gstar', 2)}</span>` : ''}${m.lvl ? `<span class="lvtag">${esc(m.lvl)}</span>` : ''}${named || m.next ? `<span class="lb">${esc(name)}</span>` : ''}</button>`, m, toUV(m.ax != null ? { x: m.ax, z: m.az } : m));
+        ${m.next ? `<span class="nstar" aria-hidden="true">${ico('gstar', 2)}</span>` : ''}${m.lvl && !(ui.noLevels && kind === 'qlock') ? `<span class="lvtag">${esc(m.lvl)}</span>` : ''}${named || m.next ? `<span class="lb">${esc(name)}</span>` : ''}</button>`, m, toUV(m.ax != null ? { x: m.ax, z: m.az } : m));
       if (m.ax != null) e.style.cssText = `--i:${m.i | 0};--n:${m.n || 1}`; // a town's trades in a row under its name
       if ((m.beacon || m.hall) && m.hue) e.style.setProperty('--hb', m.hue);
       e.addEventListener('click', (ev) => {
@@ -3035,7 +3039,7 @@ export function createUI(root) {
   // the drawer's head (VAL, her level, the satchel's key) and her numbers under her figure
   function renderHead() {
     const D = inv.data, lvl = heroLvl(), S = { ...st, ...(D.stats || {}), ...(D.hero || {}) };
-    $('.who', inv.el).innerHTML = `<b>${tx(D.name ?? HERO_NAME)}</b><span>${tx(UI.level)} <span class="num" dir="ltr">${esc(lvl)}</span></span>`;
+    $('.who', inv.el).innerHTML = `<b>${tx(D.name ?? HERO_NAME)}</b>${ui.noLevels ? '' : `<span>${tx(UI.level)} <span class="num" dir="ltr">${esc(lvl)}</span></span>`}`; // (Roy 05.12: no level in the campaign)
     const k = actionKey('inventory', true), kb = $('.ikey', inv.el); kb.textContent = k || ''; kb.hidden = !k || input.touch;
     // Roy 27.10 (#10): "the INVENTORY needs to show how much money you have": her drachmas, with the coin, in the satchel's head
     { const c = (D.items || []).find((x) => x.id === 'drachma'), n = c?.count || 0, nm = t(L('דרכמות', 'drachmas'));
@@ -3100,7 +3104,7 @@ export function createUI(root) {
   }
   // round 28 (Roy): every item shows its grade (Masterwork / Heroic, in the rarity's colour) and its minimum level (red above the hero's)
   const gradeTxt = (r) => { const G = GRADES[gradeIndex(r)]; return G.en ? { he: G.he, en: G.en } : UI.rarity.common; };
-  const minLvTag = (n, lvl) => (n ? `<span class="minlv${lvl != null && n > lvl ? ' low' : ''}">${esc(fmt(t(UI.minLevel), { n }))}</span>` : '');
+  const minLvTag = (n, lvl) => (n ? `<span class="minlv${lvl != null && n > lvl ? ' low' : ''}">${esc(reqWord(n) ? t(reqWord(n)) : fmt(t(UI.minLevel), { n }))}</span>` : ''); // (Roy 05.12: the campaign names the chapter: reqword.js)
   ui.minLvTag = minLvTag; ui.gradeTxt = gradeTxt;
   // a second click on the same card within a moment = double-click (mouse or a double tap): round 22 (Roy), it wears (or uses) it
   let lastTap = { id: null, t: 0 };
@@ -3205,7 +3209,7 @@ export function createUI(root) {
     const tags = [o.flying ? IX.mFly : null, M.waterWalk ? IX.mWater : null].filter(Boolean).map((x) => `<li>${tx(x)}</li>`).join('');
     return `${rows ? `<div class="stbl compact">${rows}</div>` : ''}<div class="hands mbox"><span class="hh">${ico('horse', 1)}${tx(o.speciesName || IX.cat.mount)}</span><ul>
       ${tags}${o.bonusText ? `<li>${tx(o.bonusText)}</li>` : ''}${o.source && (!compact || e.unowned) ? `<li><b>${tx(IX.mSource)}:</b> ${tx(o.source)}</li>` : ''}
-      ${e.unowned ? `<li class="warn">${tx(IX.notOwned)}</li>` : e.locked ? `<li class="warn">${esc(fmt(t(UI.needLevel), { n: e.req }))}</li>` : ''}</ul></div>`;
+      ${e.unowned ? `<li class="warn">${tx(IX.notOwned)}</li>` : e.locked ? `<li class="warn">${esc(needTx(e.req))}</li>` : ''}</ul></div>`;
   }
   function handsBlock(e, all, compact) {
     const c = e.cat, I = e.info || {}, lvl = heroLvl(), out = [];
@@ -3418,7 +3422,7 @@ export function createUI(root) {
   function cellHtml(e, lvl = heroLvl()) {
     const o = e.o, item = e.kind === 'item', r = item ? itemRar(o) : rarCls(e.rarity), n = item ? e.count : o.copies || 1;
     const lockLv = !item && e.locked && e.req > lvl ? e.req : 0;
-    const lab = `${t(e.name)}${n > 1 ? ` ×${n}` : ''}${lockLv ? ` (${fmt(t(UI.needLevel), { n: lockLv })})` : e.unowned ? ` (${t(IX.notOwned)})` : ''}`;
+    const lab = `${t(e.name)}${n > 1 ? ` ×${n}` : ''}${lockLv ? ` (${needTx(lockLv)})` : e.unowned ? ` (${t(IX.notOwned)})` : ''}`;
     return `<button type="button" class="bcell r-${r}${e.locked || e.unowned ? ' locked' : ''}${e.weak ? ' weak' : ''}${item && n === 0 ? ' zero' : ''}" data-k="${esc(e.k)}" aria-label="${esc(lab)}">
       <span class="tic" ${iconAttr(o.icon, o.id, fbIcon(o))}></span>${n > 1 ? `<span class="n" dir="ltr">${esc(n)}</span>` : ''}${lockLv ? `<span class="lk" dir="ltr">${ico('lock', 1)}${esc(lockLv)}</span>` : ''}${o.isNew && !e.eq ? `<span class="new" aria-hidden="true"></span>` : ''}</button>`;
   }
@@ -3443,11 +3447,11 @@ export function createUI(root) {
     if (e.kind === 'item') return itemCardHtml(e);
     const o = e.o, lvl = heroLvl(), mount = e.cat === 'mount', r = mount ? 'common' : rarCls(e.rarity), wsec = e.src === 'weapon' || e.cat === 'shield';
     const cur = e.eq ? null : equippedLike(e, all), hand = handlingOf(e);
-    const sub = `${mount ? tx(o.speciesName || IX.cat.mount) : `<span class="tt-rar">${tx(IX.rar[e.rarity] || IX.rar.normal)}</span> · ${tx(IX.cat[e.info?.cape ? 'cape' : e.cat] || e.cat)}${e.info?.flight === true ? ` · <span class="tt-fly">${tx(I18N.WING_TEXT.flight)}</span>` : e.info?.flight === false ? ` · ${tx(I18N.WING_TEXT.small)}` : ''}`}${e.req > 1 ? ` · <span class="tt-lv${e.req > lvl ? ' low' : ''}">${tx(IX.lv)} ${esc(e.req)}</span>` : ''}`;
+    const sub = `${mount ? tx(o.speciesName || IX.cat.mount) : `<span class="tt-rar">${tx(IX.rar[e.rarity] || IX.rar.normal)}</span> · ${tx(IX.cat[e.info?.cape ? 'cape' : e.cat] || e.cat)}${e.info?.flight === true ? ` · <span class="tt-fly">${tx(I18N.WING_TEXT.flight)}</span>` : e.info?.flight === false ? ` · ${tx(I18N.WING_TEXT.small)}` : ''}`}${e.req > 1 ? ` · <span class="tt-lv${e.req > lvl ? ' low' : ''}">${reqWord(e.req) ? tx(reqWord(e.req)) : `${tx(IX.lv)} ${esc(e.req)}`}</span>` : ''}`;
     // Roy 09.11 (weapon looks): a weapon's card: the big picture, the name in its rarity's colour, the look's own title, the type line with the job,
     // then the rarity and level; the same card in the satchel, the shops and the sale list
     const WCD = !mount && (e.src === 'weapon' || e.info?.weaponType) && e.id ? weaponCard(e.id, e.cat, IX.cat[e.cat] || { he: e.cat, en: e.cat }, isOnline()) : null;
-    const sub2 = `<span class="tt-rar">${tx(IX.rar[e.rarity] || IX.rar.normal)}</span>${e.req > 1 ? ` · <span class="tt-lv${e.req > lvl ? ' low' : ''}">${tx(IX.lv)} ${esc(e.req)}</span>` : ''}`;
+    const sub2 = `<span class="tt-rar">${tx(IX.rar[e.rarity] || IX.rar.normal)}</span>${e.req > 1 ? ` · <span class="tt-lv${e.req > lvl ? ' low' : ''}">${reqWord(e.req) ? tx(reqWord(e.req)) : `${tx(IX.lv)} ${esc(e.req)}`}</span>` : ''}`;
     const head = WCD ? `<div class="tt-head big r-${r}"><span class="tt-ic tic" ${iconAttr(o.icon, e.id, fbIcon(o))}></span><div class="tt-ti"><b class="tt-nm">${tx(e.name)}</b>${WCD.styleTitle ? `<span class="tt-sty">${tx(WCD.styleTitle)}${WCD.tier ? ` <small>${tx(WCD.tier)}</small>` : ''}</span>` : ''}<span class="tt-sub">${tx(WCD.typeLine)}</span><span class="tt-sub">${sub2}</span></div>${o.copies > 1 ? `<span class="tt-cnt" dir="ltr">×${esc(o.copies)}</span>` : ''}</div>`
       : `<div class="tt-head r-${r}"><span class="tt-ic tic" ${iconAttr(o.icon, e.id, fbIcon(o))}></span><div class="tt-ti"><b class="tt-nm">${tx(e.name)}</b><span class="tt-sub">${sub}</span></div>${o.copies > 1 ? `<span class="tt-cnt" dir="ltr">×${esc(o.copies)}</span>` : ''}</div>`;
     // the numbers: the catalog's final stats, against what is worn in the same place
@@ -3490,7 +3494,7 @@ export function createUI(root) {
     const spec = e.src === 'weapon' && !e.info?.familyPassive ? o.specialText ?? (o.special && (o.special.he || o.special.en) ? o.special : null) : null; // (a catalog weapon's special is its family passive, shown above)
     // BETA ONLINE (Roy r36, MapleStory): a job piece's stat requirements, each met (plain) or not (red); the primary first
     const rq = Array.isArray(o.reqs) && o.reqs.length ? `<p class="tt-reqs"><span>${tx(UI.requires)}:</span>${o.reqs.map((x) => `<b class="${x.ok ? 'ok' : 'no'}" dir="ltr">${esc(x.ab)} ${esc(x.need)}</b>`).join('')}</p>` : '';
-    const foot = e.locked ? `<p class="tt-foot warn">${ico('lock', 1)}<span>${esc(o.lockWhy && !(e.req > lvl) ? t(o.lockWhy) : e.req ? fmt(t(UI.needLevel), { n: e.req }) : t(UI.locked))}</span></p>`
+    const foot = e.locked ? `<p class="tt-foot warn">${ico('lock', 1)}<span>${esc(o.lockWhy && !(e.req > lvl) ? t(o.lockWhy) : e.req ? needTx(e.req) : t(UI.locked))}</span></p>`
       : e.unowned ? `<p class="tt-foot warn">${ico('lock', 1)}<span>${tx(IX.notOwned)}</span></p>`
       : e.weak ? `<p class="tt-foot warn">${ico('lock', 1)}<span>${esc(e.weak)} · 50%</span></p>` // (BETA ONLINE JOBS, spec 3.8: under the job's secondary-stat need)
       : `<p class="tt-foot">${e.eq ? `${ico('check', 1)}<span>${tx(UI.equipped)} · ${tx(slotOfEntry(e) === 'main' ? IX.tipMain : IX.tipOff)}</span>` : `<span>${tx(IX.tipEquip)}</span>`}
@@ -3806,7 +3810,7 @@ export function createUI(root) {
     if (!e) return false;
     if (e.eq) return true;
     if (e.unowned) { ui.toast(tx(IX.notOwned), 2200); return false; }
-    if (e.locked) { ui.toast(esc(e.req ? fmt(t(UI.needLevel), { n: e.req }) : t(UI.locked)), 2500); return false; }
+    if (e.locked) { ui.toast(esc(e.req ? needTx(e.req) : t(UI.locked)), 2500); return false; }
     const o = e.o, cb = inv?.cb || eqCb || {};
     const res = e.src === 'weapon' ? await cb.onEquip?.(o.id, o) : await cb.onEquipGear?.(o.id, o);
     if (res === false) return false;
@@ -3822,7 +3826,7 @@ export function createUI(root) {
   async function equipOffEntry(e) {
     if (!e) return false;
     if (e.unowned) { ui.toast(tx(IX.notOwned), 2200); return false; }
-    if (e.locked) { ui.toast(esc(e.req ? fmt(t(UI.needLevel), { n: e.req }) : t(UI.locked)), 2500); return false; }
+    if (e.locked) { ui.toast(esc(e.req ? needTx(e.req) : t(UI.locked)), 2500); return false; }
     const cb = inv?.cb || eqCb || {}; if (!cb.onEquipOff) return false;
     const res = await cb.onEquipOff(e.o.id, e.o); if (res === false) return false;
     play('equip'); const D = curD(); D.offWeapon = e.o.id; D.equippedGear = { ...(D.equippedGear || {}), shield: null }; D.gear.forEach((x) => { if (x.slot === 'shield') x.equipped = false; });
@@ -4201,7 +4205,7 @@ export function createUI(root) {
     };
     det.innerHTML = `
       <div class="dhead"><span class="bigic" style="--rc:${esc(s.color || '#d29a3a')}"><span class="tic" ${skIcon(s, cat)}></span></span>
-        <div><h3 class="nm">${tx(s.name)}</h3><div class="tags">${ui.skillProfTag ? `<span class="proftag">${esc(ui.skillProfTag(s.id))}</span>` : ''}<span style="--bc:${B.color}" class="brtag">${tx(B.name)}</span>${ULT}<span class="minlv${lv > d.level ? ' low' : ''}">${esc(fmt(t(UI.minLevel), { n: lv }))}</span></div></div></div>
+        <div><h3 class="nm">${tx(s.name)}</h3><div class="tags">${ui.skillProfTag ? `<span class="proftag">${esc(ui.skillProfTag(s.id))}</span>` : ''}<span style="--bc:${B.color}" class="brtag">${tx(B.name)}</span>${ULT}<span class="minlv${lv > d.level ? ' low' : ''}">${esc(reqWord(lv) ? t(reqWord(lv)) : fmt(t(UI.minLevel), { n: lv }))}</span></div></div></div>
       <p class="sstate st-${TV ? TV.cls(state) : state}">${ico(state === 'learned' ? 'check' : state === 'ready' ? 'star' : 'lock', 1)}<span>${esc(stTxt)}</span></p>
       ${TV ? TV.reqHtml(s.id) : reqs ? `<div class="sreq"><span>${tx(IX.path)}:</span>${reqs}</div>` : n?.start ? `<div class="sreq"><span>${tx(IX.firstNode)}</span></div>` : ''}
       ${s.desc ? `<p class="desc">${tx(s.desc)}</p>` : ''}
@@ -4279,7 +4283,7 @@ export function createUI(root) {
     if (Array.isArray(rw)) return rw.map(rewardHtml).join('');
     if (typeof rw === 'string' || rw.he || rw.en) return `<span class="chip">${tx(rw)}</span>`;
     let s = '';
-    if (rw.exp) s += `<span class="chip xp">+${esc(rw.exp)} EXP</span>`;
+    if (rw.exp && !ui.noLevels) s += `<span class="chip xp">+${esc(rw.exp)} EXP</span>`; // (Roy 05.12: no EXP in the campaign)
     if (rw.gold) s += `<span class="chip gold">${esc(rw.gold)} ${tx(UI.gold)}</span>`;
     for (const it of rw.items || (rw.item ? [rw.item] : [])) s += `<span class="chip r-${rar(it.rarity)}"><span class="tic" ${iconAttr(it.icon, it.id)}></span>${tx(it.name)}${it.count > 1 ? ' ×' + esc(it.count) : ''}</span>`;
     if (rw.text) s += `<span class="chip">${tx(rw.text)}</span>`;
@@ -4308,8 +4312,8 @@ export function createUI(root) {
           <div class="mzr" aria-hidden="true"></div>
           ${text ? `<p class="qtext">${tx(text)}</p>` : ''}
           ${reward ? `<div class="reward"><b>${tx(UI.reward)}</b>${rewardHtml(reward)}</div>` : ''}
-          ${need != null ? `<p class="reclv${locked ? ' low' : ''}">${ico(locked ? 'lock' : 'star', 2)}<span>${esc(fmt(t(UI.recLevel), { n: need }))}</span></p>` : ''}
-          ${locked ? `<p class="qlocked">${esc(fmt(t(UI.questLocked), { n: need }))}</p>` : ''}
+          ${need != null ? `<p class="reclv${locked ? ' low' : ''}">${ico(locked ? 'lock' : 'star', 2)}<span>${esc(reqWord(need) ? t(reqWord(need)) : fmt(t(UI.recLevel), { n: need }))}</span></p>` : ''}
+          ${locked && !reqWord(need) ? `<p class="qlocked">${esc(fmt(t(UI.questLocked), { n: need }))}</p>` : ''}
           <div class="qbtns">${locked ? `<button class="slab accept" disabled>${ico('lock', 2)}<span>${esc(fmt(t(UI.comeBack), { n: need }))}</span></button><button class="slab ghost decline">${tx(UI.ok)}</button>`
             : `<button class="slab accept">${ico('check', 2)}<span>${tx(UI.accept)}</span></button><button class="slab ghost decline">${tx(UI.decline)}</button>`}</div>
         </div>
