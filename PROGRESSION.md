@@ -133,3 +133,14 @@ Roy: "Val needs to be stronger somehow. The monsters appear at level 6+ while sh
   monsters' numbers and online are untouched.
 - What it does (boar, a weapon of her level, a blow every 1.6 s from the foe; tools: the sim in the hand-back): Val 3 against a level-6
   foe falls after 1.2 such foes before, 1.6 after; Val 5 vs 7: 1.7 -> 2.5; on level at 20: 3.1 -> 6.3.
+
+## Campaign time to kill and levels along the story (Roy 04.12, CAMPAIGN ONLY; `js/campttk.js`)
+Roy: "about 5-7 blows for a monster of the character's level; a boss 5-10 minutes, longer the stronger it is; the last boss 20" and
+"the monsters' level must make sense where the story sends her".
+- HP: a regular monster x `REG_K` by its level (2.35-3.6: about 6 blows on HERO to the campaign weapon of her chapter), a chapter boss
+  x `BOSS_K` (Kampe 5 min, Echo 5.5, chapters 5-19 6 -> 9.5, chapter 20 20 on HERO by the fight model of `tests/camp_ttk2.mjs`); the
+  tier's own factors (`campdiff.js`) on top, unchanged. Weapons unchanged (campgear TIER). The Kraken, Hades' trial, world bosses: as before.
+- Levels: chapters 5-20 follow her from `floorFor(n)` = 10 + one level every three chapters (15 at chapter 20; was 14 flat), the
+  overworld's story floor past chapter 4 is the same; chapters 1-4 hold the Valley of Heroes / Acheron wild to 5 / 7 / 10 / 12 while
+  the story is there. Campaign items of chapters 5-20 require that floor (`tools/campgear_data.mjs`).
+

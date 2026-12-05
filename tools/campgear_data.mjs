@@ -119,7 +119,10 @@ const SA = {
 // 6, 10 (+1 for the package's later items of the chapter); 5-12 = 14; 13-20 = 15. This is the item's required level and its
 // "recommended" line, never its strength: the strength follows her (campgear.js: attuned to her level, x the item's place on the
 // ladder), so a chapter's reward is never out of her reach (the package's "no story reward lockout").
-const CH_LVL = (ch) => (ch <= 4 ? [1, 3, 6, 10][ch - 1] : ch <= 12 ? 14 : 15);
+// Roy 04.12 (campttk.js): chapters 5-20 now follow her from the chapter's own floor, floorFor(n) = 10 + one level every three chapters
+// (15 at chapter 20; a story-only hero is about 10 after chapter 4, tests/pacing_sim.mjs), so 5-20 require that floor (was 14 / 15:
+// a level-11 hero finishing chapter 5 could not hold its reward)
+const CH_LVL = (ch) => (ch <= 4 ? [1, 3, 6, 10][ch - 1] : 10 + Math.floor((ch - 5) / 3));
 const camLevel = (ch, rec) => { const base = 15 + 10 * (ch - 1); return CH_LVL(ch) + (ch <= 4 && rec - base >= 5 ? 1 : 0); };
 
 const FAM = { spear: 'spear2', greatsword: 'sword2', dual_blades: 'dualSword' };

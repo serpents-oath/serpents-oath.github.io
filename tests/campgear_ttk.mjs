@@ -3,7 +3,7 @@
 // max HP as spawned; rpg.js weaponEdge; the HERO tier's outgoing multiplier). One page, the hero's level set in turn.
 //   PORT=9901 node tests/campgear_ttk.mjs            prints the table (JSON lines) and checks the targets when CAMGEAR=1
 //   ROOTDIR=<other checkout>                         measures another tree (the master baseline)
-// The story foe: a story fight's foe one level over her (chapters 5-20: campaign/chapter.js C.lv = max(14, her level) + 1).
+// The story foe: a story fight's foe one level over her (chapters 5-20: campaign/chapter.js C.lv = max(chapter floor, her level) + 1).
 // Blows = monster HP / (one basic hit: blow x the style's mean move weight); TTK = monster HP / damage a second (no crits).
 import { serve, ROOT, ok, tally, noDraw, browserUp } from './jobs_testkit.mjs';
 
@@ -53,14 +53,14 @@ const rows = await page.evaluate(async () => {
 });
 for (const r of rows) console.log(JSON.stringify(r));
 if (CHECK) {
-  // the targets (campgear E): fights flow (a regular monster of her level falls in at most 6 blows on HERO to the weapon of her
-  // chapter, and never to one blow), and no campaign weapon is slower than the story's own weapon at that level (Roy 27.11)
+  // the targets (Roy 04.12, campttk.js; campgear E asked 2-3): a regular monster of her level falls in about 5-7 blows on HERO to the
+  // weapon of her chapter, and no campaign weapon is slower than the story's own weapon at that level (Roy 27.11)
   const cam = rows.filter((r) => /^CAM/.test(r.id) && r.w.startsWith('par'));
   ok('campaign weapons measured', cam.length > 0, cam.length);
-  const bad = cam.filter((r) => !(r.skeleton.blows >= 1.5 && r.skeleton.blows <= 6));
-  ok('a par weapon kills an on-level skeleton in 1.5-6 blows (HERO)', !bad.length, bad.map((r) => `${r.id}@L${r.L}: ${r.skeleton.blows}`).join(', '));
-  const badS = cam.filter((r) => !(r.story_skeleton.blows >= 1.5 && r.story_skeleton.blows <= 6.5));
-  ok('... and a story foe of the chapter in 1.5-6.5 blows', !badS.length, badS.map((r) => `${r.id}@L${r.L}: ${r.story_skeleton.blows}`).join(', '));
+  const bad = cam.filter((r) => !(r.skeleton.blows >= 4.5 && r.skeleton.blows <= 8));
+  ok('a par weapon kills an on-level skeleton in 4.5-8 blows (HERO; the median of a chapter is 5-7: tests/camp_ttk2.mjs)', !bad.length, bad.map((r) => `${r.id}@L${r.L}: ${r.skeleton.blows}`).join(', '));
+  const badS = cam.filter((r) => !(r.story_skeleton.blows >= 4.5 && r.story_skeleton.blows <= 9));
+  ok('... and a story foe of the chapter (one level over her) in 4.5-9 blows', !badS.length, badS.map((r) => `${r.id}@L${r.L}: ${r.story_skeleton.blows}`).join(', '));
   const lad = Object.fromEntries(rows.filter((r) => r.w === 'story ladder').map((r) => [r.L, r.skeleton.blows]));
   const slow = cam.filter((r) => r.w.startsWith('par-reward') && r.skeleton.blows > lad[r.L] * 1.05);
   ok("a chapter's reward is never slower than the story's own weapon at that level", !slow.length, slow.map((r) => `${r.id}@L${r.L}: ${r.skeleton.blows} vs ${lad[r.L]}`).join(', '));
