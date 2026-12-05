@@ -38,7 +38,8 @@ try {
     await quiet(A.page);
     const r = await A.page.evaluate(async () => {
       const g = __g, H = g.hero, p = g.player, { SKILLS } = await import('/js/weapons.js'), R = await import('/js/skillrules.js'), CSm = await import('/js/campsta.js');
-      const own = H.skills.map((id) => SKILLS[id]).filter((s) => s && !s.passive && s.campV4 && s.mana > 0 && !R.levelLocked(s, H.level));
+      const TT = await import('/js/campttk.js'); // (Roy 05.12: no level lock on a campaign skill; the ones she holds at this level are those of the chapters it reaches, s.campCh)
+      const own = H.skills.map((id) => SKILLS[id]).filter((s) => s && !s.passive && s.campV4 && s.mana > 0 && !R.levelLocked(s, H.level) && (s.campCh ?? 0) <= TT.chapterFor(H.level));
       const all = Object.values(SKILLS).filter((s) => s.campV4 && s.mana > 0).map((s) => ({ id: s.id, ult: !!s.ult, cost: s.mana }));
       const info = own.map((s) => ({ id: s.id, ult: !!s.ult, cost: s.mana, written: s.manaWritten, cd: s.cd }));
       // a cast: pick a non-ultimate skill that casts on the spot

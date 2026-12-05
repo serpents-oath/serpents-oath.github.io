@@ -6,7 +6,7 @@ import { t, UI, NAMES } from './i18n.js';
 import * as I18N from './i18n.js';
 import { input, consume, moveKey } from './input.js';
 import { isOnline } from './mode.js';
-import { reqWord } from './reqword.js'; // Roy 05.12 (campaign only): a level requirement reads as the chapter that opens it
+import { reqWord, reqChip } from './reqword.js'; // Roy 05.12 (campaign only): a level requirement reads as the chapter that opens it
 import { QARROW_ART, QARROW_PAL } from './questarrow.js'; // Roy 06.11: the quest arrow on the maps
 import { keys as KEYS, actionKey, keyLabel } from './keys.js';
 import { audio } from './audio.js';
@@ -75,7 +75,7 @@ const IX = {
   skills: L('כישורים', 'Skills'), skKeyTip: L('המקש שפותח וסוגר את החלון', 'The key that opens and closes this window'),
   inHand: L('ביד', 'In hand'), ultimate: L('כוח עליון', 'Ultimate'),
   state: { learned: L('נלמד', 'Learnt'), ready: L('אפשר ללמוד: חפשי את המורה', 'Ready to learn: find its teacher'), path: L('קודם הכישור שלפניו', 'Learn the skill before it first'), level: L('נעול ברמה', 'Locked by level'), soon: L('בקרוב', 'Coming soon') },
-  needLv: L('נעול: נפתח ברמה {n}', 'Locked: opens at level {n}'), needPath: L('קודם צריך ללמוד: {x}', 'First learn: {x}'),
+  needLv: L('נעול: נפתח ברמה {n}', 'Locked: opens at level {n}'), lockedW: L('נעול', 'Locked'), needPath: L('קודם צריך ללמוד: {x}', 'First learn: {x}'), // (lockedW: Roy 05.12, the campaign's "Locked: Unlocks after chapter N")
   path: L('דרך', 'Path'), firstNode: L('ראשון בענף', 'First of its branch'), learnAt: L('איפה לומדים', 'Where to learn it'),
   dmgMulti: L('{n} מכות × {p} = {tot} (מבסיס הנשק), אחת כל {i} שנ׳', '{n} hits × {p} = {tot} (of the weapon\'s base), one every {i}s'),
   dmgOne: L('מכה אחת × {p} (מבסיס הנשק)', 'One hit × {p} (of the weapon\'s base)'),
@@ -3612,10 +3612,11 @@ export function createUI(root) {
     }
     // a skill, a horse, anything else: its head, what it costs to use, what level it asks, its words
     clearTimeout(tipTimer); tipFor = el; itip.dir = document.documentElement.dir || 'ltr'; itip.classList.remove('wide'); itip.style.width = '';
-    const rows = [f.mana != null ? [UI.mana, f.mana] : null, f.cd > 0 ? [UI.cooldown, +(+f.cd).toFixed(1) + 's'] : null, f.min > 1 ? [SHOPTIP.level, f.min] : null].filter(Boolean);
+    const rq = f.min > 1 ? reqWord(f.min) : null; // (Roy 05.12, campaign only: the chapter that opens it, never "From level N": reqword.js)
+    const rows = [f.mana != null ? [UI.mana, f.mana] : null, f.cd > 0 ? [UI.cooldown, +(+f.cd).toFixed(1) + 's'] : null, f.min > 1 && !rq ? [SHOPTIP.level, f.min] : null].filter(Boolean);
     itip.innerHTML = `<div class="tt-head r-${rar(f.rarity)}"><span class="tt-ic tic" ${iconAttr(f.icon, f.id, fbIcon(f))}></span><div class="tt-ti"><b class="tt-nm">${tx(f.name)}</b><span class="tt-sub">${tx(f.kind === 'skill' ? SHOPTIP.skill : f.kind === 'horse' ? IX.cat.mount : { he: '', en: '' })}</span></div></div>
       ${rows.length ? `<div class="tt-stats">${rows.map(([k, v]) => `<div class="tt-row"><span class="sl">${tx(k)}</span><b class="sv" dir="ltr">${esc(v)}</b><i class="sd"></i></div>`).join('')}</div>` : ''}
-      ${f.desc ? `<p class="tt-desc">${tx(f.desc)}</p>` : ''}`;
+      ${rq ? `<p class="tt-desc tt-req">${tx(rq)}</p>` : ''}${f.desc ? `<p class="tt-desc">${tx(f.desc)}</p>` : ''}`;
     itip.classList.remove('small'); itip.classList.add('on'); itip.setAttribute('aria-hidden', 'false');
     placeTip(itip, el.getBoundingClientRect());
     for (const x of $$('.hov')) x.classList.remove('hov'); el.classList.add('hov');
@@ -4117,11 +4118,11 @@ export function createUI(root) {
       if (y1 === y2) { const s1 = Math.sign(x2 - x1); return `<path class="${on ? 'on' : ''}" d="M${x1 + s1 * SKG.snake} ${y1 - 2} L${x2 - s1 * SKG.snake} ${y2 - 2}"/>`; } // (a snake's step along a row)
       return `<path class="${on ? 'on' : ''}${n.ult ? ' u' : ''}" d="M${x1} ${y1 + SKG.below} C${x1} ${my + 10}, ${x2} ${my + 10}, ${x2} ${y2 - SKG.above}"/>`; })).join('');
     const nodeHtml = (n) => {
-      const s = byId(n.id), state = nodeState(n.id, { level: d.level, skills: d.skills.filter((x) => x.learned).map((x) => x.id) }), key = s.learned ? skKeyOf(d, s.id) : null, [x, y] = pos(n);
+      const s = byId(n.id), state = nodeState(n.id, { level: d.gate ?? d.level, skills: d.skills.filter((x) => x.learned).map((x) => x.id) }), key = s.learned ? skKeyOf(d, s.id) : null, [x, y] = pos(n); // (gate: Roy 05.12, the campaign's chapter gate, main.js skillData)
       const ce = catEntry(n.id);
-      return `<button type="button" class="snode st-${state}${n.ult ? ' ult' : ''}${ce?.ult ? ' ut-' + ce.ult : ''}${ce?.slot === 'side' ? ' side' : ''}${n.start ? ' start' : ''}${SKB.sel === n.id ? ' sel' : ''}" data-id="${esc(n.id)}" style="left:${x - SKG.half}px;top:${y - SKG.top}px;--sk:${esc(s.color || '#d29a3a')}" aria-label="${tx(s.name)}: ${tx(IX.state[state])}">
+      return `<button type="button" class="snode st-${state}${n.ult ? ' ult' : ''}${ce?.ult ? ' ut-' + ce.ult : ''}${ce?.slot === 'side' ? ' side' : ''}${n.start ? ' start' : ''}${SKB.sel === n.id ? ' sel' : ''}" data-id="${esc(n.id)}" style="left:${x - SKG.half}px;top:${y - SKG.top}px;--sk:${esc(s.color || '#d29a3a')}" aria-label="${tx(s.name)}: ${state === 'level' && reqWord(skillLevel(n.id)) ? `${tx(IX.lockedW)}: ${tx(reqWord(skillLevel(n.id)))}` : tx(IX.state[state])}">
         <span class="sic"><span class="tic" ${skIcon(s, cat)}></span><span class="scd" aria-hidden="true"></span>${state === 'level' || state === 'path' || state === 'soon' ? `<span class="lk">${ico('lock', 1)}</span>` : ''}</span>
-        ${key ? `<kbd>${esc(key)}</kbd>` : ''}<span class="slv" dir="ltr">${tx(IX.lv)} ${esc(skillLevel(n.id))}</span><span class="snm">${tx(s.name)}</span></button>`;
+        ${key ? `<kbd>${esc(key)}</kbd>` : ''}<span class="slv" dir="${reqChip(skillLevel(n.id)) ? 'auto' : 'ltr'}">${reqChip(skillLevel(n.id)) ? tx(reqChip(skillLevel(n.id))) : `${tx(IX.lv)} ${esc(skillLevel(n.id))}`}</span><span class="snm">${tx(s.name)}</span></button>`;
     };
     $('.tgrid', sk.el).className = 'tgrid'; $('.tgrid', sk.el).style.cssText = `width:${W}px;height:${Ht}px;--bc:${B.color}`;
     $('.tgrid', sk.el).innerHTML = `${isPath ? segStrip(SKB.seg, d.skills.filter((x) => x.learned).map((x) => x.id), tx, esc) : ''}<p class="tblurb">${tx(B.blurb)}</p>
@@ -4183,13 +4184,13 @@ export function createUI(root) {
     const d = sk.d, cat = sk.cat, s = d.skills.find((x) => x.id === SKB.sel), det = $('.skdet', sk.el);
     if (!s) { det.innerHTML = ''; return; }
     const TV = sk.tv, n = TV ? TV.node(s.id) : nodeOf(s.id), B = (TV ? TV.branches.find((b) => b.id === n?.branch) || TV.branches[0] : BNAME[n?.branch]) || BRANCHES[0], learned = d.skills.filter((x) => x.learned).map((x) => x.id);
-    const state = TV ? TV.state(s.id) : nodeState(s.id, { level: d.level, skills: learned }), lv = TV ? TV.level(s.id) : skillLevel(s.id), A = WEAPON_ADAPT[cat] || WEAPON_ADAPT.sword1;
+    const state = TV ? TV.state(s.id) : nodeState(s.id, { level: d.gate ?? d.level, skills: learned }), lv = TV ? TV.level(s.id) : skillLevel(s.id), A = WEAPON_ADAPT[cat] || WEAPON_ADAPT.sword1;
     const P = damageProfile(SKILLS[s.id] || s);
     const keysArr = d.keys || (input.touch ? ['I', 'II', 'III', 'IV'] : ['Q', 'E', 'R', 'F', 'X', 'Z']);
     const reg = input.touch ? [0, 1, 2] : [0, 1, 2, 4, 5], bindMode = !!d.bindKeys && !input.touch, locked = !s.learned;
     if (!d.slots) d.slots = [];
     const reqs = (n?.req || []).map((r) => { const m = d.skills.find((x) => x.id === r); return m ? `<span class="rq${m.learned ? ' ok' : ''}">${ico(m.learned ? 'check' : 'lock', 1)}${tx(m.name)}</span>` : ''; }).join('');
-    const stTxt = TV ? TV.stateText(s.id) : state === 'learned' ? t(IX.state.learned) : state === 'soon' ? t(PX_TXT.soon) : state === 'level' ? fmt(t(IX.needLv), { n: lv }) : state === 'path' ? fmt(t(IX.needPath), { x: (n.req || []).filter((r) => !learned.includes(r)).map((r) => t(d.skills.find((x) => x.id === r)?.name || r)).join(', ') }) : t(IX.state.ready);
+    const stTxt = TV ? TV.stateText(s.id) : state === 'learned' ? t(IX.state.learned) : state === 'soon' ? t(PX_TXT.soon) : state === 'level' ? (reqWord(lv) ? `${t(IX.lockedW)}: ${t(reqWord(lv))}` : fmt(t(IX.needLv), { n: lv })) : state === 'path' ? fmt(t(IX.needPath), { x: (n.req || []).filter((r) => !learned.includes(r)).map((r) => t(d.skills.find((x) => x.id === r)?.name || r)).join(', ') }) : t(IX.state.ready);
     const ULT = s.ult ? `<span class="ulttag${s.ultTier ? ' ut-' + s.ultTier : ''}">ULTIMATE${s.ultTier ? ' ' + ['I', 'II', 'III', 'IV', 'V'][s.ultTier - 1] : s.rank ? ' ' + 'I'.repeat(Math.min(3, s.rank)) : ''}</span>` : '';
     const isCat = isCatId(s.id);
     const prof = !isCat && P && P.kind !== 'utility' && P.totalDamage ? (P.kind === 'multi' || P.kind === 'ticks' || P.kind === 'waves'

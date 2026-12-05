@@ -10,7 +10,7 @@
 //   C. the monsters' level at each place the story sends her, chapter by chapter, against her expected level
 // Roy 05.12 (no levels in the campaign): her level is her chapter's hidden power (campttk.js POWER); the levels below are that
 //   power (chapters 1-4: 3 / 5 / 8 / 10 as the story alone took her; 5-20: 11 .. 26), her skills those whose chapter she reached
-//   (campv4.js lockLvl = skillGate), and D. the per-chapter table: her power, health, the weapon she holds (the reward of the chapter
+//   (Roy 05.12, skills by chapter: campv4.js s.campCh <= the boss's chapter, Kampe without her own Crimson Wound), and D. the per-chapter table: her power, health, the weapon she holds (the reward of the chapter
 //   before) and its damage, the TITAN boss factor (campttk.js TITAN_BOSS: the last judge about 25 minutes)
 //   PORT=9884 node tests/camp_ttk2.mjs        prints the tables (JSON lines) and checks the targets when CHECK=1
 //   ROOTDIR=<other checkout>                  measures another tree (the master baseline: before)
@@ -83,7 +83,7 @@ const R = await page.evaluate(async () => {
     const e = g.spawnEnemy(B.type, p.pos.x + 60, p.pos.z + 60, { level: B.lvl, story: true, night: false, spawnFx: false, frozen: true });
     const hp = Math.round(e.maxHp * (B.k || 1)), dmg = e.dmg * (B.k || 1); kill(e);
     // her skills at this level
-    const sk = V4.ROSTER.filter((r) => (TT?.powerFor ? (Wm.SKILLS[r.id]?.lockLvl ?? 99) <= B.L : r.lvl <= B.L && Math.max(10, r.lvl) <= B.L)).map((r) => Wm.SKILLS[r.id]).filter((s) => s && s.cat && s.cat.budget > 0 && !s.heal && !s.mobility)
+    const sk = V4.ROSTER.filter((r) => (TT?.chGate ? (Wm.SKILLS[r.id]?.campCh ?? 99) <= B.ch && !(B.type === 'kampe' && r.id === 'SKL-028') : TT?.powerFor ? (Wm.SKILLS[r.id]?.lockLvl ?? 99) <= B.L : r.lvl <= B.L && Math.max(10, r.lvl) <= B.L)).map((r) => Wm.SKILLS[r.id]).filter((s) => s && s.cat && s.cat.budget > 0 && !s.heal && !s.mobility)
       .map((s) => ({ id: s.id, ult: !!s.ult, cost: Math.max(1, CS.costOf(s)), cd: Math.max(.5, s.cd || 1), per: s.cat.budget * RP.skillBase(W) * H.stats.power * s.cat.k * SR.dmgMulOf(s) * (s.ult ? .8 : 1) * (1 + S.critCh * (S.critX - 1)) * edge }));
     sk.sort((a, b) => b.per / b.cost - a.per / a.cost);
     const fight = (ctx) => {
@@ -122,9 +122,9 @@ const R = await page.evaluate(async () => {
     out.chap = []; out.gate = [...CG.W, ...CG.S].filter((d) => d.lvl !== TT.powerFor(d.ch)).map((d) => d.id);
     for (let n = 0; n <= 20; n++) {
       const P = TT.powerFor(n), wid = n >= 2 ? rewardOf(n - 1) : null; H.level = P; H._wK = null;
-      const S = wid ? hold(wid, P) : null, sk = Object.values(Wm.SKILLS).filter((s) => s.campV4 && s.lockLvl && TT.skillChapter(s.lvlWas ?? s.priceLvl ?? 10) === n);
+      const S = wid ? hold(wid, P) : null;
       out.chap.push({ ch: n, power: P, maxHp: Math.round(H.maxHp), power100: Math.round(H.stats.power * 100), weapon: wid, dmg: wid ? Wm.WEAPONS[wid].dmg : null, dps: S ? +S.dps.toFixed(1) : null,
-        opens: Object.values(Wm.SKILLS).filter((s) => s.campV4 && s.lockLvl === P && !(n > 0 && TT.powerFor(n - 1) === P)).map((s) => s.id) });
+        opens: Object.values(Wm.SKILLS).filter((s) => s.campV4 && (s.campCh ?? -1) === n).map((s) => `${s.id}:${Math.round(CS.costOf(s))}st`), stPool: CS.staPool(P) });
     }
     void 0;
   }

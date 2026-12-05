@@ -3,6 +3,14 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-12-05 — Campaign skills by chapter (Roy 05.12; branch `skillch`; CAMPAIGN ONLY)
+- **Asked (Roy 05.12):** "Did you sort out the skills? Logic in how she gets them, not 5 skills at the start all locked to level 10; the skills must follow CHAPTERS too, like the other items."
+- **Change:** `js/campv4data.js` GIFTS / LESSONS carry a chapter (gift = the chapter it is given in, a quest's = `chapterFor(q.lvl)`, 21 after the story; lessons 4, 5, 6, 7, 9, 11, 12, 13, 14, 16, 18, 20); `js/campv4.js` sets `s.unlock = chGate(ch)`, `s.campCh`, no `lockLvl` (an owned skill is never locked, old saves too); `js/campttk.js` `chGate` / `reqChip` replace `SKILL_CH` / `skillChapter` / `skillGate`; `js/ui.js` skills window chip "Ch. N", locked state and aria by chapter, temple tooltip names the chapter (`reqword.js reqChip`; online keeps "Lv N" / "From level N"); `main.js skillData` passes `gate` (gateLevel) in the campaign.
+- **Bosses:** `BOSS_K` re-fitted for chapters 3-13 (her skills arrive earlier; same target lengths): kampe 4.62 -> 7.29, isleEcho 5.85 -> 9.47, c5 7.07 -> 8.58, c6 6.43 -> 7.83, c7 6.81 -> 8.37, c8 6.9 -> 8.06, c9 9.03 -> 9.74, c10 9.12 -> 9.72, c12 9.33 -> 11, c13 9.47 -> 11.23.
+- **Stamina:** unchanged (chapter-1 skills 9-10 of 120; `tests/camp_stamina.mjs` now counts the skills of the chapters a level reaches).
+- **Verified:** `tests/camp_nolevels.mjs` 25/0 (13 new skills-by-chapter checks + the online page); `CHECK=1 tests/camp_ttk2.mjs` 197/0 (online hash = master); `tests/camp_stamina.mjs` 48/0; `tests/difficulty.mjs` 39/0; `tests/campgear_ttk.mjs` 1/0; loadfade 11/0, windows_drag 36/0, r33_win 25/0; hudbar 26/1, nopause 68/1, settings_v2 54/4, shift_run 14/2, r33_ui 16/15, readability 317/13 all fail the same or more on master (25/2, 68/1, 54/4, 14/2, 15/16, 316/14).
+- **Perf:** nothing per frame.
+
 ## 2026-12-05 — No levels in the campaign: the three leftovers (coordinator for Roy 05.12; branch `nolvlfix`; CAMPAIGN ONLY)
 - **DEMIGOD:** chapter bosses x `TIER_BOSS.demigod` .74 (`js/campttk.js` hpK, over campdiff's own boss factor), so every boss sits MORTAL < HERO < DEMIGOD < TITAN (`tests/camp_ttk2.mjs`, minutes M/H/D/T): Kampe 3.2/5.0/5.4/6.0, ch5 3.5/6.0/6.6/7.4, ch10 4.2/7.25/8.0/9.0, ch15 4.9/8.5/9.4/10.5, ch19 5.6/9.5/10.5/11.65, Zeus 12.3/20.0/21.9/24.25.
 - **EXP potions:** never in the campaign: `rpg.js campGive` / `addItem` turn one into `EXPP_DRACHMA` (400) drachmas (the potion has no price: noSell), so quest rewards (campsta.js table conversion), drops and gifts pay drachmas; an older save's are refunded once with a toast (`main.js`, like the mana potions).
