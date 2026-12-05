@@ -13,7 +13,7 @@ import { toonRamp } from './render.js';
 const { THREE, tcyl, ball, cone, pivot, noOL, px, GEAR_BUILD, HP, PI } = KIT;
 const nS = { noShadow: true };
 // the cloth's three materials: the outer face painted by paint(c, Q, g) on the colour's ramp, the lining, the hem rim
-function clothMats(key, hex, lining, rim, paint, W = 48, H = 112) {
+export function clothMats(key, hex, lining, rim, paint, W = 48, H = 112) { // (exported: js/campgear/capes.js, the side quests' capes)
   const g = R();
   if (!PXART) return [hex, lining, rim].map((c) => new THREE.MeshToonMaterial({ color: c, gradientMap: toonRamp() }));
   const outer = paTex(`cape:${key}:${g}`, W, H, (c) => paint(c, ramp(hex, 6), g));
@@ -23,9 +23,9 @@ function clothMats(key, hex, lining, rim, paint, W = 48, H = 112) {
   return [outer, inner, edge].map((map) => new THREE.MeshToonMaterial({ map, gradientMap: toonRamp() }));
 }
 // selvages down both sides, a darker shadow under the collar
-function selvage(c, Q) { c.R(0, 0, 1, c.H, Q[1]); c.R(c.W - 1, 0, 1, c.H, Q[1]); c.R(1, 0, 1, c.H, Q[2]); c.R(c.W - 2, 0, 1, c.H, Q[2]); c.R(0, 0, c.W, 2, Q[1]); c.R(0, 2, c.W, 1, Q[2]); }
+export function selvage(c, Q) { c.R(0, 0, 1, c.H, Q[1]); c.R(c.W - 1, 0, 1, c.H, Q[1]); c.R(1, 0, 1, c.H, Q[2]); c.R(c.W - 2, 0, 1, c.H, Q[2]); c.R(0, 0, c.W, 2, Q[1]); c.R(0, 2, c.W, 1, Q[2]); }
 // the cords and the clasps (models.js capeCords lays them on whoever wears it; here, as on her, for an icon)
-function cords(t, C, color, clasp) {
+export function cords(t, C, color, clasp) {
   C.cords = [];
   for (const sx of [-1, 1]) {
     const k = { sx, a: px(tcyl(t, .011, .011, 1, color, 0, 0, 0, 6, nS), 'cloth'), b: px(tcyl(t, .011, .011, 1, color, 0, 0, 0, 6, nS), 'cloth') };
@@ -35,9 +35,9 @@ function cords(t, C, color, clasp) {
   }
 }
 // the collar: the cloth's top edge rolled over a cord, across her back
-function collar(m, C, color, r = .03) { const c = px(tcyl(m, r, r, C.w0 + .04, color, 0, .006, .008, 8), 'cloth'); c.rotation.z = HP; c.scale.z = .8; return c; }
+export function collar(m, C, color, r = .03) { const c = px(tcyl(m, r, r, C.w0 + .04, color, 0, .006, .008, 8), 'cloth'); c.rotation.z = HP; c.scale.z = .8; return c; }
 // a round clasp facing out of her chest: a rim, a boss, and on finer ones a gem
-function disc(g, r, color, boss, gem) {
+export function disc(g, r, color, boss, gem) {
   const d = px(tcyl(g, r, r * .92, .016, color, 0, 0, .006, 10), 'band'); d.rotation.x = HP;
   if (boss) px(ball(g, r * .45, boss, 0, 0, .016, 1), 'band').scale.z = .6;
   if (gem) noOL(ball(g, r * .3, gem, 0, 0, .024, 1, { emissive: '#3a1a00' }));

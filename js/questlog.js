@@ -16,6 +16,10 @@
 //    in place; the last one shows the step complete. It never takes a click (pointer-events: none). Quests.prototype.onKill
 //    and onItem are wrapped here once, so every quest, the online jobs' too, is covered with no change to quests.js.
 // The quests' own data and flow stay in quests.js; this file only reads them (available(), stepsOf(), progressOf(), ...).
+// 4. Roy 05.12 (side quests, CAMPAIGN ONLY: shown only when g.side is installed, js/sidequests.js): two more lists under the
+//    quests, Keepsakes (n / N, the keepsakes kept forever: one picked shows its words and, for a song note, its line) and
+//    Titles (one picked can be worn); open('keep') opens on the keepsakes (the shelf at home). A side quest given by a story
+//    person (q.face) names that person. Online nothing here shows (no g.side).
 import * as T from './terrain.js';
 import { t, LANG, NAMES, UI } from './i18n.js';
 import { QUESTS, Quests } from './quests.js';
@@ -55,6 +59,16 @@ export const QX = {
   job: L('משימת מקצוע', 'Job quest', 'Misión de clase'),
   complete: L('הושלם', 'Complete', 'Completado'),
   haveAll: L('כבר יש לך', 'You already have', 'Ya tienes'), // (the cap: "You already have 20/20 Harpy Feather")
+  keeps: L('מזכרות', 'Keepsakes', 'Recuerdos'), // (Roy 05.12, side quests, campaign only: sidequests.js)
+  noKeeps: L('עוד אין מזכרות. משימות הצד משאירות אותן, ונשמרות לתמיד.', 'No keepsakes yet. Side quests leave them, and they are kept forever.', 'Aún no hay recuerdos. Las misiones secundarias los dejan, y se guardan para siempre.'),
+  keep: L('מזכרת', 'Keepsake', 'Recuerdo'),
+  song: L('מתוך השיר', 'From the song', 'De la canción'),
+  titles: L('תארים', 'Titles', 'Títulos'),
+  noTitles: L('עוד אין תארים.', 'No titles yet.', 'Aún no hay títulos.'),
+  title1: L('תואר', 'Title', 'Título'),
+  wear: L('לשאת את התואר', 'Wear this title', 'Llevar este título'),
+  worn: L('נישא עכשיו', 'Worn now', 'Llevado ahora'),
+  unwear: L('בלי תואר', 'No title', 'Sin título'),
   dirs: { he: ['צפון', 'צפון־מזרח', 'מזרח', 'דרום־מזרח', 'דרום', 'דרום־מערב', 'מערב', 'צפון־מערב'], en: ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'], es: ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'] },
 };
 const fmt = (s, v) => String(s).replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '');
@@ -145,7 +159,7 @@ function availableNow(g) {
     else if (q.ext) { const o = Qs.storyOpen?.() && (H.gateLevel ?? H.level) >= q.lvl ? Qs.extOffer?.[q.id]?.() : null; if (o) { ok = true; at = o; } } // (giants.js: the giants themselves)
     else ok = Qs.available(q);
     if (!ok) continue;
-    const who = personName(g, q.giver), pl = P(q.giver?.place), npc = Qs.npcFor?.(q.giver);
+    const who = (q.face && NAMES[q.face]?.n) || personName(g, q.giver), pl = P(q.giver?.place), npc = Qs.npcFor?.(q.giver); // (q.face: a side quest's story person, sidequests.js)
     const spot = npc?.pos && !npc.hidden ? npc.pos : at || (pl?.x != null ? pl : null);
     out.push({ id: q.id, q, title: q.title, lvl: q.lvl, who, place: pl?.name || (at ? nearestPlace(at.x, at.z)?.name : null) || null, far: spot ? bearing(g, spot.x, spot.z) : '', job: !!q.jobs });
   }
@@ -160,6 +174,12 @@ function activeNow(g) {
   }
   return out.sort((a, b) => (b.tracked - a.tracked));
 }
+// Roy 05.12 (side quests, campaign only): the keepsakes and titles as rows (ids 'k:<keepsake>' / 't:<title key>'); null without g.side
+function sideNow(g) {
+  const S = !isOnline() && g.side; if (!S) return null;
+  const k = S.keeps(), ti = S.titles();
+  return { n: k.n, of: k.of, k: k.have.map((x) => ({ ...x, id: 'k:' + x.id, k: true })), t: ti.list.map((x) => ({ ...x, id: 't:' + x.key })) };
+}
 const withIcons = (rv) => (rv ? { ...rv, items: (rv.items || []).map((it) => ({ ...it, icon: iconFor(it.id) })) } : rv);
 
 // ------------------------------------------------------------------------------------------------- the window
@@ -172,6 +192,7 @@ export function installQuestLog(g, ui) {
     get isOpen() { return !!el; },
     toggle() { if (el) W.close(); else if (canOpen()) W.open(); },
     open(id) {
+      if (id === 'keep') { const k = g.side?.keeps?.().have?.[0]; id = k ? 'k:' + k.id : null; } // (the shelf at home: sidequests.js)
       if (id) { sel = id; phoneDet = true; }
       if (el) { win.front(); render(true); return; }
       el = document.createElement('div');
@@ -215,13 +236,13 @@ export function installQuestLog(g, ui) {
   function render(force) {
     if (!el) return;
     if (g.state !== 'play' || !g.quests || (held && !force)) return; // (never rebuilt under a finger or a pressed button)
-    const act = activeNow(g), av = availableNow(g), all = [...act, ...av];
+    const act = activeNow(g), av = availableNow(g), side = sideNow(g), all = [...act, ...av, ...(side ? [...side.k, ...side.t] : [])];
     // a quest done drops its fold (the tracker shows it no more)
     const qm = g.flags?.qmin; if (qm) for (const id of Object.keys(qm)) if (g.quests.done.has(id)) delete qm[id];
     if (!sel || !all.some((x) => x.id === sel)) { sel = all[0]?.id || null; if (!sel) phoneDet = false; }
     const sg = g.story?.target?.();
     const sv = !isOnline() && g.story?.view ? g.story.view() : null; // Roy 01.12: the campaign's Story section (story.js view()); none online
-    const s2 = JSON.stringify([LANG, sel, phoneDet, sg?.name ? t(sg.name) : '', sv ? [t(sv.name), sv.objective ? t(sv.objective) : '', sv.marked] : 0, act.map((x) => [x.id, t(x.text), x.progress, x.tracked, ui.questMin?.(x.id)]), av.map((x) => x.id), g.hero?.level]); // (distances follow on the next change: a list rebuilt as she walks would slip from under a finger)
+    const s2 = JSON.stringify([LANG, sel, phoneDet, sg?.name ? t(sg.name) : '', sv ? [t(sv.name), sv.objective ? t(sv.objective) : '', sv.marked] : 0, act.map((x) => [x.id, t(x.text), x.progress, x.tracked, ui.questMin?.(x.id)]), av.map((x) => x.id), side ? [side.k.length, side.t.map((x) => x.id + x.worn)] : 0, g.hero?.level]); // (distances follow on the next change: a list rebuilt as she walks would slip from under a finger)
     if (!force && s2 === sig) return; sig = s2;
     const focus = el.contains(document.activeElement) ? document.activeElement.dataset.q || document.activeElement.dataset.a || null : null;
     const scroll = el.querySelector('.qllist')?.scrollTop || 0, dscroll = el.querySelector('.qldet')?.scrollTop || 0;
@@ -245,11 +266,13 @@ export function installQuestLog(g, ui) {
           <h3 class="qlh">${tx(QX.active)}<span dir="ltr">${act.length}</span></h3>
           ${act.length ? act.map((x) => row(x, 'act')).join('') : `<p class="qlnone">${tx(QX.noActive)}</p>`}
           <h3 class="qlh">${tx(QX.avail)}<span dir="ltr">${av.length}</span></h3>
-          ${av.length ? av.map((x) => row(x, 'av')).join('') : `<p class="qlnone">${tx(QX.noAvail)}</p>`}`;
-    el.querySelector('.qldet').innerHTML = detail(act.find((x) => x.id === sel), av.find((x) => x.id === sel));
+          ${av.length ? av.map((x) => row(x, 'av')).join('') : `<p class="qlnone">${tx(QX.noAvail)}</p>`}${side ? sideRows(side) : ''}`;
+    const sx = side && [...side.k, ...side.t].find((x) => x.id === sel);
+    el.querySelector('.qldet').innerHTML = sx ? sideDetail(sx) : detail(act.find((x) => x.id === sel), av.find((x) => x.id === sel));
     for (const b of el.querySelectorAll('.qlrow')) b.onclick = () => { sel = b.dataset.q; phoneDet = true; sfx('ui'); render(true); el?.querySelector('.qldet')?.scrollTo?.(0, 0); if (matchMedia('(max-width: 640px)').matches) el?.querySelector('[data-a=back]')?.focus({ preventScroll: true }); };
     const bk = el.querySelector('[data-a=back]'); if (bk) bk.onclick = () => { phoneDet = false; sfx('ui'); render(true); el?.querySelector(`.qlrow[data-q="${CSS.escape(sel || '')}"]`)?.focus({ preventScroll: true }); };
     const tr = el.querySelector('[data-a=track]'); if (tr) tr.onclick = () => { if (ui.onTrackPick?.(sel, 'step')) sfx('ui'); render(true); };
+    const wr = el.querySelector('[data-a=wear]'); if (wr) wr.onclick = () => { if (g.side?.wear?.(wr.dataset.t || null)) sfx('ui'); render(true); }; // (a title: sidequests.js)
     const mn = el.querySelector('[data-a=min]'); if (mn) mn.onclick = () => { ui.setQuestMin?.(sel, !ui.questMin?.(sel)); sfx('ui'); render(true); };
     el.querySelector('.qllist').scrollTop = scroll; el.querySelector('.qldet').scrollTop = dscroll;
     if (focus) (el.querySelector(`[data-q="${CSS.escape(focus)}"]`) || el.querySelector(`[data-a="${CSS.escape(focus)}"]`))?.focus({ preventScroll: true });
@@ -261,6 +284,26 @@ export function installQuestLog(g, ui) {
     if (!s) return '';
     return `<div class="qlsec"><h3 class="qlsech">${tx(UI.storySec)}</h3><div class="qlsbody"><b class="qlsch">${K.ico('star', 2)}<span>${tx(s.name)}</span></b>
       <p class="qlsnow"><em>${tx(UI.storyNow)}</em> ${tx(s.objective || UI.storyOn)}</p>${s.marked ? `<p class="qlshint">${tx(UI.storyMark)}</p>` : ''}</div></div>`;
+  }
+  // Roy 05.12 (side quests, campaign only): the keepsakes and the titles (sidequests.js keeps() / titles()), under the quests
+  function sideRows(s) {
+    const row = (x) => `<button type="button" class="qlrow av${x.id === sel ? ' sel' : ''}" data-q="${esc(x.id)}" aria-pressed="${x.id === sel}">
+        ${K.ico(x.k ? 'scroll' : 'star', 2)}<span class="qlt"><b>${tx(x.name)}</b>${x.worn ? `<small>${tx(QX.worn)}</small>` : ''}</span></button>`;
+    return `<h3 class="qlh">${tx(QX.keeps)}<span dir="ltr">${esc(s.n)} / ${esc(s.of)}</span></h3>
+      ${s.k.length ? s.k.map(row).join('') : `<p class="qlnone">${tx(QX.noKeeps)}</p>`}
+      <h3 class="qlh">${tx(QX.titles)}<span dir="ltr">${s.t.length}</span></h3>
+      ${s.t.length ? s.t.map(row).join('') : `<p class="qlnone">${tx(QX.noTitles)}</p>`}`;
+  }
+  function sideDetail(x) {
+    const backBtn = `<button type="button" class="qlback" data-a="back"><span aria-hidden="true">←</span><span>${tx(QX.back)}</span></button>`;
+    if (x.k) {
+      const lines = (x.lines || []).map((l) => `<p class="qloffer"><i>${tx(l)}</i></p>`).join('');
+      return `${backBtn}<div class="qlkick">${tx(QX.keep)}</div><h3 class="qltitle">${tx(x.name)}</h3>
+        ${x.text ? `<p class="qloffer">${tx(x.text)}</p>` : ''}${lines ? `<h4>${tx(QX.song)}</h4>${lines}` : ''}`;
+    }
+    return `${backBtn}<div class="qlkick">${tx(QX.title1)}</div><h3 class="qltitle">${tx(x.name)}</h3>
+      <div class="qlbtns">${x.worn ? `<button type="button" class="qlbtn" data-a="wear" data-t="">${K.ico('close', 2)}<span>${tx(QX.unwear)}</span></button>`
+        : `<button type="button" class="qlbtn" data-a="wear" data-t="${esc(x.key)}">${K.ico('star', 2)}<span>${tx(QX.wear)}</span></button>`}</div>`;
   }
   function detail(a, v) {
     const backBtn = `<button type="button" class="qlback" data-a="back"><span aria-hidden="true">←</span><span>${tx(QX.back)}</span></button>`; // (← at the left in every language, Roy 31.10)

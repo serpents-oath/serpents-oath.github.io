@@ -8,6 +8,9 @@ Platforms: Windows and macOS through the launcher; also runs in a browser (dev, 
 - **Campaign:** heroine Val (V) searches for her taken husband (Roye/Rain in older docs). Open world of 19.2 km with
   cities, villages, isles, sea, ferry, mounts, dragons; story chapters as resumable beats (`js/story.js`); side
   quests; bosses; items and gear 1-100 in three grades; fusion; shops; 3 local save slots.
+  Story side quests (Roy 05.12, `js/sidequests.js` + `js/sidequests_data.js`): 23 between the chapters (one in three
+  versions by a choice) and 19 in 6 arcs after chapter 20, keepsakes and titles in the quest log, no EXP; their rewards
+  are made by `tools/campgear_data.mjs` (data.js X). Design: `sidequests-0512/SIDEQUESTS.md` in the project files.
 - **BETA ONLINE** (since v32): accounts (email + Google; invite code required), character select/creation, one shared
   world (same clock/weather/monsters for all), 4 jobs (warrior, archer, mage, rogue) with 5 tiers to level 300,
   stats, chat with translation, friends/parties/guilds, trade, account bank, crafting, anti-cheat with bans,

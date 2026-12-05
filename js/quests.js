@@ -1,10 +1,13 @@
 // Side quests: townsfolk hand them out, the tracker and the map follow them, and they pay in weapons, gear, skills,
 // potions and experience.
+// Roy 05.12 (campaign only): the story's own side quests (js/sidequests.js) join this table at run time (addQuests) and use
+// q.noExp, q.flag / q.vary (a chapter's choice), q.face (a story person speaks as the giver), s.fixed (a spot set by hand) and
+// g.questReward (keepsakes, titles, named pieces), all read here; nothing of it exists online.
 import * as THREE from './three.module.min.js';
 import * as T from './terrain.js';
 import * as PR from './props.js';
 import { L } from './text.js';
-import { t } from './i18n.js';
+import { t, NAMES } from './i18n.js';
 import { actionKey } from './keys.js';
 import { WEAPONS, GEAR, ITEMS, SKILLS } from './rpg.js';
 import { rollWeapon, withGrade } from './weapons.js';
@@ -1076,11 +1079,12 @@ function settle(q) {
   if (!q.noReturn) q.steps.push({ k: 'return' });
   // an explicit return step may name what the giver takes back
   for (const s of q.steps) if (s.k === 'return' && s.take) q.take = [...(q.take || []), ...s.take];
-  q.reward.exp = Math.round(questExp(q.lvl, q.expMul || .45) * QUEST_EXP); // (pacing.js questExp: effort x (the level's bar + 40 on-level kills))
+  q.reward.exp = q.noExp ? 0 : Math.round(questExp(q.lvl, q.expMul || .45) * QUEST_EXP); // (pacing.js questExp: effort x (the level's bar + 40 on-level kills)) (noExp: the campaign's side quests, sidequests.js: no EXP at all)
 }
 for (const q of Q) settle(q);
 // BETA ONLINE JOBS (js/online/jobquests.js): the jobs' quests join the table at run time, online only, before the Quests are
-// made (a saved quest of an id the table does not know is dropped); never called in the campaign
+// made (a saved quest of an id the table does not know is dropped). Roy 05.12: the campaign's side quests (js/sidequests.js) join
+// the same way, campaign only (never online)
 export function addQuests(list) { for (const q of list) { if (BY[q.id]) continue; settle(q); Q.push(q); BY[q.id] = q; } }
 
 const TXQ = {
@@ -1175,12 +1179,18 @@ export class Quests {
   available(q) {
     const H = this.g.hero;
     if (q.ext) return false;
-    return this.storyOpen() && (!q.story || this.g.story?.done?.has(q.story)) && !this.done.has(q.id) && !this.act[q.id] && (q.after || []).every((a) => this.done.has(a)) && H && (H.gateLevel ?? H.level) >= needOf(q);
+    return this.storyOpen() && (!q.story || this.g.story?.done?.has(q.story)) && (!q.flag || this.flagOk(q)) && !this.done.has(q.id) && !this.act[q.id] && (q.after || []).every((a) => this.done.has(a)) && H && (H.gateLevel ?? H.level) >= needOf(q);
   }
+  // Roy 05.12 (campaign side quests, sidequests.js N2): a quest gated on a choice made in a chapter. q.flag: [key, value] (that
+  // campaign flag, g.flags, holds that value) or a key alone (the flag is set). q.vary: { flag | beat, offer, done, remind } other
+  // words once that flag is set or that story beat is done (vary() picks them; none: the quest's own)
+  flagOk(q) { const f = Array.isArray(q.flag) ? q.flag : [q.flag], v = this.g.flags?.[f[0]]; return f.length > 1 ? v === f[1] : !!v; }
+  // Roy 05.12 (N1): a story person in a town (q.face, a NAMES key: Myrine, Philon, Doros) speaks as the giver of her quest (talk below)
+  vary(q, k) { const V = q.vary; if (V && V[k] && (V.flag ? !!this.g.flags?.[V.flag] : this.g.story?.done?.has?.(V.beat))) return V[k]; return q[k]; }
   soon(q) { // offered once the level is there
     const H = this.g.hero;
     if (q.ext) return false;
-    return this.storyOpen() && !this.done.has(q.id) && !this.act[q.id] && (q.after || []).every((a) => this.done.has(a)) && H && (H.gateLevel ?? H.level) < needOf(q);
+    return this.storyOpen() && (!q.flag || this.flagOk(q)) && !this.done.has(q.id) && !this.act[q.id] && (q.after || []).every((a) => this.done.has(a)) && H && (H.gateLevel ?? H.level) < needOf(q);
   }
   get tracking() { return false; } // main.js: the story's gold arrow is never handed to a quest (see `follow`)
   step(q) { const st = this.act[q.id]; return st ? q.steps[st.s] : null; }
@@ -1282,23 +1292,23 @@ export class Quests {
     try {
       for (const q of Q) { // a quest coming home
         const s = this.step(q);
-        if (s?.k === 'return' && this.isWho(npc, q.giver)) { await S.say(npc.key, q.done || q.remind); this.complete(q); return; }
+        if (s?.k === 'return' && this.isWho(npc, q.giver)) { await S.say(q.face || npc.key, this.vary(q, 'done') || this.vary(q, 'remind')); this.complete(q); return; }
       }
       for (const q of Q) { // a delivery
         const s = this.step(q);
         if (s?.k === 'talk' && this.isWho(npc, s.who)) {
-          await S.say(npc.key, s.line); this.take(s.take);
+          await S.say(s.face || npc.key, s.line); // (s.face: a side quest's story person, Roy 05.12 N1) this.take(s.take);
           for (const [id, n] of s.give || []) g.give(id, n);
           this.advance(q); return;
         }
       }
       for (const q of Q) { // a nudge
-        if (this.act[q.id] && q.remind && this.isWho(npc, q.giver)) { await S.say(npc.key, q.remind); return; } // (a quest with no reminder line, the jobs' own: nothing to nudge with)
+        if (this.act[q.id] && q.remind && this.isWho(npc, q.giver)) { await S.say(q.face || npc.key, this.vary(q, 'remind')); return; } // (a quest with no reminder line, the jobs' own: nothing to nudge with)
       }
       const q = Q.find((x) => this.available(x) && this.isWho(npc, x.giver));
       if (q) {
-        const ok = await g.ui.questOffer({ giver: npc.key, title: q.title, text: q.offer, reward: this.rewardView(q), need: q.lvl, level: this.offerLevel(q) });
-        if (ok) this.accept(q, npc);
+        const ok = await g.ui.questOffer({ giver: q.face || npc.key, title: q.title, text: this.vary(q, 'offer'), reward: this.rewardView(q), need: q.lvl, level: this.offerLevel(q) });
+        if (ok) this.accept(q, q.face && NAMES[q.face] ? { name: NAMES[q.face].n } : npc); // (N1: the quest log names the story person)
         return;
       }
       // a quest above her level: the same scroll with "recommended level N" and Accept locked (round 22, Roy). A shopkeeper
@@ -1307,7 +1317,7 @@ export class Quests {
       const shop = ['priest', 'weaponsmith', 'armourer', 'trader'].includes(npc.role);
       if (later && (!shop || !this.lockShown.has(later.id))) {
         this.lockShown.add(later.id);
-        await g.ui.questOffer({ giver: npc.key, title: later.title, text: later.offer, reward: this.rewardView(later), need: later.lvl, level: g.hero.gateLevel ?? g.hero.level });
+        await g.ui.questOffer({ giver: later.face || npc.key, title: later.title, text: this.vary(later, 'offer'), reward: this.rewardView(later), need: later.lvl, level: g.hero.gateLevel ?? g.hero.level });
         if (!shop) return;
       }
       chat = true;
@@ -1367,6 +1377,7 @@ export class Quests {
     if (R.skill) g.learnSkill(R.skill);
     if (R.ult) { g.hero.learn(R.ult); g.hero.setUlt(R.ult); g.hero.cds[R.ult] = 0; g.syncHud?.(true); const uk = actionKey('skill3') === '—' ? 'F' : actionKey('skill3'), ik = actionKey('skills') === '—' ? 'K' : actionKey('skills'); g.ui.toast?.(L(`כוח עליון חדש על ${uk}: <b>${SKILLS[R.ult].name.he}</b>. אפשר להחליף בין הכוחות בחלון הכישורים (${ik})`, `New ultimate on ${uk}: <b>${SKILLS[R.ult].name.en}</b>. Swap between them in the skills window (${ik})`), 6500); }
     if (R.exp) g.giveExp(R.exp, g.player?.pos);
+    g.questReward?.(q); // Roy 05.12 (campaign side quests, sidequests.js): its gear, keepsakes, title, mount and world change
     // now and then a quest-giver adds something old they had lying about: a scroll with a hint of what is coming, or a map
     const roll = Math.random();
     if (roll < .18) g.give('treasure_map', 1); else if (roll < .42) g.give('lore_scroll', 1);
@@ -1393,6 +1404,7 @@ export class Quests {
     if (s.from === 'prev') { const i = q.steps.indexOf(s); if (i > 0) at = this.spotFor(q, q.steps[i - 1]); }
     else at = centreOf(s);
     if (!at) return null;
+    if (s.fixed) { this.spots[key] = { x: Math.round(at.x * 10) / 10, z: Math.round(at.z * 10) / 10 }; return this.spots[key]; } // (Roy 05.12, side quests: a spot set by hand, her yard in Elaia: no search)
     const pl = s.at && !s.uv ? P(s.at) : null;
     const r0 = s.near && pl ? (pl.r || 40) * .5 + s.r0 : s.r0 ?? 0, r1 = s.near && pl ? (pl.r || 40) * .5 + s.r1 : s.r1 ?? 40;
     const seed = hashStr(key);
@@ -1696,10 +1708,11 @@ export class Quests {
       const gd = (WEAPONS[id] || GEAR[id]) ? withGrade(id, Math.max(questGrade(q), g0 | 0)) : id, dd = WEAPONS[gd] || GEAR[gd] || d;
       items.push({ id: gd, name: dd.name, rarity: dd.rarity || 'common', count: n });
     }
+    for (const id of R.gear || []) { const d = WEAPONS[id] || GEAR[id]; if (d) items.push({ id, name: d.name, rarity: d.rarity || 'common', count: 1 }); } // (Roy 05.12: a side quest's named piece, sidequests.js)
     for (const s of q.steps) if (s.k === 'chest') for (const [id, n] of s.items) {
       const d = WEAPONS[id] || GEAR[id]; if (d) items.push({ id, name: d.name, rarity: d.rarity || 'common', count: n });
     }
-    return { exp: R.exp, items, text: R.skill && SKILLS[R.skill] ? TXQ.skill(SKILLS[R.skill]) : null };
+    return { exp: R.exp, items, text: R.skill && SKILLS[R.skill] ? TXQ.skill(SKILLS[R.skill]) : R.note || null }; // (R.note: a side quest's keepsake / title line)
   }
   // the quest panel (round 22, Roy: "a shopping list"): every open quest with all of its steps, the ones behind her ticked,
   // the current one with its count, the ones ahead greyed
