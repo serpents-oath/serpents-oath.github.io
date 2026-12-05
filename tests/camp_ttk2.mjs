@@ -77,7 +77,7 @@ const R = await page.evaluate(async () => {
     BOSSES.push({ ch: n, type, name: type.replace(/^c\d+_/, ''), L, lvl, wpn: n - 1, mul: A.reduce((s, a) => s + a.mul, 0) / Math.max(1, A.length), every: A.reduce((s, a) => s + (a.wind || 1) + (a.rec || 1), 0) / Math.max(1, A.length) });
   }
   const rewardOf = (ch) => CG.W.find((d) => d.ch === ch && d.reward)?.id;
-  const tiers = ['mortal', 'hero', 'titan'].map((id) => CD.ctxFor(id));
+  const tiers = ['mortal', 'hero', 'titan', 'demigod'].map((id) => CD.ctxFor(id));
   for (const B of BOSSES) {
     const wid = rewardOf(B.wpn), S = hold(wid, B.L), W = H.W, edge = RP.weaponEdge(W, B.lvl);
     const e = g.spawnEnemy(B.type, p.pos.x + 60, p.pos.z + 60, { level: B.lvl, story: true, night: false, spawnFx: false, frozen: true });
@@ -87,7 +87,7 @@ const R = await page.evaluate(async () => {
       .map((s) => ({ id: s.id, ult: !!s.ult, cost: Math.max(1, CS.costOf(s)), cd: Math.max(.5, s.cd || 1), per: s.cat.budget * RP.skillBase(W) * H.stats.power * s.cat.k * SR.dmgMulOf(s) * (s.ult ? .8 : 1) * (1 + S.critCh * (S.critX - 1)) * edge }));
     sk.sort((a, b) => b.per / b.cost - a.per / a.cost);
     const fight = (ctx) => {
-      const o = ctx ? ctx.out : 1, bHp = hp * (ctx ? ctx.hpK : 1) * (ctx?.id === 'titan' && TT?.TITAN_BOSS && TT.BOSS_K[B.type] ? TT.TITAN_BOSS : 1), /* (measured on HERO: TITAN's campaign boss factor, campttk.js hpK) */ bIn = ctx ? ctx.inK.boss : 1, rate = ctx ? ctx.rate : 1;
+      const o = ctx ? ctx.out : 1, bHp = hp * (ctx ? ctx.hpK : 1) * (TT?.BOSS_K?.[B.type] ? (TT.TIER_BOSS?.[ctx?.id] ?? (ctx?.id === 'titan' ? TT.TITAN_BOSS ?? 1 : 1)) : 1), /* (measured on HERO: the tier's campaign boss factor, campttk.js hpK) */ bIn = ctx ? ctx.inK.boss : 1, rate = ctx ? ctx.rate : 1;
       const basic = S.dps * edge * o * UPTIME, blowsPerS = S.hits * UPTIME;
       const income = CS.staFightRate(B.L) + blowsPerS * CS.STA_HIT - ROLL / ROLL_EVERY; // stamina a second for skills
       // time T: solve bHp = T * (basic + skill(T)), skill(T) from pool + income*T spent greedily under the cooldowns
@@ -103,7 +103,7 @@ const R = await page.evaluate(async () => {
       return { kFor, min: +(T / 60).toFixed(2), skillShare: +(sd / bHp).toFixed(2), hitsToFall: +(H.maxHp / hit).toFixed(1), taken: Math.round(taken), regen: Math.round(regen), heal: Math.round(heal), potions: +need.toFixed(1), potPerMin: +(need / (T / 60)).toFixed(2) };
     };
     out.boss.push({ want: B.ch === 20 ? 20 : B.ch === 3 ? 5 : B.ch === 4 ? 5.5 : 6 + (B.ch - 5) * .25, ch: B.ch, boss: B.name, type: B.type, herL: B.L, lvl: B.lvl, weapon: wid, hp, dps: +(S.dps * edge).toFixed(1), skills: sk.map((s) => `${s.id}:${Math.round(s.per)}/${s.cost}st/${s.cd}s`).join(' '), blow: Math.round((S.blowMin + S.blowMax) / 2 * meanW(W) * edge), maxHp: H.maxHp, guard: +H.stats.guard.toFixed(3),
-      hero: fight(tiers[1]), mortal: fight(tiers[0]), titan: fight(tiers[2]) });
+      hero: fight(tiers[1]), mortal: fight(tiers[0]), titan: fight(tiers[2]), demigod: fight(tiers[3]) });
   }
   // ---- C. the monsters' level where the story sends her
   const P = TP.PLACES, ST = (await import('/js/story.js')).storySites();
@@ -140,7 +140,7 @@ const med = (a) => { const s = [...a].sort((x, y) => x - y); return s.length ? s
 console.log('\nblows for a regular monster of her level (skeleton; median / range of her chapter\'s 3 weapons), HERO / MORTAL / TITAN:');
 for (const L of [...new Set(R.reg.map((r) => r.L))]) { const b = R.reg.filter((r) => r.L === L).map((r) => r.skeleton), bo = R.reg.filter((r) => r.L === L).map((r) => r.boar); console.log(`  L${L}: HERO ${med(b)} (${Math.min(...b)}-${Math.max(...b)}; boar ${med(bo)})  MORTAL ${(med(b) / 1.25).toFixed(1)}  TITAN ${(med(b) / .7).toFixed(1)}`); }
 console.log('\nbosses (HERO minutes, skills share, hits to fall, potions; MORTAL / TITAN minutes):');
-for (const b of R.boss) console.log(`  ch${b.ch} ${b.boss} L${b.herL} vs ${b.lvl}: hp ${b.hp}  HERO ${b.hero.min} min (skills ${Math.round(b.hero.skillShare * 100)}%, ${b.hero.hitsToFall} hits to fall, ${b.hero.potions} potions)  MORTAL ${b.mortal.min}  TITAN ${b.titan.min} (${b.titan.hitsToFall} hits, ${b.titan.potions} pot)`);
+for (const b of R.boss) console.log(`  ch${b.ch} ${b.boss} L${b.herL} vs ${b.lvl}: hp ${b.hp}  HERO ${b.hero.min} min (skills ${Math.round(b.hero.skillShare * 100)}%, ${b.hero.hitsToFall} hits to fall, ${b.hero.potions} potions)  MORTAL ${b.mortal.min}  DEMIGOD ${b.demigod?.min}  TITAN ${b.titan.min} (${b.titan.hitsToFall} hits, ${b.titan.potions} pot)`);
 if (CHECK) {
   ok('the after tree is measured (js/campttk.js)', R.after);
   for (const L of [...new Set(R.reg.map((r) => r.L))]) {
@@ -164,7 +164,10 @@ if (CHECK) {
     ok(`ch${b.ch}: stronger than ch${a.ch} (power, health)`, b.power > a.power && b.maxHp > a.maxHp, `${a.power}/${a.maxHp} -> ${b.power}/${b.maxHp}`);
     if (a.dps != null) ok(`ch${b.ch}: the weapon she holds does more damage a second than ch${a.ch}'s`, b.dps > a.dps, `${a.weapon} ${a.dps} -> ${b.weapon} ${b.dps}`); }
   { const z = R.boss.find((b) => b.ch === 20); ok('TITAN: the last judge about 25 minutes (22-28)', z && z.titan.min >= 22 && z.titan.min <= 28, z?.titan.min);
-    for (const b of R.boss) ok(`ch${b.ch} ${b.boss}: TITAN about 1.25x HERO (1.05-1.5)`, b.titan.min / b.hero.min >= 1.05 && b.titan.min / b.hero.min <= 1.5, `${b.hero.min} / ${b.titan.min}`); }
+    for (const b of R.boss) ok(`ch${b.ch} ${b.boss}: TITAN about 1.25x HERO (1.05-1.5)`, b.titan.min / b.hero.min >= 1.05 && b.titan.min / b.hero.min <= 1.5, `${b.hero.min} / ${b.titan.min}`);
+    // coordinator 05.12: DEMIGOD between HERO and TITAN for every boss (campttk.js TIER_BOSS)
+    for (const b of R.boss) ok(`ch${b.ch} ${b.boss}: MORTAL < HERO < DEMIGOD < TITAN`, b.mortal.min < b.hero.min && b.hero.min < b.demigod.min && b.demigod.min < b.titan.min, `${b.mortal.min} / ${b.hero.min} / ${b.demigod.min} / ${b.titan.min}`);
+    ok('DEMIGOD: the last judge about 22 minutes (21-23.5)', z && z.demigod.min >= 21 && z.demigod.min <= 23.5, z?.demigod.min); }
   for (let i = 1; i < R.boss.length - 1; i++) ok(`ch${R.boss[i].ch} is not shorter than ch${R.boss[i - 1].ch} (later bosses longer)`, R.boss[i].hero.min >= R.boss[i - 1].hero.min - .3, `${R.boss[i - 1].hero.min} -> ${R.boss[i].hero.min}`);
   for (const r of R.place) for (const [k, v] of Object.entries(r.wild)) if ((r.ch < 5 && k !== 'noreturn') || k === 'home' || k === 'elaia') ok(`ch${r.ch} ${k}: the wild is at most 3 over her expected level ${r.herL}`, v == null || v <= r.herL + 3, v);
 }

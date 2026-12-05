@@ -50,7 +50,11 @@ let CAMP_NOMANA = false;
 export function setCampNoMana(on) { CAMP_NOMANA = !!on; }
 export const isManaPotion = (id) => { if (!CAMP_NOMANA || typeof id !== 'string' || !id.startsWith('potion_')) return false; const P = parsePotionId(id); return !!P && (P.kind === 'mp' || P.kind === 'both'); };
 // [id, n] -> what the campaign actually gives: the same, or the draught's price in drachmas
-export const campGive = (id, n, lvl = 1) => (isManaPotion(id) ? ['drachma', Math.max(1, Math.round(potionPrice(id, lvl) * n))] : [id, n]);
+// coordinator 05.12 (Roy's no-levels leftovers): the campaign has no EXP, so an EXP potion is never given there: it comes as drachmas
+// (EXPP_DRACHMA each; the potion has no price of its own: noSell), from a quest, a drop or an older save (refunded once, main.js)
+export const EXPP_DRACHMA = 400;
+export const isExpPotion = (id) => CAMP_NOMANA && id === 'exp_potion';
+export const campGive = (id, n, lvl = 1) => (isManaPotion(id) ? ['drachma', Math.max(1, Math.round(potionPrice(id, lvl) * n))] : isExpPotion(id) ? ['drachma', EXPP_DRACHMA * n] : [id, n]);
 export class Hero {
   constructor(d = {}) {
     // round 33: there is no amulet slot any more (exactly four armour slots); an older save's amulets are bought back at half price
@@ -81,6 +85,7 @@ export class Hero {
     this.items = Object.assign({ potion_hp: 3, potion_mp: CAMP_NOMANA ? 0 : 1 }, d.items || {});
     if (CAMP_NOMANA) { // Roy 03.12: an old save's mana draughts are paid back once, at their buy price (main.js tells her)
       let refund = 0; for (const id of Object.keys(this.items)) { const n = this.items[id] | 0; if (isManaPotion(id)) { if (n > 0) refund += campGive(id, n, d.level || 1)[1]; delete this.items[id]; } }
+      { const n = this.items.exp_potion | 0; if ('exp_potion' in this.items) { delete this.items.exp_potion; if (n > 0) { this.items.drachma = (this.items.drachma | 0) + n * EXPP_DRACHMA; this.expRefund = n * EXPP_DRACHMA; } } } // (coordinator 05.12: no EXP in the campaign)
       if (refund) { this.items.drachma = (this.items.drachma | 0) + refund; this.manaRefund = refund; }
     }
     this.skills = (d.skills || []).filter((s) => SKILLS[s]);
@@ -201,7 +206,7 @@ export class Hero {
     return up;
   }
   count(id) { return this.items[id] || 0; }
-  addItem(id, n = 1) { if (CAMP_NOMANA && isManaPotion(id)) [id, n] = campGive(id, n, this.level); this.items[id] = (this.items[id] || 0) + n; return this.items[id]; }
+  addItem(id, n = 1) { if (CAMP_NOMANA && (isManaPotion(id) || isExpPotion(id))) [id, n] = campGive(id, n, this.level); this.items[id] = (this.items[id] || 0) + n; return this.items[id]; }
   takeItem(id, n = 1) { if ((this.items[id] || 0) < n) return false; this.items[id] -= n; if (this.items[id] <= 0) delete this.items[id]; return true; }
   addWeapon(id) { id = heroicOnly(id); if (isPairId(id)) { const h = halfOf(id); if (h) { const a = this.addWeapon(h); this.addWeapon(h); return a; } } /* combat93: a pair comes as its two halves (catalog.js) */ if (!forgedWeapon(id)) return false; if (this.weapons.includes(id)) return this.addSpare(id); this.weapons.push(id); this.newWeapons.add(id); if (this.bare && this.weapon !== FISTS) { this.bare = false; this.weapon = id; } /* (her first weapon is in her hand; body76: not after she took hers off) */ if (shieldItemOf(id) === 'shield_shell') this.addGear('shield_shell'); return true; } // round 23: Poseidon's trident still comes with his scallop shield; any other shield is bought (or is her own)
   // a second (third, ...) copy of an item already owned counts in spare[id]; returns 'spare' (truthy) so callers still announce it
@@ -215,9 +220,12 @@ export class Hero {
     if (n > take) { this.weapons = this.weapons.filter((x) => x !== id); this.gearOwned = this.gearOwned.filter((x) => x !== id); this.newWeapons.delete(id); this.newGear.delete(id); if (this.stowedShield === id) this.stowedShield = null; }
     if (this.offWeapon() === id && !this.offFits(id)) this.gear.shield = null; // combat93: the second copy in the off hand went with it
   }
-  canWield(id) { const w = forgedWeapon(id); return !!w && (this.noLocks || itemLevel(w) <= Math.max(this.level, this.legacyLevel | 0)); } // item level = minimum level (weapons.js itemLevel), Normal / Epic / Legendary alike // noLocks: the MAX code (cheats.js)
+  // the level her gates read (equip, buy, take a quest): her level, an older save's higher one (legacyLevel), and once the campaign's
+  // story is over (campttk.js syncPower: H.storyDone) every gate (coordinator 05.12: "Unlocks after chapter 20"). Online: her level.
+  get gateLevel() { return this.storyDone ? MAX_LEVEL : Math.max(this.level, this.legacyLevel | 0); }
+  canWield(id) { const w = forgedWeapon(id); return !!w && (this.noLocks || itemLevel(w) <= this.gateLevel); } // item level = minimum level (weapons.js itemLevel), Normal / Epic / Legendary alike // noLocks: the MAX code (cheats.js)
   addGear(id) { id = heroicOnly(id); if (!itemOf(id) || !GEAR[id]) return false; if (this.gearOwned.includes(id)) return this.addSpare(id); this.gearOwned.push(id); this.newGear.add(id); return true; }
-  canWear(id) { return !!GEAR[id] && (this.noLocks || itemLevel(GEAR[id]) <= Math.max(this.level, this.legacyLevel | 0)); }
+  canWear(id) { return !!GEAR[id] && (this.noLocks || itemLevel(GEAR[id]) <= this.gateLevel); }
   // put a piece on (or take it off with wear(null, slot)); returns the slot changed, or null with the reason in lastRefusal
   // (catalog.js EQUIP_TEXT: needLevel, noShieldTwo, noShieldPair)
   wear(id, slot) {

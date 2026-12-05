@@ -142,7 +142,7 @@ function availableNow(g) {
     if (Qs.act[q.id] || Qs.done.has(q.id)) continue;
     let ok = false, at = null;
     if (q.jobs) ok = jobAvailable(g, q);
-    else if (q.ext) { const o = Qs.storyOpen?.() && H.level >= q.lvl ? Qs.extOffer?.[q.id]?.() : null; if (o) { ok = true; at = o; } } // (giants.js: the giants themselves)
+    else if (q.ext) { const o = Qs.storyOpen?.() && (H.gateLevel ?? H.level) >= q.lvl ? Qs.extOffer?.[q.id]?.() : null; if (o) { ok = true; at = o; } } // (giants.js: the giants themselves)
     else ok = Qs.available(q);
     if (!ok) continue;
     const who = personName(g, q.giver), pl = P(q.giver?.place), npc = Qs.npcFor?.(q.giver);

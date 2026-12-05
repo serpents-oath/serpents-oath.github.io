@@ -64,7 +64,7 @@ const STOCK_GONE = L('המלאי התחלף. הפריט הזה כבר לא נמ�
 const BOUGHT_LOW = (x, n) => ({ he: `קנית: ${x.he ?? x.en}. אפשר ללבוש מרמה ${n}.`, en: `Bought: ${x.en}. It can be worn from level ${n}.`, es: `Comprado: ${x.es ?? x.en}. Se puede llevar desde el nivel ${n}.` });
 export function markLevelReq(H, out) {
   for (const o of out) {
-    if ((o.kind !== 'weapon' && o.kind !== 'gear') || o.tut || !((o.min || 1) > H.level)) continue;
+    if ((o.kind !== 'weapon' && o.kind !== 'gear') || o.tut || !((o.min || 1) > (H.gateLevel ?? H.level))) continue;
     o.lowLv = o.min;
     if (!o.note || o.note.en === `From level ${o.min}`) o.note = REQ_LINE(o.min);
   }
@@ -239,7 +239,7 @@ export const DRAGON_LV = 60;
 const DRAGON_PRICE = { body: 90000, back: 80000, weapon: 75000, head: 60000, neck: 60000, feet: 60000 };
 const dragonOffer = (H, x, kind) => { const min = Math.max(DRAGON_LV, x.minLevel || 1);
   return { key: (kind === 'weapon' ? 'w:' : 'g:') + x.id, id: x.id, kind, name: x.name, desc: x.desc, icon: iconFor(x.id), rarity: 'legendary', style: x.style, slot: x.slot,
-    price: [coin(DRAGON_PRICE[kind === 'weapon' ? 'weapon' : x.slot] || 70000)], owned: kind === 'weapon' ? H.weapons.includes(x.id) : H.gearOwned.includes(x.id), min, note: min > H.level ? lvLine(min) : null }; };
+    price: [coin(DRAGON_PRICE[kind === 'weapon' ? 'weapon' : x.slot] || 70000)], owned: kind === 'weapon' ? H.weapons.includes(x.id) : H.gearOwned.includes(x.id), min, note: min > (H.gateLevel ?? H.level) ? lvLine(min) : null }; };
 // a trader with a horse to sell (vehicles.js) takes drachmas for that one
 const INTRO_HORSE = L('הסחורה עולה שרידים עתיקים. את הסוס אמכור בדרכמות.', "My wares cost relics. The horse I'll sell for drachmas.");
 
@@ -258,7 +258,7 @@ function pathOffer(H, e) {
   const s = SKILLS[e.id], miss = e.node.req.filter((r) => !H.skills.includes(r));
   return { key: 's:' + e.id, id: e.id, kind: 'skill', name: s.name, desc: s.desc, icon: iconFor(e.id), rarity: e.slot === 'ult' ? 'legendary' : 'epic', mana: s.mana, cd: s.cd,
     price: [coin(e.price)], owned: H.skills.includes(e.id), min: e.lvl, needs: e.node.req, path: true,
-    note: e.lvl > H.level ? lvLine(e.lvl) : miss.length ? NEED_FIRST(SKILLS[miss[0]]?.name || { he: miss[0], en: miss[0] }) : null };
+    note: e.lvl > (H.gateLevel ?? H.level) ? lvLine(e.lvl) : miss.length ? NEED_FIRST(SKILLS[miss[0]]?.name || { he: miss[0], en: miss[0] }) : null };
 }
 
 export class Shops {
@@ -280,7 +280,7 @@ export class Shops {
       for (const s of pool) {
         const own = H.skills.includes(s.id), cost = skillCost(s);
         out.push({ key: 's:' + s.id, id: s.id, kind: 'skill', name: s.name, desc: s.desc, icon: iconFor(s.id), rarity: 'epic', mana: s.mana, cd: s.cd,
-          price: [coin(cost)], owned: own, min: s.unlock || 1, note: (s.unlock || 1) > H.level ? lvLine(s.unlock) : null });
+          price: [coin(cost)], owned: own, min: s.unlock || 1, note: (s.unlock || 1) > (H.gateLevel ?? H.level) ? lvLine(s.unlock) : null });
       }
       out.sort((a, b) => a.min - b.min);
       // v31: the Path of Ascent: every temple teaches its next steps (a ready skill whose prerequisites she has; the side skill
@@ -301,11 +301,11 @@ export class Shops {
       // she reached (the newest first); their strength follows her level. The shields as before.
       for (const d of g.campGear.shopWeapons()) {
         const w = WEAPONS[d.id];
-        out.push({ key: 'w:' + d.id, id: d.id, kind: 'weapon', name: w.name, desc: w.desc, icon: iconFor(d.id), rarity: w.rarity, style: w.style, price: [coin(g.campGear.priceOf(d))], owned: H.weapons.includes(d.id), min: w.minLevel, note: w.minLevel > H.level ? lvLine(w.minLevel) : null });
+        out.push({ key: 'w:' + d.id, id: d.id, kind: 'weapon', name: w.name, desc: w.desc, icon: iconFor(d.id), rarity: w.rarity, style: w.style, price: [coin(g.campGear.priceOf(d))], owned: H.weapons.includes(d.id), min: w.minLevel, note: w.minLevel > (H.gateLevel ?? H.level) ? lvLine(w.minLevel) : null });
       }
       for (const id of catalogNear(lv, (c) => c === 'shield')) {
         const x = GEAR[id];
-        out.push({ key: 'g:' + id, id, kind: 'gear', name: x.name, desc: x.desc, icon: iconFor(id), rarity: x.rarity, slot: 'shield', price: [coin(gearPrice(x))], owned: H.gearOwned.includes(id), min: x.minLevel || 1, note: (x.minLevel || 1) > H.level ? lvLine(x.minLevel) : null });
+        out.push({ key: 'g:' + id, id, kind: 'gear', name: x.name, desc: x.desc, icon: iconFor(id), rarity: x.rarity, slot: 'shield', price: [coin(gearPrice(x))], owned: H.gearOwned.includes(id), min: x.minLevel || 1, note: (x.minLevel || 1) > (H.gateLevel ?? H.level) ? lvLine(x.minLevel) : null });
       }
     } else if (role === 'weaponsmith') {
       // this week's rack: five weapons forged around the town's level, honed to fine; the same all day in a town
@@ -316,26 +316,26 @@ export class Shops {
       for (const id of ids) {
         const w = WEAPONS[id];
         out.push({ key: 'w:' + id, id, kind: 'weapon', name: w.name, desc: L(`נזק ${w.dmg}, מהירות ${w.speed}, טווח ${w.reach}, רמה ${w.ilvl}.`, `Damage ${w.dmg}, speed ${w.speed}, reach ${w.reach}, level ${w.ilvl}.`),
-          icon: iconFor(id), rarity: w.rarity, style: w.style, price: [coin(drachmaPrice(w.ilvl, { grade: w.grade | 0 }))], owned: H.weapons.includes(id), min: w.minLevel, note: w.minLevel > H.level ? lvLine(w.minLevel) : null });
+          icon: iconFor(id), rarity: w.rarity, style: w.style, price: [coin(drachmaPrice(w.ilvl, { grade: w.grade | 0 }))], owned: H.weapons.includes(id), min: w.minLevel, note: w.minLevel > (H.gateLevel ?? H.level) ? lvLine(w.minLevel) : null });
       }
       // round 23 (Roy: "in the weapon shop she buys the shield too"): the shields of the town's level and a little above
       // (weapons.js SHIELD_GEAR, buckler to tower); the legendary ones only from the wandering traders, her own never
       for (const id of catalogNear(lv, (c) => c === 'shield')) {
         const x = GEAR[id];
-        out.push({ key: 'g:' + id, id, kind: 'gear', name: x.name, desc: x.desc, icon: iconFor(id), rarity: x.rarity, slot: 'shield', price: [coin(gearPrice(x))], owned: H.gearOwned.includes(id), min: x.minLevel || 1, note: (x.minLevel || 1) > H.level ? lvLine(x.minLevel) : null });
+        out.push({ key: 'g:' + id, id, kind: 'gear', name: x.name, desc: x.desc, icon: iconFor(id), rarity: x.rarity, slot: 'shield', price: [coin(gearPrice(x))], owned: H.gearOwned.includes(id), min: x.minLevel || 1, note: (x.minLevel || 1) > (H.gateLevel ?? H.level) ? lvLine(x.minLevel) : null });
       }
     } else if (role === 'armourer') {
       // the gear of the town's level and a little above, helm to boots
       for (const x of catalogNear(lv, (c) => c !== 'shield' && !isWeaponType(c)).map((id) => GEAR[id])) { // (shields hang in the weaponsmith's)
         out.push({ key: 'g:' + x.id, id: x.id, kind: 'gear', name: x.name, desc: x.desc, icon: iconFor(x.id), rarity: x.rarity, slot: x.slot,
           price: [coin(gearPrice(x))], owned: H.gearOwned.includes(x.id), min: x.minLevel || 1,
-          note: (x.minLevel || 1) > H.level ? lvLine(x.minLevel) : null });
+          note: (x.minLevel || 1) > (H.gateLevel ?? H.level) ? lvLine(x.minLevel) : null });
       }
       out.sort((a, b) => (SLOT_ORDER[a.slot] ?? 9) - (SLOT_ORDER[b.slot] ?? 9) || a.min - b.min);
       // Roy 03.12 (campaign only, campgear.js: "sell the relevant sets conveniently across the map"): every armourer sells the
       // campaign's shop sets of the last three chapters she reached, whole (helm, armour, boots), at the head of the list
       if (g.campGear) out.unshift(...g.campGear.shopSets().flatMap(({ s, pieces }) => pieces.map((id) => { const x = GEAR[id];
-        return { key: 'g:' + id, id, kind: 'gear', name: x.name, desc: x.desc, icon: iconFor(id), rarity: x.rarity, slot: x.slot, price: [coin(g.campGear.priceOf(s, true))], owned: H.gearOwned.includes(id), min: x.minLevel || 1, note: (x.minLevel || 1) > H.level ? lvLine(x.minLevel) : null }; })));
+        return { key: 'g:' + id, id, kind: 'gear', name: x.name, desc: x.desc, icon: iconFor(id), rarity: x.rarity, slot: x.slot, price: [coin(g.campGear.priceOf(s, true))], owned: H.gearOwned.includes(id), min: x.minLevel || 1, note: (x.minLevel || 1) > (H.gateLevel ?? H.level) ? lvLine(x.minLevel) : null }; })));
     } else if (role === 'trader') {
       // named weapons and fine gear from the far places, and skills the temples near here don't teach yet
       // round 28: the only shop that sells Epic and Legendary, for relics, items of about V's level (a rack that changes every
@@ -348,12 +348,12 @@ export class Shops {
       const pickG = (arr, n) => { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rS() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a.slice(0, n); };
       for (const x0 of pickG(named, 2)) { const gr = rS() < .3 ? 2 : 1, id = withGrade(x0.id, gr), w = WEAPONS[id];
         out.push({ key: 'w:' + id, id, kind: 'weapon', name: w.name, desc: w.desc, icon: iconFor(id), rarity: w.rarity, style: w.style,
-          price: [relic(relicPrice(gr))], owned: H.weapons.includes(id), min: w.minLevel || 1, note: (w.minLevel || 1) > H.level ? lvLine(w.minLevel) : null }); }
+          price: [relic(relicPrice(gr))], owned: H.weapons.includes(id), min: w.minLevel || 1, note: (w.minLevel || 1) > (H.gateLevel ?? H.level) ? lvLine(w.minLevel) : null }); }
       for (const x0 of pickG(gear, 2)) { const gr = rS() < .3 ? 2 : 1, id = withGrade(x0.id, gr), x = GEAR[id];
         out.push({ key: 'g:' + id, id, kind: 'gear', name: x.name, desc: x.desc, icon: iconFor(id), rarity: x.rarity, slot: x.slot,
-          price: [relic(relicPrice(gr))], owned: H.gearOwned.includes(id), min: x.minLevel || 1, note: (x.minLevel || 1) > H.level ? lvLine(x.minLevel) : null }); }
+          price: [relic(relicPrice(gr))], owned: H.gearOwned.includes(id), min: x.minLevel || 1, note: (x.minLevel || 1) > (H.gateLevel ?? H.level) ? lvLine(x.minLevel) : null }); }
       for (const s of pickG(skills, 1)) out.push({ key: 's:' + s.id, id: s.id, kind: 'skill', name: s.name, desc: s.desc, icon: iconFor(s.id), rarity: 'epic',
-        price: [relic(6)], owned: H.skills.includes(s.id), min: s.unlock || 1, note: (s.unlock || 1) > H.level ? lvLine(s.unlock) : null });
+        price: [relic(6)], owned: H.skills.includes(s.id), min: s.unlock || 1, note: (s.unlock || 1) > (H.gateLevel ?? H.level) ? lvLine(s.unlock) : null });
       // a forged Epic weapon at V's own level (not in the campaign: Roy 03.12, its own weapons only)
       if (!g.campGear) {
       const hid = npc.heroic && npc.heroicLv === H.level ? npc.heroic : withGrade(rollWeapon(H.level, rS), 1);
@@ -370,7 +370,8 @@ export class Shops {
     // (the "From level N" note says when); noLocks: the MAX code (cheats.js)
     // shop174 (Roy 14.11): weapons and gear are sold whatever her level (markLevelReq marks them); skills and the draughts' tiers keep their level
     // (potions178, Roy 15.11: the draughts no longer do: they carry no gate)
-    const lvOk = (o) => H.noLocks || (o.min || 1) <= H.level || (!o.gate && o.kind !== 'skill');
+    const lvOk = (o) => H.noLocks || (o.min || 1) <= (H.gateLevel ?? H.level) || // (gateLevel: rpg.js, the campaign's story over opens every gate)
+      (!o.gate && o.kind !== 'skill');
     for (const o of out) o.can = (!o.owned || o.kind === 'weapon' || o.kind === 'gear') && o.price.every((c) => H.count(c.id) >= c.n) && lvOk(o) && !(o.needs || []).some((r) => !H.skills.includes(r));
     for (const o of out) fixOfferName(o);
     markLevelReq(H, out);
@@ -413,7 +414,7 @@ export class Shops {
     if (BUYS_HUNT.has(role)) { const n = this.huntList(this.townLevel(npc)).reduce((a, e) => a + e.n * e.each, 0); sell = { n, text: L(`למכור את השלל (${n} דרכמות)`, `Sell the hunt (${n} drachmas)`, `Vender el botín (${n} dracmas)`) }; }
     // Roy 20.11: the rotating stock after the merchant's own list; rot: when the window ends (ui.js shows the time left)
     const offers = this.stock(npc), now = this.now(), win = windowOf(now), rot = this.rotating(npc, win);
-    return { level: H.level, who: npc.key, title: SHOP_TITLE[role], intro: horse ? INTRO_HORSE : INTRO[role], wallet, offers: rot.length ? [...offers, ...rot] : offers, sell,
+    return { level: H.gateLevel ?? H.level, who: npc.key, title: SHOP_TITLE[role], intro: horse ? INTRO_HORSE : INTRO[role], wallet, offers: rot.length ? [...offers, ...rot] : offers, sell,
       ...(rot.length ? { rot: { win, left: Math.max(0, windowEnd(win) - now) } } : {}) };
   }
   // ------------------------------------------------------------ the rotating stock (Roy 20.11, shopstock.js)
