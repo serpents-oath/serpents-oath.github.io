@@ -273,8 +273,8 @@ export class Shops {
       // three or four skills of the region's grade and the next (see templeBook)
       // Roy 27.11 (item 10, CAMPAIGN ONLY): the temples teach the campaign's v4 lessons (campv4data.js LESSONS) up to six levels over
       // her level or the town's, in place of the old book and the Path of Ascent; online (no g.campOld) is as before
-      const camp = !!g.campOld;
-      const pool = camp ? LESSONS.filter(([id, l]) => SKILLS[id] && (SKILLS[id].unlock || l) <= Math.max(H.level, lv) + 6) // (Roy 05.12: unlock = the power of the skill's chapter, campv4.js)
+      const camp = !!(g.campOld || g.divine); // (Roy 05.12: Divine Paths, js/divine/: no skill is sold in the campaign; every skill comes by a chapter or a draft pick)
+      const pool = g.divine ? [] : camp ? LESSONS.filter(([id, l]) => SKILLS[id] && (SKILLS[id].unlock || l) <= Math.max(H.level, lv) + 6) // (Roy 05.12: unlock = the power of the skill's chapter, campv4.js)
        .map(([id]) => SKILLS[id])
         : templeBook().get(npc.place) || templePool(lv, npc.place).slice(0, 3 + (seed % 2));
       for (const s of pool) {
@@ -344,7 +344,7 @@ export class Shops {
       const near = (x) => (x.minLevel || 1) <= H.level + 4 && (x.minLevel || 1) >= H.level - 8;
       const named = g.campGear ? [] : catalogNear(H.level, isWeaponType, 8).map((id) => WEAPONS[id]).filter(near); // (Roy 03.12: the campaign sells only its own weapons, campgear.js)
       const gear = catalogNear(H.level, (c) => !isWeaponType(c), 8).map((id) => GEAR[id]).filter(near);
-      const skills = g.campOld ? [] : Object.values(SKILLS).filter((s) => teachable(s) && !s.templeOnly && (s.unlock || 1) > lv + 3); // (Roy 27.11: in the campaign the temples alone teach, campv4data.js) // round 23: Pegasus' Bound is a temple's to teach
+      const skills = g.campOld || g.divine ? [] : Object.values(SKILLS).filter((s) => teachable(s) && !s.templeOnly && (s.unlock || 1) > lv + 3); // (Roy 27.11: in the campaign the temples alone teach, campv4data.js) // round 23: Pegasus' Bound is a temple's to teach
       const pickG = (arr, n) => { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rS() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a.slice(0, n); };
       for (const x0 of pickG(named, 2)) { const gr = rS() < .3 ? 2 : 1, id = withGrade(x0.id, gr), w = WEAPONS[id];
         out.push({ key: 'w:' + id, id, kind: 'weapon', name: w.name, desc: w.desc, icon: iconFor(id), rarity: w.rarity, style: w.style,

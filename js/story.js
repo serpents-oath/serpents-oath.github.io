@@ -1071,6 +1071,7 @@ export class Story {
       const i = CHAPTERS.indexOf(this.ch), fn = this[this.ch] || (i > 4 ? (S) => this.campaign(S, g, i) : null);
       if (!fn) return;
       await fn.call(this, this.S, g);
+      await g.divine?.chapterDone?.(i); // Roy 05.12 (campaign only, js/divine/runtime.js): the chapter's reward skill, then the next pick, before the story goes on
       g.stage = Math.max(g.stage, Math.min(i, 4)); // chapters finished after the prologue (chapters 5-20 follow the hero's level: the wild's story floor stays chapter 4's)
       if (i + 1 >= CHAPTERS.length) return;
       this.ch = CHAPTERS[i + 1]; g.autosave();
