@@ -30,6 +30,11 @@
 //          monster_drop    a regular monster she fells, once she is in that chapter or past it: 4% (an elite 20%), certain by the 30th
 //          boss_drop       the chapter's boss (5-20: campaign/chapter.js C.boss ends; 1-4: any boss she fells from that chapter on)
 //          caves           a cave chest pays a monster-drop weapon of a reached chapter she lacks (30%); the Mimic's cave always does
+// SIDE     Roy 05.12 (side quests, sidequests.js): data.js X, the side quests' own pieces (5 weapons X.W, 10 capes X.C, 1 helmet
+//          X.P), registered like the rest (attuned, src 'side': never in a shop, drop or chest pool; campGear.W stays the 60). A
+//          weapon sits at its chapter's reward rank but one rarity under it (the story's reward stays stronger); a cape (back slot)
+//          or the helmet at the chapter's shop set rank. A Heroes' Trial cape (tiers) is registered in three grades (sideId:
+//          _E Epic, _L Legendary) for the save's difficulty tier. Capes are modelled by campgear/capes.js (gear_capes.js cut).
 // ONLINE   untouched: nothing here runs there and every hook it sets is null online (drops.js, shops.js, passives.js, catalog.js).
 // Cost (PERFORMANCE_RULES.md): no per-frame work but one compare (the roll / guard clock); the sources poll at 2 Hz on integers and
 // sets; models are cut from the existing kits (one material set per item, batched like every weapon), icons are baked data URLs.
@@ -41,7 +46,8 @@ import { drachmaPrice, setCampArms } from './drops.js';
 import { CAMP as PASS } from './passives.js';
 import { bless } from './skillbook.js';
 import { PLACES } from './terrain.js';
-import { W as WD, S as SD } from './campgear/data.js';
+import { W as WD, S as SD, X as XD } from './campgear/data.js';
+import { capeBuilder } from './campgear/capes.js'; // (Roy 05.12: the side quests' capes)
 import { ICONS } from './campgear/icons.js';
 
 // ---------------------------------------------------------------------------------------------- the numbers (campgear E)
@@ -77,7 +83,8 @@ const FX = { strike: L('משחררת מכה נוספת', 'releases an extra stri
   haste: L('מאיצה את צעדייך לרגע', 'quickens your step a moment'), ward: L('מקטינה לרגע את הנזק שתספגי', 'softens the next blows you take'), bleed: L('פותחת פצע מדמם', 'opens a bleeding wound') };
 const SRC_TX = { chapter_reward: (ch) => L(`פרס סיום פרק ${ch}`, `Reward for finishing chapter ${ch}`), shop: (ch) => L(`נמכר אצל הנפחים מפרק ${ch}`, `Sold by the weaponsmiths from chapter ${ch}`),
   quest: (ch) => L(`פרס משימת צד של פרק ${ch}`, `A side errand's reward in chapter ${ch}`), monster_drop: (ch) => L(`נופל ממפלצות ובמערות מפרק ${ch}`, `Dropped by monsters and found in caves from chapter ${ch}`),
-  boss_drop: (ch) => L(`שלל הבוס של פרק ${ch}`, `The spoils of chapter ${ch}'s boss`) };
+  boss_drop: (ch) => L(`שלל הבוס של פרק ${ch}`, `The spoils of chapter ${ch}'s boss`),
+  side: (ch) => L(ch >= 20 ? 'פרס משימת רשות אחרי פרק 20' : `פרס משימת רשות אחרי פרק ${ch - 1}`, ch >= 20 ? 'An optional story quest after chapter 20' : `An optional story quest after chapter ${ch - 1}`) }; // (Roy 05.12: the side quests, js/sidequests.js)
 const SET_SRC_TX = { ...SRC_TX, shop: (ch) => L(`נמכר אצל השריונאים מפרק ${ch}`, `Sold by the armourers from chapter ${ch}`), monster_drop: (ch) => L(`נופל ממפלצות מפרק ${ch}`, `Dropped by monsters from chapter ${ch}`) };
 const BONUS_TX = { atk: ['נזק', 'damage'], stagger: ['נזק במכות כבדות', 'heavy-blow damage'], def: ['הגנה', 'defense'], guardDr: ['פחות נזק נספג', 'less damage taken'], move: ['מהירות תנועה', 'move speed'],
   dodgeRec: ['מהירות אחרי גלגול', 'speed after a roll'], regen: ['התחדשות חיים', 'life regeneration'], healIn: ['ריפוי שמתקבל', 'healing received'], crit: ['סיכוי קריטי', 'crit chance'],
@@ -116,6 +123,28 @@ function pieceRecord(s, [suf, cat, slot]) {
     name: L(`${s.he}: ${{ HELMET: 'קסדה', ARMOR: 'שריון', BOOTS: 'מגפיים' }[suf]}`, `${s.en.replace(/ Set$/, '')} ${{ HELMET: 'Helm', ARMOR: 'Armor', BOOTS: 'Boots' }[suf]}`),
     desc: L(`חלק מ${s.he} (פרק ${s.ch}). ${setText(s).he}`, `A piece of the ${s.en} (chapter ${s.ch}). ${setText(s).en}`), source: SET_SRC_TX[s.src](s.ch) };
   Object.defineProperty(x, 'bonus', { enumerable: true, get: () => { const lv = Math.max(s.lvl, heroL()); if (cache.L !== lv) { const st = itemStats({ cat }, lv, 'normal'); cache.L = lv; cache.b = {}; if (st.defense) cache.b.guard = st.defense * K; if (st.hp) cache.b.hp = Math.round(st.hp * K); if (st.power) cache.b.power = st.power * K; if (st.move) cache.b.speed = st.move * K; if (st.crit) cache.b.crit = st.crit * K; if (st.atkSpeed) cache.b.atkSpeed = st.atkSpeed * K; } return cache.b; } });
+  return x;
+}
+// Roy 05.12 (side quests): a side quest's cape or single piece (data.js X.C / X.P). Attuned like a set piece (a Normal catalog piece of
+// its slot at her level, never under its own chapter's), x its chapter's place on the ladder (the chapter's shop set's rank, so it is no
+// stronger than what that chapter sells), plus its own perk (catalog.js itemStats perk: a cape's small extra). A Heroes' Trial cape
+// (tiers) is made in three grades, ids <id>, <id>_E, <id>_L (sidequests.js picks one by the save's difficulty tier: N5).
+const GRADE_SUF = ['', '_E', '_L'], GRADE_RAR = ['normal', 'epic', 'legendary'], GRADE_OLD = ['rare', 'epic', 'legendary'];
+export const sideId = (id, gr = 0) => id + GRADE_SUF[gr | 0];
+const SLOT_OF = { wings: 'back', helmet: 'head' }, SLOT_HE = { wings: 'גלימה', helmet: 'כובע' }, SLOT_EN = { wings: 'A cape', helmet: 'A hat' };
+function sideRecord(d, cat, gr) {
+  const id = sideId(d.id, gr), K = ARM_TIER.base + ARM_TIER.span * d.rank, def = { cat, tilt: d.tilt || {}, perk: d.perk ? { [d.perk]: 1 } : null }, cache = { L: -1 };
+  const x = { id, slot: SLOT_OF[cat], camGear: true, camFind: true, camSide: d.id, base: id, model: id, baseId: id, grade: gr, rarity: GRADE_OLD[gr], origin: GRADE_OLD[gr], minLevel: d.lvl, ilvl: d.lvl,
+    color: d.pal[0], tint: null, affixes: [], authBonus: {}, chapter: d.ch, name: L(d.he, d.en),
+    desc: L(`${SLOT_HE[cat]} ממשימת רשות של הסיפור.`, `${SLOT_EN[cat]} from an optional story quest.`), source: SRC_TX.side(d.ch) };
+  Object.defineProperty(x, 'bonus', { enumerable: true, get: () => {
+    const lv = Math.max(d.lvl, heroL()); if (cache.L === lv) return cache.b;
+    const st = itemStats(def, lv, GRADE_RAR[gr]), b = {}; cache.L = lv; cache.b = b;
+    if (st.defense) b.guard = st.defense * K; if (st.hp) b.hp = Math.round(st.hp * K); if (st.power) b.power = st.power * K; if (st.crit) b.crit = st.crit * K;
+    if (st.atkSpeed) b.atkSpeed = st.atkSpeed * K; if (st.move) b.speed = st.move * K; if (st.block) b.block = st.block * K;
+    for (const [k, v] of Object.entries(st.extra)) b[k] = (b[k] || 0) + v;
+    return b;
+  } });
   return x;
 }
 export function setText(s) {
@@ -192,10 +221,25 @@ export function installCampGear(g) {
     // set icons are emblems (the package): the pieces are drawn from their own models by iconFor; the emblem marks the set's rows
   }
   for (const s of SD) { const u = ICONS[s.art]; if (u) EXTRA_ICONS[s.id] = Object.assign(() => u, { baked: true }); }
+  // Roy 05.12 (side quests, js/sidequests.js): their named rewards, the same way (data.js X: weapons, capes, single pieces)
+  for (const d of XD.W) {
+    Object.defineProperty(WEAPONS, d.id, { value: weaponRecord(d), enumerable: false, configurable: true, writable: true });
+    HEIRLOOMS[d.id] = { cat: d.cat, family: null }; KIT.BUILD[d.id] = weaponBuilder(d); KIT.PXACC[d.id] = d.pal[1];
+  }
+  for (const d of XD.C) for (const gr of d.tiers ? [0, 1, 2] : [0]) {
+    const x = sideRecord(d, 'wings', gr);
+    Object.defineProperty(GEAR, x.id, { value: x, enumerable: false, configurable: true, writable: true });
+    HEIRLOOMS[x.id] = { cat: 'wings' }; KIT.GEAR_BUILD[x.id] = capeBuilder(d); KIT.PXACC[x.id] = d.pal[3];
+  }
+  for (const d of XD.P) {
+    const x = sideRecord(d, d.slot, 0);
+    Object.defineProperty(GEAR, x.id, { value: x, enumerable: false, configurable: true, writable: true });
+    HEIRLOOMS[x.id] = { cat: d.slot }; KIT.GEAR_BUILD[x.id] = pieceBuilder(d, d.slot); KIT.PXACC[x.id] = d.pal[1];
+  }
   setEquipHook(equipHook);
   setCampArms({ chest: chestArms });
   Object.assign(PASS, { pre: passPre, post: passPost, hurt: passHurt, critAdd: passCrit, onKill });
-  const api = g.campGear = { W: WD, S: SD, WBY, SBY, isCam, setOf, tierK, TIER, CHANCE, QUEST_SRC, setText, state: () => g.flags?.cg || null,
+  const api = g.campGear = { W: WD, S: SD, X: XD, sideId, WBY, SBY, isCam, setOf, tierK, TIER, CHANCE, QUEST_SRC, setText, state: () => g.flags?.cg || null,
     shopWeapons, shopSets, chapter, reached, owned, grant, poll, bossDone, onKill, probeList, wornSets, priceOf, mimicCave: () => mimicC, log: [] };
   g.updaters?.push?.({ fn: tick });
   return api;
