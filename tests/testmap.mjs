@@ -11,7 +11,8 @@ export const MAP = [
   // campaign difficulty (Roy 03.12)
   [/^js\/(campdiff|campaign\/cbvariants|campaign\/cboss|save|home|entities|projectiles|boss|isle_foes|ferry)\.js$|^style\.css$/, ['difficulty']],
   // campaign time to kill and levels along the story (Roy 04.12)
-  [/^js\/(campttk|monsterdb|campaign\/chapter|campaign\/ch\d\d|campgear\/data|campgear)\.js$|^tools\/campgear_data\.mjs$/, ['camp_ttk2', 'campgear_ttk']],
+  [/^js\/(campttk|monsterdb|campaign\/chapter|campaign\/ch\d\d|campgear\/data|campgear)\.js$|^tools\/campgear_data\.mjs$/, ['camp_ttk2', 'campgear_ttk', 'camp_nolevels']],
+  [/^js\/(reqword|campv4|skillrules)\.js$/, ['camp_nolevels']], // Roy 05.12: no levels in the campaign
   // online: jobs
   [/^js\/online\/(jobs[a-z]*|jobt1[a-z]*|jobskills|jobtree[a-z]*|jobarms|jobcast|jobmodels|jobswitch)\.js$/, ['jobs_core', 'jobs_synergy', 'jobs_stats']],
   [/^js\/online\/jobs\/(warrior|lessons_t345_war)/, ['jobs_warrior']],

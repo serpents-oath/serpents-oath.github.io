@@ -19,6 +19,7 @@ import { L } from './text.js';
 import { t } from './i18n.js';
 import { regionLevel, isManaPotion } from './rpg.js';
 import { isOnline } from './mode.js'; // BETA ONLINE: shops sell nothing past level 100 (townLevel)
+import { reqWord } from './reqword.js'; // Roy 05.12 (campaign only): a level reads as the chapter that opens it
 import { WEAPONS, ITEMS, SKILLS, GEAR, ULTS, SHIELD_NAMES, SHIELD_GEAR, iconFor, rollWeapon, forgedWeapon, withGrade, itemLevel, itemOf, fixOfferName, heroicOnly, HEIRLOOM_IDS } from './weapons.js';
 import { gradeIndex } from './progress.js';
 import { price as potionCost, stockFor as potionStock, serverKnows as potionsKnown } from './potions.js';
@@ -85,11 +86,11 @@ function catalogNear(lv, catOk, below = 12) {
 const SLOT_ORDER = { head: 0, neck: 1, body: 2, feet: 3, shield: 4, back: 5 };
 // round 28: price by the item's level and grade (drops.js); the smiths sell Normal grade only
 const gearPrice = (x) => drachmaPrice(itemLevel(x), { gear: true, grade: gradeIndex(x.rarity) });
-const lvLine = (n) => L(`החל מרמה ${n}`, `From level ${n}`);
+const lvLine = (n) => reqWord(n) || L(`החל מרמה ${n}`, `From level ${n}`); // (Roy 05.12: the campaign names the chapter: reqword.js)
 // a temple teaches only what nobody hands out: no story gift (a god, a priestess, Hades), no quest reward, no ultimate
 const teachable = (s) => !s.catalog && (s.shopUlt || (!s.ult && !ULTS.includes(s.id))) && !s.gift && !QUESTS.some((q) => q.reward?.skill === s.id); // (round 31: Hera's Blessing, an ultimate the temples teach)
 // a skill costs thirty times what it used to, so it grows with the grade it unlocks at (2,500 to 20,000 drachmas)
-const skillCost = (s) => TEMPLE_PRICE(s.unlock); // (v31: one rule, shared with the Path of Ascent, skillcat.js)
+const skillCost = (s) => TEMPLE_PRICE(s.priceLvl ?? s.unlock); // (priceLvl: a campaign skill's price stays its old level's, Roy 05.12: campv4.js) // (v31: one rule, shared with the Path of Ascent, skillcat.js)
 // what a temple could teach: the region's grade and the next; the far, dangerous towns (level 15+) reach one grade further
 const templePool = (lv, place) => { const gr = gradeOf(lv), far = lv >= 15;
   return Object.values(SKILLS).filter((s) => teachable(s) && s.grade >= gr && s.grade <= gr + (far ? 2 : 1) && (s.unlock || 1) <= lv + (far ? 12 : 6))
@@ -273,7 +274,8 @@ export class Shops {
       // Roy 27.11 (item 10, CAMPAIGN ONLY): the temples teach the campaign's v4 lessons (campv4data.js LESSONS) up to six levels over
       // her level or the town's, in place of the old book and the Path of Ascent; online (no g.campOld) is as before
       const camp = !!g.campOld;
-      const pool = camp ? LESSONS.filter(([id, l]) => SKILLS[id] && l <= Math.max(H.level, lv) + 6).map(([id]) => SKILLS[id])
+      const pool = camp ? LESSONS.filter(([id, l]) => SKILLS[id] && (SKILLS[id].unlock || l) <= Math.max(H.level, lv) + 6) // (Roy 05.12: unlock = the power of the skill's chapter, campv4.js)
+       .map(([id]) => SKILLS[id])
         : templeBook().get(npc.place) || templePool(lv, npc.place).slice(0, 3 + (seed % 2));
       for (const s of pool) {
         const own = H.skills.includes(s.id), cost = skillCost(s);

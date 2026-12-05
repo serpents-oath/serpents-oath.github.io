@@ -144,3 +144,18 @@ Roy: "about 5-7 blows for a monster of the character's level; a boss 5-10 minute
   overworld's story floor past chapter 4 is the same; chapters 1-4 hold the Valley of Heroes / Acheron wild to 5 / 7 / 10 / 12 while
   the story is there. Campaign items of chapters 5-20 require that floor (`tools/campgear_data.mjs`).
 
+## No levels in the campaign (Roy 05.12, CAMPAIGN ONLY; `js/campttk.js`, `js/reqword.js`)
+Roy: "drop the levels in the campaign; every chapter she grows a little stronger and the weapon she gets is better than the one
+before; buyable weapons and sets open after a chapter, not a level; keep the monsters' levels."
+- Val shows no level and gains no EXP (`main.js giveExp` returns in the campaign; the HUD's level badge and EXP bar, the character
+  sheet's level, the save cards' level, quest EXP chips: hidden). Inside, `H.level` = `POWER[chapter she is in]`:
+  prologue 1, chapters 1-4 3 / 5 / 8 / 10, then 11 .. 26 (one a chapter). `syncPower` sets it at 2 Hz (not with `?lvl=` or MAX).
+- Every level gate N reads as the first chapter whose power reaches N ("Unlocks after chapter N-1", `reqText`): the campaign weapons
+  and sets require `POWER[their chapter]` (`campgear/data.js lvl`), the skills open by `skillChapter` (levels 10-36 spread over
+  chapters 4-20, same order; their power and price stay by their old level), town quests by their level's chapter.
+- Older saves: level = the chapter's power; a higher old level is kept as `legacyLevel` (`rpg.js` canWield / canWear), so owned gear stays usable.
+- Monsters keep their levels: chapter foes at her power + 1 (`floorFor` = the chapter's power), the boss +1, the last judge +2.
+- Paired short blades x `CAT_DPS` 1.14 (`campgear.js`) so each chapter's weapon does more damage a second than the last.
+- `BOSS_K` refitted (HERO: Kampe 5, Echo 5.5, chapters 5-19 6 -> 9.5, the last judge 20 min); TITAN's chapter bosses x
+  `TITAN_BOSS` .56 (the last judge about 25 min, every boss about 1.25x HERO). DEMIGOD unchanged.
+

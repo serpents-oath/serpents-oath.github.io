@@ -8,6 +8,10 @@
 //   B. every chapter boss at the level the story makes it for her expected level: its HP as spawned, her damage a second by a
 //      stated fight model (below), the fight's length, and her survival margin
 //   C. the monsters' level at each place the story sends her, chapter by chapter, against her expected level
+// Roy 05.12 (no levels in the campaign): her level is her chapter's hidden power (campttk.js POWER); the levels below are that
+//   power (chapters 1-4: 3 / 5 / 8 / 10 as the story alone took her; 5-20: 11 .. 26), her skills those whose chapter she reached
+//   (campv4.js lockLvl = skillGate), and D. the per-chapter table: her power, health, the weapon she holds (the reward of the chapter
+//   before) and its damage, the TITAN boss factor (campttk.js TITAN_BOSS: the last judge about 25 minutes)
 //   PORT=9884 node tests/camp_ttk2.mjs        prints the tables (JSON lines) and checks the targets when CHECK=1
 //   ROOTDIR=<other checkout>                  measures another tree (the master baseline: before)
 // THE FIGHT MODEL (stated, not measured play): she swings at a boss half the fight (UPTIME .5: the rest is reading tells, rolling,
@@ -46,7 +50,7 @@ const R = await page.evaluate(async () => {
   const foe = (type, lvl, o = {}) => { const e = g.spawnEnemy(type, p.pos.x + 40, p.pos.z + 40, { level: lvl, night: false, spawnFx: false, frozen: true, ...o }); const r = { hp: e.maxHp, dmg: e.dmg }; kill(e); return r; };
   const hold = (wid, L) => { H.level = L; if (!H.weapons.includes(wid)) H.weapons.push(wid); H.weapon = wid; H._wK = null; p.equip?.(wid); H.hp = H.maxHp; return heroSheet(g); };
   // ---- A. regular monsters: the campaign weapons of the chapter she plays at that level
-  const PAR = { 1: 1, 6: 3, 10: 4, 14: 12, 16: 20, 20: 20, 27: 20, 36: 20 };
+  const PAR = TT?.powerFor ? Object.fromEntries([1, 3, 4, 6, 10, 14, 17, 20].map((c) => [TT.powerFor(c), c])) : { 1: 1, 6: 3, 10: 4, 14: 12, 16: 20, 20: 20, 27: 20, 36: 20 };
   for (const L of Object.keys(PAR).map(Number)) {
     for (const d of CG.W.filter((x) => x.ch === PAR[L])) {
       const S = hold(d.id, L), W = H.W, hit = (S.blowMin + S.blowMax) / 2 * meanW(W);
@@ -62,7 +66,7 @@ const R = await page.evaluate(async () => {
   // her expected level on the story path (story + the chapters' errands): tests/pacing_sim.mjs story-only 9 after ch3, 10 after ch4;
   // chapters 5-20 one over the chapter's floor (campttk.js floorFor), so a level a chapter or three
   // (the same player in both trees: the path is hers, not the code's)
-  const floorFor = TT?.floorFor || (() => 14), expL = (n) => 11 + Math.floor((n - 5) / 3);
+  const floorFor = TT?.floorFor || (() => 14), expL = TT?.powerFor || ((n) => 11 + Math.floor((n - 5) / 3));
   const BOSSES = [
     { ch: 3, type: 'kampe', name: 'Kampe', L: 8, lvl: PA.chapterFoe(2, 2), k: 1.1, wpn: 2, mul: 1.15, every: 3.5 },
     { ch: 4, type: 'isleEcho', name: 'Echo', L: 10, lvl: PA.chapterFoe(3, 2), wpn: 3, mul: 1, every: 3.5 },
@@ -79,11 +83,11 @@ const R = await page.evaluate(async () => {
     const e = g.spawnEnemy(B.type, p.pos.x + 60, p.pos.z + 60, { level: B.lvl, story: true, night: false, spawnFx: false, frozen: true });
     const hp = Math.round(e.maxHp * (B.k || 1)), dmg = e.dmg * (B.k || 1); kill(e);
     // her skills at this level
-    const sk = V4.ROSTER.filter((r) => r.lvl <= B.L && Math.max(10, r.lvl) <= B.L).map((r) => Wm.SKILLS[r.id]).filter((s) => s && s.cat && s.cat.budget > 0 && !s.heal && !s.mobility)
+    const sk = V4.ROSTER.filter((r) => (TT?.powerFor ? (Wm.SKILLS[r.id]?.lockLvl ?? 99) <= B.L : r.lvl <= B.L && Math.max(10, r.lvl) <= B.L)).map((r) => Wm.SKILLS[r.id]).filter((s) => s && s.cat && s.cat.budget > 0 && !s.heal && !s.mobility)
       .map((s) => ({ id: s.id, ult: !!s.ult, cost: Math.max(1, CS.costOf(s)), cd: Math.max(.5, s.cd || 1), per: s.cat.budget * RP.skillBase(W) * H.stats.power * s.cat.k * SR.dmgMulOf(s) * (s.ult ? .8 : 1) * (1 + S.critCh * (S.critX - 1)) * edge }));
     sk.sort((a, b) => b.per / b.cost - a.per / a.cost);
     const fight = (ctx) => {
-      const o = ctx ? ctx.out : 1, bHp = hp * (ctx ? ctx.hpK : 1), bIn = ctx ? ctx.inK.boss : 1, rate = ctx ? ctx.rate : 1;
+      const o = ctx ? ctx.out : 1, bHp = hp * (ctx ? ctx.hpK : 1) * (ctx?.id === 'titan' && TT?.TITAN_BOSS && TT.BOSS_K[B.type] ? TT.TITAN_BOSS : 1), /* (measured on HERO: TITAN's campaign boss factor, campttk.js hpK) */ bIn = ctx ? ctx.inK.boss : 1, rate = ctx ? ctx.rate : 1;
       const basic = S.dps * edge * o * UPTIME, blowsPerS = S.hits * UPTIME;
       const income = CS.staFightRate(B.L) + blowsPerS * CS.STA_HIT - ROLL / ROLL_EVERY; // stamina a second for skills
       // time T: solve bHp = T * (basic + skill(T)), skill(T) from pool + income*T spent greedily under the cooldowns
@@ -113,12 +117,24 @@ const R = await page.evaluate(async () => {
   for (let n = 5; n <= 20; n++) ROUTE.push([n, 4, expL(n), ['home', 'elaia', 'athenai', 'korinthos'], 'stage foes ' + (Math.max(floorFor(n), expL(n)) + 1) + ', boss ' + (Math.max(floorFor(n), expL(n)) + (n === 20 ? 2 : 1))]);
   for (const [ch, stage, L, places, story] of ROUTE) out.place.push({ ch, stage, herL: L, story, wild: Object.fromEntries(places.map((k) => [k, base(k, stage, ch)])) });
   if (TT) out.lock = [...CG.W, ...CG.S].filter((d) => d.ch >= 5 && d.lvl > TT.floorFor(d.ch)).map((d) => d.id + ':' + d.lvl); // (no chapter item over the chapter's floor)
+  // ---- D. Roy 05.12: chapter by chapter (her power, health, the weapon she holds: the reward of the chapter before, its blow)
+  if (TT?.powerFor) {
+    out.chap = []; out.gate = [...CG.W, ...CG.S].filter((d) => d.lvl !== TT.powerFor(d.ch)).map((d) => d.id);
+    for (let n = 0; n <= 20; n++) {
+      const P = TT.powerFor(n), wid = n >= 2 ? rewardOf(n - 1) : null; H.level = P; H._wK = null;
+      const S = wid ? hold(wid, P) : null, sk = Object.values(Wm.SKILLS).filter((s) => s.campV4 && s.lockLvl && TT.skillChapter(s.lvlWas ?? s.priceLvl ?? 10) === n);
+      out.chap.push({ ch: n, power: P, maxHp: Math.round(H.maxHp), power100: Math.round(H.stats.power * 100), weapon: wid, dmg: wid ? Wm.WEAPONS[wid].dmg : null, dps: S ? +S.dps.toFixed(1) : null,
+        opens: Object.values(Wm.SKILLS).filter((s) => s.campV4 && s.lockLvl === P && !(n > 0 && TT.powerFor(n - 1) === P)).map((s) => s.id) });
+    }
+    void 0;
+  }
   H.level = 10; H.weapon = 'village_spear'; H._wK = null;
   return out;
 });
 for (const r of R.reg) console.log('REG', JSON.stringify(r));
 for (const r of R.boss) console.log('BOSS', JSON.stringify(r));
 for (const r of R.place) console.log('PLACE', JSON.stringify(r));
+for (const r of R.chap || []) console.log('CHAP', JSON.stringify(r));
 // summary tables
 const med = (a) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.floor(s.length / 2)] : null; };
 console.log('\nblows for a regular monster of her level (skeleton; median / range of her chapter\'s 3 weapons), HERO / MORTAL / TITAN:');
@@ -142,6 +158,13 @@ if (CHECK) {
     ok(`ch${b.ch} ${b.boss}: survivable on HERO (>= 4 landed blows to fall, <= 1.2 potions a minute)`, b.hero.hitsToFall >= 4 && b.hero.potPerMin <= 1.2, `${b.hero.hitsToFall} hits, ${b.hero.potPerMin}/min`);
   }
   ok("chapters 5-20: no campaign weapon or set needs more than the chapter's floor (no story reward lockout)", R.lock && !R.lock.length, R.lock);
+  // Roy 05.12: no levels; she grows every chapter, each chapter's reward beats the one before, the shops open by chapter
+  ok('every campaign weapon and set requires exactly its chapter\'s power (a chapter gate)', R.gate && !R.gate.length, R.gate);
+  for (let i = 1; i < (R.chap || []).length; i++) { const a = R.chap[i - 1], b = R.chap[i];
+    ok(`ch${b.ch}: stronger than ch${a.ch} (power, health)`, b.power > a.power && b.maxHp > a.maxHp, `${a.power}/${a.maxHp} -> ${b.power}/${b.maxHp}`);
+    if (a.dps != null) ok(`ch${b.ch}: the weapon she holds does more damage a second than ch${a.ch}'s`, b.dps > a.dps, `${a.weapon} ${a.dps} -> ${b.weapon} ${b.dps}`); }
+  { const z = R.boss.find((b) => b.ch === 20); ok('TITAN: the last judge about 25 minutes (22-28)', z && z.titan.min >= 22 && z.titan.min <= 28, z?.titan.min);
+    for (const b of R.boss) ok(`ch${b.ch} ${b.boss}: TITAN about 1.25x HERO (1.05-1.5)`, b.titan.min / b.hero.min >= 1.05 && b.titan.min / b.hero.min <= 1.5, `${b.hero.min} / ${b.titan.min}`); }
   for (let i = 1; i < R.boss.length - 1; i++) ok(`ch${R.boss[i].ch} is not shorter than ch${R.boss[i - 1].ch} (later bosses longer)`, R.boss[i].hero.min >= R.boss[i - 1].hero.min - .3, `${R.boss[i - 1].hero.min} -> ${R.boss[i].hero.min}`);
   for (const r of R.place) for (const [k, v] of Object.entries(r.wild)) if ((r.ch < 5 && k !== 'noreturn') || k === 'home' || k === 'elaia') ok(`ch${r.ch} ${k}: the wild is at most 3 over her expected level ${r.herL}`, v == null || v <= r.herL + 3, v);
 }

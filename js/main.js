@@ -695,6 +695,7 @@ function readScroll() {
 }
 const EXP_RATE = .7; // the owner asked for levels to come 30% slower
 function giveExp(n, pos) {
+  if (g.noLevels) return; // Roy 05.12 (campaign only, campttk.js): no levels and no EXP in the campaign; her power follows the chapter
   const H = g.hero; const before = H.level;
   n = Math.max(1, Math.round(n * EXP_RATE * (1 + (H.stats.exp || 0)) * (g.expMult?.() || 1) * expBoost(H.level))); // (x2 while an EXP potion runs: exppotion.js; x1.5 up to level 10: pacing.js expBoost, Roy 2.11)
   const up = H.gainExp(n);
@@ -3338,6 +3339,7 @@ async function startGame(sv) {
   // Roy 27.11 (item 10, CAMPAIGN ONLY): the campaign's skills are v4 skills (campv4.js); registered before the hero is made so her
   // old ones turn into their successors as she loads (rpg.js setCampRemap). Never online.
   if (!isOnline()) setCampGrowth(true); // Roy 27.11 (item 13, campaign only): more strength with every level (rpg.js CAMP_GROWTH)
+  if (!isOnline()) ui.setNoLevels?.(true); // Roy 05.12 (campaign only): no level, EXP bar or level-up shown (ui.js; her power follows the chapter: campttk.js)
   if (!isOnline()) installCampTtk(g); // Roy 04.12 (campaign only): monsters' HP for 5-7 blows, bosses' for 5-10 / 20 minutes, the chapters' level floor (campttk.js)
   if (!isOnline()) { setCampNoMana(true); await installCampSta(g); ui.setCampSta?.(true); } // Roy 03.12 (campaign only): stamina instead of mana, no mana potions (campsta.js, rpg.js)
   if (!isOnline()) { try { (await import('./campweapons.js')).installCampWeapons(); } catch (e) { console.warn('campweapons', e); } } // Roy 27.11 (item 11, campaign only): the story's weapons, each a step over the last

@@ -18,7 +18,8 @@
 //  3. With no cooldown, a skill could be cast again before its own animation ended (a skill cuts into a skill, v31). A skill
 //     whose cooldown is 0 therefore waits castGap(s) after it is cast (its pose's length, at least CAST_GAP_MIN): the bar
 //     shows that wait as a short ring, the tooltip shows no cooldown line. Mana is what limits how often it is cast.
-// No imports: weapons.js, skillcat.js, skillcore.js, the tests and node read it as it is.
+// One import (reqword.js, itself import-free): weapons.js, skillcat.js, skillcore.js, the tests and node read it as it is.
+import { reqWord } from './reqword.js'; // Roy 05.12 (campaign only): a skill's level reads as the chapter that opens it
 export const FIRST_SKILL = 'charge';
 export const SKILL_MIN_LEVEL = 10;
 export const ATTACK_DMG_MUL = .8;
@@ -76,7 +77,7 @@ export const gcdExempt = (s) => { const k = skillClass(s); return k === 'basic' 
 // rule 1: the level a skill under 10 opens at now (Charge stays at 1; ultimates have their own levels)
 export const minLevelFor = (id, lvl) => (id === FIRST_SKILL || !(lvl < SKILL_MIN_LEVEL) ? lvl : SKILL_MIN_LEVEL);
 export const levelLocked = (s, level) => !!s?.lockLvl && (level | 0) < s.lockLvl;
-export const lockLvlText = (s) => { const n = s?.lockLvl || SKILL_MIN_LEVEL; return { he: `הכישור הזה נפתח ברמה ${n}`, en: `This skill opens at level ${n}`, es: `Esta habilidad se abre en el nivel ${n}` }; };
+export const lockLvlText = (s) => { const n = s?.lockLvl || SKILL_MIN_LEVEL; const w = reqWord(n); if (w) return w; /* (Roy 05.12: the campaign names the chapter: reqword.js) */ return { he: `הכישור הזה נפתח ברמה ${n}`, en: `This skill opens at level ${n}`, es: `Esta habilidad se abre en el nivel ${n}` }; };
 
 // the record's cooldown and damage, read through the rules. cdMul: the older rule (non-ultimate cooldowns x .8, Roy 30.10).
 // The numbers stay as written (a job's tier, a mastery, the online refresh set them as before); only reading applies the rule.

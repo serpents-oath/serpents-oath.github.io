@@ -2,6 +2,7 @@
 import { actionKey } from './keys.js';
 import { t, UI, NAMES } from './i18n.js';
 import { campSta, staPool } from './campsta.js';
+import { reqWord } from './reqword.js';
 
 export const L = (he, en, es) => (es == null ? { he, en } : { he, en, es }); // (es: BETA ONLINE's Spanish, where a line has one; without it t() falls back to English)
 const pct = (v) => Math.round(v * 100);
@@ -33,7 +34,7 @@ export const TX = {
   noMapHere: L('המקום הזה לא מופיע באף מפה.', "This place isn't on any map."),
   noTravelFight: L('אי אפשר לצאת למסע באמצע קרב.', "Can't travel mid-fight."),
   noTravelBoat: L('קודם רדי לחוף.', 'Get to shore first.'),
-  needLevel: (lvl) => L(`צריך רמה ${lvl} כדי להחזיק את זה.`, `You need level ${lvl} to wield this.`),
+  needLevel: (lvl) => reqWord(lvl) || L(`צריך רמה ${lvl} כדי להחזיק את זה.`, `You need level ${lvl} to wield this.`), // (Roy 05.12: the campaign names the chapter: reqword.js)
   helpDesktop: L(
     'WASD תנועה · קליק מכה · קליק ימני מגן · רווח גלגול\nQ E R F כישורים · 1/2 שיקויים · T לדבר / לרכוב / לעלות לסירה\nH לקרוא לסוס · M מפה · I תיק · גלגלת זום · Esc הפסקה',
     'WASD move · click strike · right-click shield · Space roll\nQ E R F skills · 1/2 potions · T talk / ride / board\nH call horse · M map · I satchel · wheel zoom · Esc pause'),

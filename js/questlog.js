@@ -25,6 +25,7 @@ import { actionKey } from './keys.js';
 import { makeDraggable, frontmost } from './winmgr.js';
 import { audio } from './audio.js';
 import { isOnline } from './mode.js';
+import { reqWord } from './reqword.js'; // Roy 05.12 (campaign only): a quest's level reads as the chapter that opens it
 
 const L = (he, en, es) => ({ he, en, es: es ?? en });
 export const QX = {
@@ -284,7 +285,7 @@ export function installQuestLog(g, ui) {
     const who = v.who ? t(v.who) : '', pl = v.place ? t(v.place) : '';
     return `${backBtn}<div class="qlkick">${tx(QX.avail)}${v.job ? ` · ${tx(QX.job)}` : ''}</div><h3 class="qltitle">${tx(q.title)}</h3>
       <p class="qlwhere">${K.ico('quest', 2)}<span>${esc(fmt(t(QX.start), { who: [who, pl].filter(Boolean).join(', ') || '?' }))}${v.far ? ` · <em dir="auto">${esc(v.far)}</em>` : ''}</span></p>
-      <p class="qllv">${K.ico('star', 2)}<span>${esc(fmt(t(QX.level), { n: q.lvl }))}</span></p>
+      <p class="qllv">${K.ico('star', 2)}<span>${esc(reqWord(q.lvl) ? t(reqWord(q.lvl)) : fmt(t(QX.level), { n: q.lvl }))}</span></p>
       ${q.offer ? `<p class="qloffer">${tx(q.offer)}</p>` : ''}
       <h4>${tx(QX.steps)}</h4>
       <ol class="qlsteps">${q.steps.map((s) => `<li class="next"><i aria-hidden="true"></i><span>${tx(s.k === 'return' ? L(`לחזור אל ${who}`, `Return to ${who}`, `Volver con ${who}`) : s.text)}</span>${s.n > 1 && (s.k === 'kill' || s.k === 'collect') ? `<em dir="ltr">0/${esc(s.n)}</em>` : ''}</li>`).join('')}</ol>
