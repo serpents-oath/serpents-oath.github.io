@@ -1297,7 +1297,7 @@ export class Quests {
       for (const q of Q) { // a delivery
         const s = this.step(q);
         if (s?.k === 'talk' && this.isWho(npc, s.who)) {
-          await S.say(s.face || npc.key, s.line); // (s.face: a side quest's story person, Roy 05.12 N1) this.take(s.take);
+          await S.say(s.face || npc.key, s.line); this.take(s.take); // (s.face: a side quest's story person, Roy 05.12 N1)
           for (const [id, n] of s.give || []) g.give(id, n);
           this.advance(q); return;
         }
