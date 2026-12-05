@@ -216,10 +216,11 @@ function owned(id) {
 // pay an item once: a weapon or a whole set (its three pieces); kind of message: 'reward' a chapter's, else a find
 function grant(id, why, at) {
   const st = S0(); if (st.got[id]) return false;
-  st.got[id] = 1;
   const ids = SBY.has(id) ? PIECES.map(([suf]) => `${id}_${suf}`) : [id];
+  if (!at && !fits(ids[0], ids.length)) { waitRoom(id); return false; } // (handed to her, not dropped: it waits for room, below)
+  st.got[id] = 1;
   for (const x of ids) { if (at && G.dropLoot) G.dropLoot(x, 1, at.x, at.z, true); else G.give?.(x, 1); }
-  G.campGear.log.push(`${why}:${id}`);
+  waiting.delete(id); G.campGear.log.push(`${why}:${id}`);
   G.autosave?.();
   return true;
 }
@@ -228,24 +229,42 @@ function grant(id, why, at) {
 function reward(ch, quiet = false) {
   const st = S0(); if (st.r[ch]) return null;
   const d = WD.find((w) => w.ch === ch && w.reward); if (!d) return null;
+  if (!fits(d.id, 1)) { waitRoom(d.id); return null; }
   st.r[ch] = 1; st.got[d.id] = 1;
   G.give?.(d.id, 1);
   if (!quiet) G.ui?.toast?.(t(L(`<b>פרס פרק ${ch}:</b> ${d.he}. נשק שגדל איתך.`, `<b>Chapter ${ch} reward:</b> ${d.en}. A weapon that grows with you.`)), 6500);
-  G.campGear.log.push('reward:' + d.id); G.autosave?.();
+  waiting.delete(d.id); G.campGear.log.push('reward:' + d.id); G.autosave?.();
   return d;
+}
+// cgverify (05.12): a full satchel tab. give() leaves what does not fit on the ground at her feet, and the ground is not saved, so a
+// reward paid into a full tab (flag first) was lost for good on the next reload (an older save with 48 weapons got its chapter rewards
+// on the ground). A reward or errand item handed to her now waits until the tab has room: not flagged, the 2 Hz poll pays it then;
+// she is told once a session which items wait. (Drops at a place, a monster's or a boss's, lie on the ground like any loot, as before.)
+const fits = (id, n) => !G.satchelFits || G.satchelFits(id, n);
+const waiting = new Set(); let waitT = -99;
+function waitRoom(id) {
+  if (waiting.has(id)) return; waiting.add(id);
+  if (G.time - waitT < 1) return; waitT = G.time ?? 0; // (one line for all that wait at once: the poll's next pass names them)
+  setTimeout(() => { const names = [...waiting].map((x) => WBY.get(x) || SBY.get(x)).filter(Boolean);
+    G.ui?.toast?.(t(L(`<b>מחכה לך כשיתפנה מקום בתרמיל:</b> ${names.map((d) => d.he).join(', ')}`, `<b>Waiting for room in your satchel:</b> ${names.map((d) => d.en).join(', ')}`)), 7000); }, 0);
 }
 const QUEST_ITEMS = [...WD, ...SD].filter((d) => !d.reward && d.src === 'quest'); // (the poll's list, made once: nothing allocated at 2 Hz)
 const chDone = (ch) => { const s = G.story; if (!s) return false; if (ch === 20) return s.done?.has?.('c20_stair') || s.done?.has?.('c20_end'); return chapter() > ch || s.done?.has?.(`c${ch}_end`); };
 const sideDone = (k) => !!G.story?.done?.has?.(k);
 const questDone = (q) => !!G.quests?.done?.has?.(q);
 // the sources the 2 Hz poll pays: chapter rewards, chapter side errands, chapters 1-4's town quests
+let seenHero = null;
 function poll() {
   if (!mimicC) markMimicCave();
   if (!G.hero || !G.story || !G.flags) return;
+  // cgverify (05.12): a save loads her worn pieces before G.hero is set, so their attuned numbers were first read at level 1 (each
+  // piece at its own required level) and catalog.js kept that sum until her equipment or level changed. Read again once she is here.
+  if (seenHero !== G.hero) { seenHero = G.hero; G.hero._eqK = null; G.hero._wK = null; }
   const st = S0();
   let due = 0; for (let ch = 1; ch <= 20; ch++) if (!st.r[ch] && chDone(ch)) due++;
   if (due) {
     const got = []; for (let ch = 1; ch <= 20; ch++) if (!st.r[ch] && chDone(ch)) { const d = reward(ch, due > 1); if (d) got.push(d); }
+    if (got.length === 1 && due > 1) G.ui?.toast?.(t(L(`<b>פרס פרק ${got[0].ch}:</b> ${got[0].he}. נשק שגדל איתך.`, `<b>Chapter ${got[0].ch} reward:</b> ${got[0].en}. A weapon that grows with you.`)), 6500); // (the others wait for room)
     if (got.length > 1) G.ui?.toast?.(t(L(`<b>פרסי הפרקים שעברת:</b> ${got.map((d) => d.he).join(', ')}. נשקים שגדלים איתך.`, `<b>Rewards of the chapters behind you:</b> ${got.map((d) => d.en).join(', ')}. Weapons that grow with you.`)), 8000);
   }
   for (const d of QUEST_ITEMS) {
