@@ -346,6 +346,10 @@ export function regionLevelAt(x, z) {
 export function nearestRegion(x, z) { let b = null, bd = Infinity; for (const R of regionList) { const p = PLACES[R.regionId], d = Math.hypot(x - p.x, z - p.z); if (d < bd) { bd = d; b = R; } } return b; }
 // the story floor keeps the early lands up with the story, and the land's own rise still shows above it
 export const storyFloorAt = (stage) => CHAPTER_LEVEL[Math.max(0, Math.min(CHAPTER_LEVEL.length - 1, stage | 0))];
+// Roy 04.12 (campaign only, campttk.js): past chapter 4 the floor is the chapter's own (10, rising to 15 by chapter 20), not 14; null: as above
+// and the story's own road (the Valley of Heroes, the Acheron) holds its wild near her level while chapters 1-4 send her along it
+let FLOOR_HOOK = null, CAP_HOOK = null;
+export function setStoryFloor(fn, cap) { FLOOR_HOOK = fn || null; CAP_HOOK = cap || null; }
 // BETA ONLINE (online/levels.js installOnlineLevels): the online world's own map in place of this one; null in the campaign
 let BASE_HOOK = null;
 export function setBaseLevel(fn) { BASE_HOOK = fn || null; }
@@ -353,8 +357,9 @@ export function setBaseLevel(fn) { BASE_HOOK = fn || null; }
 // city profile's level (7-15 at the doorstep, rising outward); never lowered; off with ?lvl51=0. Online BASE_HOOK is the online map (its monsters take the profile in bestiary.js)
 export function baseLevelAt(x, z, stage) {
   if (BASE_HOOK) return BASE_HOOK(x, z, stage);
-  const R = regionLevelAt(x, z), F = storyFloorAt(stage), b = Math.max(R, F + (R - 1) * .5);
-  return CP.lvl51On() ? CP.campaignLift(b, x, z) : b;
+  const R = regionLevelAt(x, z), F = FLOOR_HOOK ? FLOOR_HOOK(stage) : storyFloorAt(stage), b = Math.max(R, F + (R - 1) * .5);
+  const out = CP.lvl51On() ? CP.campaignLift(b, x, z) : b;
+  return CAP_HOOK ? Math.min(out, CAP_HOOK(x, z, stage, nearestRegion)) : out;
 }
 
 // ------------------------------------------------------------------ spawn tables

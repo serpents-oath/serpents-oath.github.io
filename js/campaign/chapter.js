@@ -3,7 +3,7 @@
 // The chapter's script gets a context C:
 //   C.g, C.S (the story API; whatever it waits for holds still while she is out of the stage), C.st (the stage), C.PT (its points),
 //   C.p (the player), C.story, C.done(id), C.beat(id, fn) (a saved step: a reload resumes at the first unfinished one),
-//   C.lv(off) (the chapter's foe level: follows the hero, never under chapter 4's), C.checkpoint('point'),
+//   C.lv(off) (the chapter's foe level: follows the hero, never under the chapter's floor, campttk.js floorFor), C.checkpoint('point'),
 //   C.npc(key, rig, pt, facing) / C.removeNpc(key), C.follower(key, rig) (walks behind her; Roye also strikes ordinary foes lightly),
 //   C.scene(async fn) (cutscene on, fn, camera back, cutscene off), C.shot(look, dx, dy, dz, k), C.reach(pt, r, objective),
 //   C.use(pt, label, objective) (an interact she must use), C.side(id, {at, label, run}) (an optional errand, saved once done),
@@ -18,9 +18,10 @@ import { animateRig } from '../models.js';
 import { batchRig } from '../rigbatch.js';
 import { buildStage, V3, off, angOf, dist } from './stage.js';
 import { installCBoss, DEFS } from './cboss.js';
+import { floorFor } from '../campttk.js'; // Roy 04.12: the chapter's level floor
 
 export const ACT2 = L('מערכה שנייה · האש האחרונה', 'Act Two · The Last Fire');
-export const FLOOR_LV = 14; // chapter 4's level: the new chapters follow the hero from here (the package: no forced grind)
+export const FLOOR_LV = 14; // (before Roy 04.12: one floor for chapters 5-20; now campttk.js floorFor(n): 10 at chapter 5, +1 every three chapters, 15 at chapter 20)
 const FILES = { 5: './ch05.js', 6: './ch06.js', 7: './ch07.js', 8: './ch08.js', 9: './ch09.js', 10: './ch10.js', 11: './ch11.js', 12: './ch12.js',
   13: './ch13.js', 14: './ch14.js', 15: './ch15.js', 16: './ch16.js', 17: './ch17.js', 18: './ch18.js', 19: './ch19.js', 20: './ch20.js' };
 export const LAST = 20;
@@ -95,7 +96,7 @@ export async function runChapter(story, S0, g, n) {
     return true;
   } }; g.updaters.push(fu);
   // ---- helpers
-  C.lv = (o = 0) => Math.max(1, Math.min(MAX_LEVEL, Math.max(FLOOR_LV, g.hero.level) + o));
+  C.lv = (o = 0) => Math.max(1, Math.min(MAX_LEVEL, Math.max(floorFor(n), g.hero.level) + o)); // Roy 04.12: the chapter's floor (campttk.js), so a level-10 hero after chapter 4 meets level-11 foes, not 15
   C.flag = (k, v) => { if (v === undefined) return g.flags['cf_' + k]; g.flags['cf_' + k] = v; return v; };
   C.beat = async (k, fn) => { if (done(k)) return false; await fn(); story.done.add(k); g.autosave(); return true; };
   C.checkpoint = (name) => { g.realmCheckpoint = PT[name] || PT.start; g.flags['cf_cp' + n] = name; };

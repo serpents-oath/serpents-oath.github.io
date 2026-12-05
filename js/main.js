@@ -36,6 +36,7 @@ import { installSound } from './sound.js'; // round 33: the sound director (musi
 import { display, initDisplay } from './display.js';
 import { setLang, resolveLang, t, UI, LANG } from './i18n.js';
 import { installCampSta, tick as campStaTick, gain as campStaGain, STA_HIT } from './campsta.js'; // Roy 03.12: the campaign's skills cost stamina, no mana (campsta.js)
+import { installCampTtk } from './campttk.js'; // Roy 04.12: the campaign's time to kill and its levels along the story (campttk.js; never online)
 import { makeV, makeStatue, animateRig, box, tcyl, ball, mat, stowWeapons, sweepOf } from './models.js';
 import { save, cloudReady, loadSlots, deleteSlot, setActiveSlot, activeSlot, player, slotThumb, saveThumb, storeLang, chooseDifficulty, difficultyState } from './save.js'; // v31b: three save slots
 import { ctxFor, validRecord } from './campdiff.js'; // Roy 03.12: the campaign's difficulty (g.camp: the tier's context, set by this page's campaign starts only)
@@ -3337,6 +3338,7 @@ async function startGame(sv) {
   // Roy 27.11 (item 10, CAMPAIGN ONLY): the campaign's skills are v4 skills (campv4.js); registered before the hero is made so her
   // old ones turn into their successors as she loads (rpg.js setCampRemap). Never online.
   if (!isOnline()) setCampGrowth(true); // Roy 27.11 (item 13, campaign only): more strength with every level (rpg.js CAMP_GROWTH)
+  if (!isOnline()) installCampTtk(g); // Roy 04.12 (campaign only): monsters' HP for 5-7 blows, bosses' for 5-10 / 20 minutes, the chapters' level floor (campttk.js)
   if (!isOnline()) { setCampNoMana(true); await installCampSta(g); ui.setCampSta?.(true); } // Roy 03.12 (campaign only): stamina instead of mana, no mana potions (campsta.js, rpg.js)
   if (!isOnline()) { try { (await import('./campweapons.js')).installCampWeapons(); } catch (e) { console.warn('campweapons', e); } } // Roy 27.11 (item 11, campaign only): the story's weapons, each a step over the last
   if (!isOnline()) { try { (await import('./campgear.js')).installCampGear(g); } catch (e) { console.warn('campgear', e); } } // Roy 03.12 (campaign only): the campaign's own 60 weapons and 60 sets (campgear.js)

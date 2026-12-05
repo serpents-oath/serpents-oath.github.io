@@ -972,6 +972,7 @@ export class Enemy extends Actor {
     // round 33 (spec 8): the night is no longer baked in here: it is a layer on top (monsterdb.js nightTick, from finish), on and off with the clock
     const S = scaleMonster(T, this.level, false, this.elite, opts.story || opts.boss ? 0 : g.hero?.kills || 0, bossy);
     this.hp = this.maxHp = HP_MUL === 1 ? S.hp : Math.round(S.hp * HP_MUL); this._dmg = S.dmg; this.exp = S.exp; // (BETA ONLINE, Roy 27.10: x1.5; the campaign x1)
+    if (g.campHp) this.hp = this.maxHp = Math.max(1, Math.round(this.maxHp * g.campHp(type, this.level, bossy))); // Roy 04.12 (campttk.js; campaign only, null online): a monster of her level in 5-7 blows, a chapter boss 5-10 / 20 minutes
     if (bossy && g.camp) this.hp = this.maxHp = Math.max(1, Math.round(this.maxHp * g.camp.hpK)); // Roy 03.12 (campaign difficulty): a boss's max HP from its base value, once, at spawn (never on a phase or a reload)
     this.home = new THREE.Vector3(x, 0, z); this.aggro = ((T.aggro || 13) + (opts.aggroBonus || 0)) * (opts.cave ? CAVE.aggroK : 1); this.cave = !!opts.cave; // (Roy 09.11 lvl51: a cave's monsters see a little wider, aggression.js)
     this.state = opts.spawnFx === false ? (this.story ? 'chase' : 'idle') : 'spawn'; this.t = .6 + Math.random() * .4; this.cd = 0; this.exposed = 0;

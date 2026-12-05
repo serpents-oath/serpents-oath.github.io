@@ -3,6 +3,25 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-12-05 — Campaign time to kill (5-7 blows, bosses 5-10 / 20 min) and levels along the story (Roy 04.12; branch `ttk2`; CAMPAIGN ONLY)
+- **Asked (Roy 04.12):** "about 5-7 blows for each monster at the character's level; a boss about 5-10 minutes, the stronger the longer (although you are higher and have more skills); the last boss 20; and by the difficulty chosen." Then: "it must make sense: at about level 12 I reach (say) Medusa's island because the story sends me there and every monster is level 30 ... campaign only."
+- **Change (`js/campttk.js`, installed by `main.js` only when not online):** HP at spawn (`entities.js`, before the tier's `hpK`): a regular monster x `REG_K` by its level (2.35-3.6), a chapter boss x `BOSS_K` (Kampe 4.65, Echo 5.1, c5-c19 5.6-10.85, Zeus 11.4); the Kraken, Hades' trial and world bosses x1. Levels: chapters 5-20 `C.lv` from `floorFor(n)` = 10 + 1 every 3 chapters (15 at ch20; was 14 flat, `campaign/chapter.js`), the overworld's story floor past chapter 4 the same (`monsterdb.js setStoryFloor`, was 14), and while chapters 1-4 walk her up the Valley of Heroes / to the Acheron that wild is capped at 5 / 7 / 10 / 12. `tools/campgear_data.mjs` -> `js/campgear/data.js`: chapters 5-20 items require that floor (was 14 / 15: a level-11 hero could not hold chapter 5's reward). Weapons (`campgear.js TIER`), the tier multipliers and boss damage: unchanged.
+- **Blows for a regular skeleton of her level (her chapter's 3 campaign weapons, median; `tests/camp_ttk2.mjs`):**
+
+  | her level | before HERO | after HERO (range) | after MORTAL | after TITAN |
+  |---|---|---|---|---|
+  | 1 | 2.5 | 5.9 (5.7-6.4) | 4.7 | 8.4 |
+  | 6 | 2.6 | 6.0 (5.1-6.2) | 4.8 | 8.6 |
+  | 10 | 2.0 | 6.0 (5.8-6.2) | 4.8 | 8.5 |
+  | 14 | 1.9 | 6.0 (5.8-7.3) | 4.8 | 8.6 |
+  | 16 | 1.8 | 6.0 (5.9-6.4) | 4.8 | 8.5 |
+  | 20 / 27 / 36 | 1.8 / 1.7 / 1.6 | 5.9 / 5.9 / 5.9 | 4.7 | 8.4-8.5 |
+
+- **Bosses (HERO, the test's fight model: her blows half the fight, campaign skills of her level paid in stamina, her expected level = chapter floor + 1):** Kampe 1.1 -> 5.0 min, Echo 1.1 -> 5.5, c5 hound 0.7 -> 6.0, rising 0.25 a chapter to c19 eagle 0.3 -> 9.5, c20 Zeus 0.7 -> 20.0. MORTAL 3.2-5.7 (Zeus 12.4), TITAN 10.8-21.8 (Zeus 44.4). Survival on HERO: 8.8-19.5 landed blows to fall, 0-2.1 potions a fight (Zeus 9.4 in 20 min) with 1 in 5 attacks landing and her calm regen; boss damage left as it was. TITAN: 4.9-10.8 blows to fall, 10-39 potions (Zeus 103): the tier's own numbers (left to Roy).
+- **Levels along the story (base level of the wild where the story sends her; her expected level):** ch1 (3): 3.8-5.1 both; ch2 (5): the valley 7.4-9.1 -> 7; ch3 (8): 8.7; ch4 (10): Acheron 12.7 -> 12; ch5-20 (11 -> 16): Elaia's wild 15.2 -> 11.2-16.2, chapter foes 15 -> 12-17, bosses 15 -> 12-18.
+- **Verified (headless Chromium):** `CHECK=1 tests/camp_ttk2.mjs` 120/0 incl. online hash = master; `CAMGEAR=1 tests/campgear_ttk.mjs` 5/0 (bounds now 4.5-8 / story 4.5-9); `tests/campgear.mjs` 29/0 (online = master); `tests/difficulty.mjs` 39/0 (D19 divides out the campaign factor); `campaign_play` CH=5 and CH=12 HERO pass, 0 deaths; skills_{rog,wa,wiz}_data pass. A FAIR bot at level 11 (no skills, slower than her) took the chapter 5 hound to 28% in 7.4 min.
+- **Perf:** one multiply per monster spawn; the road cap looks up the nearest place only before chapter 5 when a level is asked; nothing per frame.
+
 ## 2026-12-04 — Campaign equipment E: time to kill (Roy 03.12; branch `campgear`; CAMPAIGN ONLY)
 - **Asked (Roy 03.12, Opus list 3):** "weapon numbers make little sense; monsters a bit hard to kill; fights should flow"; measure time to kill per weapon at several levels, before and after.
 - **Measure:** `tests/campgear_ttk.mjs` (HERO; the game's own maths: `heroSheet` blow x the style's mean move weight x `weaponEdge` x the tier's outgoing multiplier vs the monster's max HP as spawned). Blows for a regular skeleton of her level / a story foe one level over her:

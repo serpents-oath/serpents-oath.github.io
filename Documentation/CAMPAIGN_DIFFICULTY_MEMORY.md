@@ -17,6 +17,7 @@ CAMPAIGN ONLY. Online never reads any of this.
 
 ## Where it applies (each exactly once)
 - `entities.js Player.damage` (by `o.cat`: boss / script / regular; `o.pierce` never scaled), `Enemy.damage` (everything from her side), `Enemy` constructor (boss max HP).
+- Roy 04.12 (`campttk.js`): the `Enemy` constructor first applies the campaign's own HP factor (regular monsters by level, chapter bosses by type: 5-7 blows / 5-10 / 20 minutes on HERO), then the tier's `hpK`; the tier multipliers are unchanged.
 - `campaign/cboss.js begin()` and the choose/phase logic; `boss.js` (Kampe), `isle_foes.js` (Echo), `ferry.js` (Kraken arms), `story.js` (Hades trial: scripted, echo rings only).
 - `campaign/cbvariants.js`: per boss `adv` (DEMIGOD+, from phase 2) and `ext` (TITAN only, last phase). Ids: c5 v_echoPounce / v_twinLane; c6 v_riptide / v_anchorRing; c7 v_echoBeam / v_witness; c8 v_gorequake / v_crossways; c9 v_backOar / v_cargoRing; c10 v_twoHeads / v_threeHeads; c11 v_crossExam / v_chorus; c12 v_otherRealm / v_realmShift; c13 v_wideFan / v_holeWall; c14 v_bulwark / v_revisedCounter; c15 v_detour / v_crossRun; c16 v_slagRain / v_bloom; c17 v_thread / v_twoVows; c18 v_warcry / v_phalanx; c19 v_wingReturn / v_chainStorm; c20 v_secondBolt / v_storm.
 - UI: `home.js` (screens `diff`, `diffok`, tier line on save cards), `style.css` (`.dscreen .dcard .dtier .dgo`).
