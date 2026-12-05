@@ -3350,6 +3350,7 @@ async function startGame(sv) {
   initItems(g); // round 33 (passives.js)
   g.onEquipNotes = (notes) => { for (const k of notes || []) if (EQUIP_TEXT[k]?.he) ui.toast(t(EQUIP_TEXT[k]), 3200); };
   if (g.hero.amuletRefund) { const n = g.hero.amuletRefund; g.hero.amuletRefund = 0; setTimeout(() => ui.toast?.(t(L(`תליוני הצוואר הוסרו מהמשחק: קיבלת ${n} דרכמות תמורתם.`, `Amulets are gone from the game: you were paid ${n} drachmas for yours.`)), 6000), 4000); }
+  if (g.hero.expRefund) { const n = g.hero.expRefund; g.hero.expRefund = 0; setTimeout(() => ui.toast?.(t(L(`שיקויי הניסיון הוסרו מהקמפיין: קיבלת ${n} דרכמות תמורתם.`, `EXP potions are gone from the campaign: you were paid ${n} drachmas for yours.`)), 6000), 9000); } // (coordinator 05.12: no EXP in the campaign, rpg.js EXPP_DRACHMA)
   if (g.hero.manaRefund) { const n = g.hero.manaRefund; g.hero.manaRefund = 0; setTimeout(() => ui.toast?.(t(L(`שיקויי המאנה הוסרו מהמשחק: קיבלת ${n} דרכמות תמורתם.`, `Mana potions are gone from the game: you were paid ${n} drachmas for yours.`)), 6000), 7000); }
   g.stage = sv.stage || 0; g.flags = sv.flags || {};
   g.jobs?.attach?.(g.hero, sv.hero || {}); // BETA ONLINE JOBS: the active job's skills, bar and gear sets from the save (jobs.js)

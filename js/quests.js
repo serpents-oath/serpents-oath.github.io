@@ -1175,12 +1175,12 @@ export class Quests {
   available(q) {
     const H = this.g.hero;
     if (q.ext) return false;
-    return this.storyOpen() && (!q.story || this.g.story?.done?.has(q.story)) && !this.done.has(q.id) && !this.act[q.id] && (q.after || []).every((a) => this.done.has(a)) && H && H.level >= needOf(q);
+    return this.storyOpen() && (!q.story || this.g.story?.done?.has(q.story)) && !this.done.has(q.id) && !this.act[q.id] && (q.after || []).every((a) => this.done.has(a)) && H && (H.gateLevel ?? H.level) >= needOf(q);
   }
   soon(q) { // offered once the level is there
     const H = this.g.hero;
     if (q.ext) return false;
-    return this.storyOpen() && !this.done.has(q.id) && !this.act[q.id] && (q.after || []).every((a) => this.done.has(a)) && H && H.level < needOf(q);
+    return this.storyOpen() && !this.done.has(q.id) && !this.act[q.id] && (q.after || []).every((a) => this.done.has(a)) && H && (H.gateLevel ?? H.level) < needOf(q);
   }
   get tracking() { return false; } // main.js: the story's gold arrow is never handed to a quest (see `follow`)
   step(q) { const st = this.act[q.id]; return st ? q.steps[st.s] : null; }
@@ -1219,8 +1219,9 @@ export class Quests {
   levelOf(id) { return BY[id]?.lvl ?? 1; }
   // the scroll's Accept is locked under `need` (ui.js questOffer): online a quest she can already take (needOf) shows its
   // recommended level and is open, so the scroll is told her level is at least that
-  offerLevel(q) { const lv = this.g.hero?.level ?? 1; return lv >= needOf(q) ? Math.max(lv, q.lvl) : lv; }
-  canTake(id) { const q = BY[id], H = this.g.hero; return !!q && !this.done.has(id) && !this.act[id] && !!H && H.level >= needOf(q); }
+  offerLevel(q) { const lv = this.g.hero?.gateLevel ?? this.g.hero?.level ?? 1; // (gateLevel: rpg.js; the campaign's story over opens every quest)
+    return lv >= needOf(q) ? Math.max(lv, q.lvl) : lv; }
+  canTake(id) { const q = BY[id], H = this.g.hero; return !!q && !this.done.has(id) && !this.act[id] && !!H && (H.gateLevel ?? H.level) >= needOf(q); }
   // the quest offer as a scroll: "recommended level N" on every offer; below it Accept is locked. For an `ext` quest the
   // module that runs it asks here (giants.js: `await g.quests.offer('q_giants', 'giants')`) and the quest starts on Accept.
   async offer(id, who, giverName) {
@@ -1306,7 +1307,7 @@ export class Quests {
       const shop = ['priest', 'weaponsmith', 'armourer', 'trader'].includes(npc.role);
       if (later && (!shop || !this.lockShown.has(later.id))) {
         this.lockShown.add(later.id);
-        await g.ui.questOffer({ giver: npc.key, title: later.title, text: later.offer, reward: this.rewardView(later), need: later.lvl, level: g.hero.level });
+        await g.ui.questOffer({ giver: npc.key, title: later.title, text: later.offer, reward: this.rewardView(later), need: later.lvl, level: g.hero.gateLevel ?? g.hero.level });
         if (!shop) return;
       }
       chat = true;
@@ -1785,7 +1786,7 @@ export class Quests {
     for (const q of Q) {
       if (!q.ext || this.act[q.id] || this.done.has(q.id) || !this.storyOpen()) continue;
       const o = this.extOffer?.[q.id]?.(); if (!o) continue;
-      if ((g.hero?.level ?? 1) < needOf(q)) continue; // above her level: not on the map until she is there (Roy, 27.10)
+      if ((g.hero?.gateLevel ?? g.hero?.level ?? 1) < needOf(q)) continue; // above her level: not on the map until she is there (Roy, 27.10)
       out.push({ id: 'qa_' + q.id, kind: 'qoffer', lvl: 0, x: o.x, z: o.z, name: t(TXQ.where(q)), sub: t(o.sub), known: true });
     }
     return out;

@@ -157,5 +157,8 @@ before; buyable weapons and sets open after a chapter, not a level; keep the mon
 - Monsters keep their levels: chapter foes at her power + 1 (`floorFor` = the chapter's power), the boss +1, the last judge +2.
 - Paired short blades x `CAT_DPS` 1.14 (`campgear.js`) so each chapter's weapon does more damage a second than the last.
 - `BOSS_K` refitted (HERO: Kampe 5, Echo 5.5, chapters 5-19 6 -> 9.5, the last judge 20 min); TITAN's chapter bosses x
-  `TITAN_BOSS` .56 (the last judge about 25 min, every boss about 1.25x HERO). DEMIGOD unchanged.
+  `TITAN_BOSS` .56 (the last judge about 25 min, every boss about 1.25x HERO); DEMIGOD's x .74 (`TIER_BOSS`: the last judge
+  about 22 min, every boss between HERO and TITAN).
+- No EXP potions in the campaign (each one comes as 400 drachmas; an old save's refunded once). A requirement past power 26
+  reads "Unlocks after chapter 20" and opens once chapter 20 is done (`H.storyDone`, `rpg.js gateLevel`).
 

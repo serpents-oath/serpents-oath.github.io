@@ -74,6 +74,7 @@ const R = await C.page.evaluate(async () => {
   // ---- D12 boss max HP and D13 live wind-up/recovery on a spawned boss (the Bronze Hound)
   out.hasDef = !!CB.DEFS.c5_hound; CB.installCBoss(g); out.enemyClass = g.enemyClass?.c5_hound?.name || null;
   out.hp = {}; out.wind = {}; out.rec = {}; out.bossOut = {};
+  out.tierBoss = (await import('/js/campttk.js').catch(() => null))?.TIER_BOSS || {}; // coordinator 05.12: DEMIGOD's too
   out.titanBoss = (await import('/js/campttk.js').catch(() => null))?.TITAN_BOSS ?? 1; // Roy 05.12: TITAN's chapter bosses x TITAN_BOSS (campttk.js hpK; the last judge about 25 minutes)
   const mkb = (id) => { const e = g.spawnEnemy('c5_hound', p.pos.x + 60, p.pos.z + 60, { level: 40, story: true, frozen: true }); return e; };
   if (out.hasDef) {
@@ -157,7 +158,7 @@ const near1 = (a, b) => near(a, b, 1e-6 * Math.max(1, Math.abs(b)));
   ok('D11 pierce blows (lethal / story) never scaled', T.every((id) => I[id].pierce === B.pierce));
   ok('D10 player -> monster scaled per tier (one application)', T.every((id) => near1(R.out[id], R.outBase * K(id).out)), R.out);
   ok('D10 boss takes the same player multiplier', T.every((id) => near1(R.bossOut[id], R.bossOut.hero * K(id).out)), R.bossOut);
-  ok('D12 boss max HP = base x tier (rounded, once)', R.hasDef && T.every((id) => Math.abs(R.hp[id] - Math.max(1, Math.round(R.hp.hero * K(id).bossHp * (id === 'titan' ? R.titanBoss : 1)))) <= (id === 'titan' ? 1 : 0)) && R.hp.none === R.hp.hero, R.hp);
+  ok('D12 boss max HP = base x tier (rounded, once)', R.hasDef && T.every((id) => Math.abs(R.hp[id] - Math.max(1, Math.round(R.hp.hero * K(id).bossHp * (R.tierBoss[id] ?? (id === 'titan' ? R.titanBoss : 1))))) <= (R.tierBoss[id] || id === 'titan' ? 1 : 0)) && R.hp.none === R.hp.hero, R.hp);
   ok('D13 live wind-up = windFor(base, rate), recovery x rec', T.every((id) => near(R.wind[id].got, CD.windFor(R.wind[id].base, K(id).rate, R.wind[id].floor), 1e-9) && near(R.wind[id].rec, R.wind[id].baseRec * K(id).rec, 1e-9)), R.wind);
   ok('D14 a tick is scaled once by Enemy.damage (titan .7)', near1(R.dot, 100 * .7), R.dot);
 }

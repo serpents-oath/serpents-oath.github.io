@@ -37,6 +37,10 @@
 //               owned and could wield stays usable. Nothing is taken away.
 //   MONSTERS    keep their level on show: the chapter foes stand at her power (+1, the boss +1, the last judge +2: floorFor).
 //   TITAN       the chapter bosses' fight on TITAN is about 1.25x HERO's (the last judge about 25 minutes, not 44): TITAN_BOSS.
+//   DEMIGOD     (coordinator 05.12, Roy's leftovers) between HERO and TITAN for every chapter boss (the last judge about 22 min):
+//               TIER_BOSS.demigod over the tier's own boss factor (campdiff.js, unchanged).
+//   PAST 26     a requirement over the last chapter's power (a town quest, a find, a piece) opens once chapter 20 is done
+//               ("Unlocks after chapter 20"): syncPower sets H.storyDone, rpg.js gateLevel opens every gate.
 // Cost: one multiply per monster spawn; nothing per frame.
 import { isOnline } from './mode.js';
 import { CHAPTER_LEVEL } from './progress.js';
@@ -60,11 +64,13 @@ export const reqText = (n) => {
   const c = chapterFor(n);
   if (c <= 0) return L('פתוח מההתחלה', 'Open from the start');
   if (c === 1) return L('נפתח אחרי הפרולוג', 'Unlocks after the prologue');
-  if (c > LAST_CH) return L('מעבר לסיפור', 'Beyond the story');
+  if (c > LAST_CH) return L(`נפתח אחרי פרק ${LAST_CH}`, `Unlocks after chapter ${LAST_CH}`); // (past the last chapter's power: open once chapter 20 is done, rpg.js gateLevel)
   return L(`נפתח אחרי פרק ${c - 1}`, `Unlocks after chapter ${c - 1}`);
 };
 // TITAN: the chapter bosses' HP over TITAN's own boss factor (campdiff.js, unchanged), so the last judge takes about 25 minutes
 export const TITAN_BOSS = 0.56;
+// the chapter bosses' HP by tier over the tier's own boss factor: DEMIGOD between HERO and TITAN (tests/camp_ttk2.mjs: every boss)
+export const TIER_BOSS = { demigod: 0.74, titan: TITAN_BOSS };
 
 // a regular monster's HP factor by its level (linear between the points; flat past the ends). The blows it was (campgear E): about
 // 2.5 at levels 1-6, 2.1 at 10, 2.0 at 14, 1.8 at 16-20, 1.7 at 27-36
@@ -84,7 +90,7 @@ export const BOSS_K = { // (x its HP as the game makes it; tests/camp_ttk2.mjs p
   c13_deucalion: 9.47, c14_sentinel: 10.31, c15_hermes: 19.47, c16_colossus: 16.39, c17_hera: 19.26, c18_ares: 16.02, c19_eagle: 16.19, c20_zeus: 24.28,
 };
 // the HP factor of a monster as it spawns (entities.js): type, its level, whether it is a boss of any kind
-export const hpK = (type, L, bossy) => (bossy ? (BOSS_K[type] ? BOSS_K[type] * (G?.camp?.id === 'titan' ? TITAN_BOSS : 1) : 1) : regK(L));
+export const hpK = (type, L, bossy) => (bossy ? (BOSS_K[type] ? BOSS_K[type] * (TIER_BOSS[G?.camp?.id] ?? 1) : 1) : regK(L));
 
 // the chapters' floor (chapters 5-20: campaign/chapter.js C.lv, monsterdb.js baseLevelAt past chapter 4): her power there
 // (Roy 04.12 had 10 + one level every three chapters, under a level she earned; Roy 05.12: the chapter's power, 11 .. 26)
@@ -108,6 +114,7 @@ const DEV_LVL = typeof location !== 'undefined' && new URLSearchParams(location.
 export function syncPower(g = G) {
   const H = g?.hero; if (!H || DEV_LVL || H.noLocks || !g.story?.chN) return false;
   const P = powerFor(Math.max(0, g.story.chN()));
+  H.storyDone = !!g.story.done?.has?.(`c${LAST_CH}_end`); // (the story is over: every gate opens, rpg.js gateLevel)
   if (H.level === P && !H.exp) return false;
   if (H.level > P) H.legacyLevel = Math.max(H.legacyLevel | 0, H.level);
   const up = P > H.level; H.level = P; H.exp = 0;

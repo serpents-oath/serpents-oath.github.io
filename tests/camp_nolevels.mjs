@@ -25,6 +25,14 @@ const R = await page.evaluate(async () => {
   const W = g.campGear.W, a = W.find((d) => d.ch === 7 && d.reward), b = W.find((d) => d.ch === 9 && d.reward);
   out.wield = [H.canWield(a.id), H.canWield(b.id)];
   out.skillGate = Object.values((await import('/js/weapons.js')).SKILLS).filter((s) => s.campV4).every((s) => s.lockLvl === TT.skillGate(Math.max(10, s.priceLvl)));
+  // coordinator 05.12: past the last chapter's power -> "after chapter 20", open once chapter 20 is done; no EXP potions in the campaign
+  { const Wm = await import('/js/weapons.js'), RP = await import('/js/rpg.js'), w40 = Wm.rollWeapon(40, Math.random); H.weapons.push(w40);
+    const before = H.canWield(w40); g.story.done.add('c20_end'); g.syncPower(); const after = H.canWield(w40), gate = H.gateLevel; g.story.done.delete('c20_end'); g.syncPower();
+    out.over = (await import('/js/quests.js')).QUESTS.filter((q) => (q.lvl || 0) > TT.powerFor(20)).map((q) => q.id + ':' + q.lvl); // (report: the town quests past chapter 20's power)
+    out.past = { txt: I.t(TT.reqText(40)), before, after, gate, back: H.canWield(w40) };
+    const d0 = H.items.drachma | 0; H.addItem('exp_potion', 2); g.give?.('exp_potion', 1, true);
+    const old = new RP.Hero({ items: { exp_potion: 3, drachma: 10 } });
+    out.expp = { has: H.count('exp_potion'), got: (H.items.drachma | 0) - d0, each: RP.EXPP_DRACHMA, old: [old.count('exp_potion'), old.items.drachma, old.expRefund] }; }
   // an older save: level 30 in chapter 7 -> chapter 7's power, and what level 30 could wield stays usable
   H.level = 30; g.syncPower(); out.old = [H.level, H.legacyLevel, H.canWield(b.id), JSON.parse(JSON.stringify(H)).legacyLevel];
   return out;
@@ -37,6 +45,8 @@ ok('a requirement names the chapter', R.need === 'Unlocks after chapter 8' && R.
 ok("a chapter's campaign items open with the chapter (ch7 reward yes, ch9 reward not yet)", R.wield[0] && !R.wield[1], R.wield);
 ok('every campaign skill opens with its chapter (skillGate)', R.skillGate);
 ok('an older save keeps its higher level as legacyLevel; its gear stays usable; saved', R.old[0] === 13 && R.old[1] === 30 && R.old[2] && R.old[3] === 30, R.old);
+ok('a requirement past chapter 20\'s power reads "Unlocks after chapter 20" and opens once chapter 20 is done', R.past.txt === 'Unlocks after chapter 20' && !R.past.before && R.past.after && !R.past.back, R.past);
+ok('no EXP potion in the campaign: given as drachmas, an old save\'s refunded once', R.expp.has === 0 && R.expp.got === 3 * R.expp.each && R.expp.old[0] === 0 && R.expp.old[1] === 10 + 3 * R.expp.each && R.expp.old[2] === 3 * R.expp.each, R.expp);
 ok('no page errors', !errors.length, errors[0]?.slice(0, 300) || '');
 await ctx.close();
 // online: levels as before
