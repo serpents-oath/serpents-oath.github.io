@@ -32,7 +32,8 @@ Hooks: `main.js` (install, saveRecord, dodge, K window), `story.js run` (chapter
 
 - Loadout: 5 active (keys Q E R X Z = hero slots 0 1 2 4 5) + mobility (roll key) + 4 passive sockets; a passive works only in one of
   the ten places. Changes only at a safe moment (no fight, no scene, alive).
-- Stamina per skill (`cpdata.js sta`): 6 + 2.2 x coef + .35 x cd; buffs 10 + .3 x cd; ultimates 40 + cd/20. Cooldowns as the spec.
+- Stamina per skill (`cpdata.js sta`): 6 + 2.2 x coef + .35 x cd; buffs 10 + .3 x cd; ultimates 40 + cd/20; each + its element's weight (wind -1, water/neutral 0, fire/light +1,
+  lightning/dark +2, earth +3: Roy 03.12 "every skill a somewhat different amount"; 14 distinct costs 11-26, ultimates 44-45). Cooldowns as the spec.
 - Marks 6 s (one base + one overlay), reactions +12% with a shared 6 s per-target ICD, bonus groups max-per-group, +35% cap.
 - Picker: hard rules + bounded feasibility lookahead (6 adversaries, memoised); throws DesignBug rather than break a hard rule.
 - Legacy saves: Charge + the reward of each completed chapter; missed picks one at a time at the next safe moment.
@@ -57,6 +58,21 @@ q_gaia 2500 + 5 · q_void 3000 + 6 relics.
 
 ## 5. Decisions / open
 - Tuning = the spec's proposals; boss HP re-fit in `campttk.js BOSS_K` (tests/camp_ttk2.mjs models the new skills).
+- The table's proxy (weapons.js SKILLS) wraps cd / mana in the old rules' getters; a CP record overrides both with plain values
+  (runtime.js register), so the card's cooldown and stamina are exactly what the game uses.
 - Passive bonuses apply to CP skill hits (basic blows are not "direct attacks" here); "perfect dodge" = a roll while a foe within 5 m
   is winding up or striking; "left a damage zone" = 2 s without a blow after one.
 - Open for Roy: keep RISE?; CH01-04 reward names; art is the package's prototype icons; VFX are the existing procedural kit.
+
+## 6. Balance (stage 5; `CHECK=1 tests/camp_ttk2.mjs`, HERO, the stated fight model)
+Model: Charge + the rewards of the chapters before the boss + the picks of gates 2..ch (first card, fixed seed); the mobility card and
+the 5 damaging actives with the best damage a stamina; buffs, utility, passives, marks and reactions not counted (the safe side).
+The CP skills deal 13-27% of a boss fight (the v4 skills more), so BOSS_K came down to keep the lengths:
+| Boss | BOSS_K was -> now | HERO min | MORTAL / DEMIGOD / TITAN min |
+|---|---|---:|---|
+| ch3 Kampe | 7.29 -> 5.35 | 5.04 | 3.13 / 5.5 / 6.1 |
+| ch4 Echo | 9.47 -> 6.74 | 5.44 | 3.35 / 5.94 / 6.61 |
+| ch5-ch11 | 8.58..9.64 -> 6.1, 5.52, 5.84, 5.61, 6.69, 6.61, 6.53 | 5.95 .. 7.43 | |
+| ch12-ch19 | 11..16.19 -> 6.23, 6.26, 5.68, 10.62, 8.95, 10.3, 8.45, 8.49 | 7.68 .. 9.48 | |
+| ch20 Zeus | 24.28 -> 13.38 | 19.84 | 12.59 / 21.6 / 23.83 |
+Regular monsters unchanged (5.7-6.7 blows, HERO). Online hash = master.

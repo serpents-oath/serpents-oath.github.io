@@ -12,6 +12,8 @@
 //   power (chapters 1-4: 3 / 5 / 8 / 10 as the story alone took her; 5-20: 11 .. 26), her skills those whose chapter she reached
 //   (Roy 05.12, skills by chapter: campv4.js s.campCh <= the boss's chapter, Kampe without her own Crimson Wound), and D. the per-chapter table: her power, health, the weapon she holds (the reward of the chapter
 //   before) and its damage, the TITAN boss factor (campttk.js TITAN_BOSS: the last judge about 25 minutes)
+// Roy 05.12 (Divine Paths): her skills are the CP skills of js/divine/ (Charge, the rewards of the chapters before the boss, the
+//   picks of the gates so far); see the model note at the skills below. The master baseline (no js/divine/) keeps the v4 model.
 //   PORT=9884 node tests/camp_ttk2.mjs        prints the tables (JSON lines) and checks the targets when CHECK=1
 //   ROOTDIR=<other checkout>                  measures another tree (the master baseline: before)
 // THE FIGHT MODEL (stated, not measured play): she swings at a boss half the fight (UPTIME .5: the rest is reading tells, rolling,
@@ -41,6 +43,7 @@ const R = await page.evaluate(async () => {
   const CS = await import('/js/campsta.js'), SR = await import('/js/skillrules.js'), V4 = await import('/js/campv4data.js'), PO = await import('/js/potions.js');
   const CD = await import('/js/campdiff.js'), MD = await import('/js/monsterdb.js'), PA = await import('/js/pacing.js'), TP = await import('/js/terrain.js');
   const CB = await import('/js/campaign/cboss.js');
+  const DV = await Promise.all([import('/js/divine/state.js'), import('/js/divine/registry.js')]).then(([ST, R]) => ({ ST, R })).catch(() => null); // (Roy 05.12: Divine Paths; the master baseline has none: the v4 model)
   const TT = await import('/js/campttk.js').catch(() => null); // (this branch)
   const CG = g.campGear, out = { reg: [], boss: [], place: [], after: !!TT };
   const UPTIME = .5, LAND = .2, ROLL_EVERY = 6, ROLL = 22;
@@ -82,8 +85,22 @@ const R = await page.evaluate(async () => {
     const wid = rewardOf(B.wpn), S = hold(wid, B.L), W = H.W, edge = RP.weaponEdge(W, B.lvl);
     const e = g.spawnEnemy(B.type, p.pos.x + 60, p.pos.z + 60, { level: B.lvl, story: true, night: false, spawnFx: false, frozen: true });
     const hp = Math.round(e.maxHp * (B.k || 1)), dmg = e.dmg * (B.k || 1); kill(e);
-    // her skills at this level
-    const sk = V4.ROSTER.filter((r) => (TT?.chGate ? (Wm.SKILLS[r.id]?.campCh ?? 99) <= B.ch && !(B.type === 'kampe' && r.id === 'SKL-028') : TT?.powerFor ? (Wm.SKILLS[r.id]?.lockLvl ?? 99) <= B.L : r.lvl <= B.L && Math.max(10, r.lvl) <= B.L)).map((r) => Wm.SKILLS[r.id]).filter((s) => s && s.cat && s.cat.budget > 0 && !s.heal && !s.mobility)
+    // her skills at this boss. Roy 05.12 (Divine Paths, js/divine/): Charge, the rewards of the chapters before this one (the boss's
+    // own is hers only after it falls) and the picks of gates 2..ch (the first card of each persisted offer, a fixed seed); she
+    // carries the mobility card and the five damaging actives that hurt most a stamina (buffs, utility and passives left out:
+    // no damage modelled for them, nor the marks' / reactions' bonuses, so the model is on the safe side). Per cast: coefficient x
+    // skillBase x power x crits x edge (main.js hitEnemy; the coefficient is the whole cast, split over its ticks)
+    let sk;
+    if (DV) {
+      const D = DV.ST.fresh('ttk2');
+      for (let c = 1; c < B.ch; c++) DV.ST.grantReward(D, c);
+      for (const gt of DV.ST.pendingGates(D, B.ch - 1)) { const x = DV.ST.openGate(D, gt); DV.ST.confirmPick(D, gt, x.ids[0]); }
+      const dmgOf = (c) => ({ id: c.id, ult: c.role === 'ULTIMATE', cost: Math.max(1, c.sta), cd: Math.max(.5, c.cd), per: c.coef * RP.skillBase(W) * H.stats.power * (1 + S.critCh * (S.critX - 1)) * edge });
+      const own = D.owned.map((id) => DV.R.BY.get(id)).filter((c) => c.coef > 0);
+      const mob = own.filter((c) => c.role === 'MOBILITY').map(dmgOf).sort((a, b) => b.per / b.cost - a.per / a.cost).slice(0, 1);
+      const act = own.filter((c) => c.role !== 'MOBILITY').map(dmgOf).sort((a, b) => b.per / b.cost - a.per / a.cost).slice(0, 5);
+      sk = [...act, ...mob];
+    } else sk = V4.ROSTER.filter((r) => (TT?.chGate ? (Wm.SKILLS[r.id]?.campCh ?? 99) <= B.ch && !(B.type === 'kampe' && r.id === 'SKL-028') : TT?.powerFor ? (Wm.SKILLS[r.id]?.lockLvl ?? 99) <= B.L : r.lvl <= B.L && Math.max(10, r.lvl) <= B.L)).map((r) => Wm.SKILLS[r.id]).filter((s) => s && s.cat && s.cat.budget > 0 && !s.heal && !s.mobility)
       .map((s) => ({ id: s.id, ult: !!s.ult, cost: Math.max(1, CS.costOf(s)), cd: Math.max(.5, s.cd || 1), per: s.cat.budget * RP.skillBase(W) * H.stats.power * s.cat.k * SR.dmgMulOf(s) * (s.ult ? .8 : 1) * (1 + S.critCh * (S.critX - 1)) * edge }));
     sk.sort((a, b) => b.per / b.cost - a.per / a.cost);
     const fight = (ctx) => {
@@ -124,7 +141,7 @@ const R = await page.evaluate(async () => {
       const P = TT.powerFor(n), wid = n >= 2 ? rewardOf(n - 1) : null; H.level = P; H._wK = null;
       const S = wid ? hold(wid, P) : null;
       out.chap.push({ ch: n, power: P, maxHp: Math.round(H.maxHp), power100: Math.round(H.stats.power * 100), weapon: wid, dmg: wid ? Wm.WEAPONS[wid].dmg : null, dps: S ? +S.dps.toFixed(1) : null,
-        opens: Object.values(Wm.SKILLS).filter((s) => s.campV4 && (s.campCh ?? -1) === n).map((s) => `${s.id}:${Math.round(CS.costOf(s))}st`), stPool: CS.staPool(P) });
+        opens: DV ? [DV.R.REWARD_OF.get(n)].filter(Boolean).map((id) => `${id}:${DV.R.BY.get(id).sta}st`) : Object.values(Wm.SKILLS).filter((s) => s.campV4 && (s.campCh ?? -1) === n).map((s) => `${s.id}:${Math.round(CS.costOf(s))}st`), stPool: CS.staPool(P) });
     }
     void 0;
   }

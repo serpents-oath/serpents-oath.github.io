@@ -48,6 +48,8 @@
 //               lesson opens with its chapter (spread over chapters 4-20 between the gifts, about one new skill a chapter). No
 //               campaign skill carries a level lock any more: what she owns she can use (old saves too); the temples sell a lesson
 //               from its chapter on (skill.unlock = chGate(ch), its text "Unlocks after chapter N" by reqText).
+//   Roy 05.12 (DIVINE PATHS, js/divine/): the campaign's skills are now the 60 CP skills (a chapter's reward, a draft pick at each
+//               gate); the v4 table above is no longer installed in the campaign. BOSS_K re-fitted for them (below).
 // Cost: one multiply per monster spawn; nothing per frame.
 import { isOnline } from './mode.js';
 import { CHAPTER_LEVEL } from './progress.js';
@@ -101,9 +103,13 @@ export const BOSS_K = { // (x its HP as the game makes it; tests/camp_ttk2.mjs p
   // Roy 05.12 (skills by chapter): her skills now come with their chapters (the story's gifts from chapter 1, the lessons from 4), so
   // the bosses of chapters 3-13 re-fitted to the same lengths with the skills she holds there; was kampe 4.62, isleEcho 5.85, c5 7.07,
   // c6 6.43, c7 6.81, c8 6.9, c9 9.03, c10 9.12, c12 9.33, c13 9.47 (c11 and c14-c20 unchanged)
-  kampe: 7.29, isleEcho: 9.47,
-  c5_hound: 8.58, c6_warden: 7.83, c7_oracle: 8.37, c8_asterion: 8.06, c9_charon: 9.74, c10_cerberus: 9.72, c11_erinyes: 9.64, c12_hades: 11,
-  c13_deucalion: 11.23, c14_sentinel: 10.31, c15_hermes: 19.47, c16_colossus: 16.39, c17_hera: 19.26, c18_ares: 16.02, c19_eagle: 16.19, c20_zeus: 24.28,
+  // Roy 05.12 (DIVINE PATHS, js/divine/): her skills are the CP skills now (Charge, the chapters' rewards, the draft picks), which
+  // deal a smaller share of a boss fight than the v4 skills did; every boss re-fitted to the same lengths; was kampe 7.29,
+  // isleEcho 9.47, c5 8.58, c6 7.83, c7 8.37, c8 8.06, c9 9.74, c10 9.72, c11 9.64, c12 11, c13 11.23, c14 10.31, c15 19.47,
+  // c16 16.39, c17 19.26, c18 16.02, c19 16.19, c20 24.28
+  kampe: 5.35, isleEcho: 6.74,
+  c5_hound: 6.1, c6_warden: 5.52, c7_oracle: 5.84, c8_asterion: 5.61, c9_charon: 6.69, c10_cerberus: 6.61, c11_erinyes: 6.53, c12_hades: 6.23,
+  c13_deucalion: 6.26, c14_sentinel: 5.68, c15_hermes: 10.62, c16_colossus: 8.95, c17_hera: 10.3, c18_ares: 8.45, c19_eagle: 8.49, c20_zeus: 13.38,
 };
 // the HP factor of a monster as it spawns (entities.js): type, its level, whether it is a boss of any kind
 export const hpK = (type, L, bossy) => (bossy ? (BOSS_K[type] ? BOSS_K[type] * (TIER_BOSS[G?.camp?.id] ?? 1) : 1) : regK(L));
