@@ -69,7 +69,7 @@ if (want('live')) {
   const browser = await browserUp();
   const errors = [];
   const run = async (mode, q = '') => {
-    const { page, ctx, errors: er } = await openGame(browser, PORT, { mode, lvl: 20, q, label: mode + q });
+    const { page, ctx, errors: er } = await openGame(browser, PORT, { mode, lvl: 20, q: q + (mode === 'campaign' ? '&camphit=0' : ''), label: mode + q }); // (Roy 06.12: the campaign's own hit layer, camphit.js, adds a slide to every blow; these are knockback.js's rules, so it is off here)
     errors.push(...er);
     await quiet(page);
     await page.evaluate(() => { __g.paused = true; __g.godmode = true; });

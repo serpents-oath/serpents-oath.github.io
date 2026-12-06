@@ -1721,6 +1721,7 @@ export class Enemy extends Actor {
       if ((heavy || o.stagger) && this.state !== 'exposed') { this.state = 'stagger'; this.t = o.stagger || .45; }
     }
     if (!o.dot) g.hitReact?.hit(this, amount, from, o, (o.knock ?? 1) > 0 && (heavy || o.stagger || (o.knock ?? 1) > 1.2) && !this.T.heavy && !this.T.turret); // (5th: a blow that sends it flying back, Roy 06.11's 'knock' cry) v31b (Roy): over 10% of its life, its own flinch; its own hurt sound (hitreact.js)
+    if (g.campHit) g.campHit(this, amount, from, o, heavy); // Roy 06.12 (CAMPAIGN ONLY, camphit.js): the red blink, a short stagger, knockback by the blow, hit-stop and sparks (never set online)
     if (o.stun) { if (this.feat) this.endFeat(); this.stunT = Math.max(this.stunT, o.stun); this.state = 'chase'; }
     if (this.hp <= 0) { this._kill = { x: from?.x, z: from?.z, heavy: !!(heavy || o.fin || o.crit) }; } // swing73: where the killing blow came from (corpse.js throws the body away from it)
     if (this.hp <= 0) this.die(); // (Roy 06.11: no generic kill sound: its own kill groan plays from its death, sound.js enemyDie)

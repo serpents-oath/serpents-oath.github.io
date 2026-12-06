@@ -282,6 +282,20 @@ export class HitReact {
     this.log.push({ type: e.type, frac: +frac.toFixed(4), big, react, n: H.n }); if (this.log.length > 40) this.log.shift();
     return react;
   }
+  // Roy 06.12 (CAMPAIGN ONLY, camphit.js): start the body plan's reaction (the one a big hit starts above) whatever the blow's share,
+  // and the monster's knock cry; under the same REACT_GAP. Only the campaign's camphit.js calls it: BETA ONLINE never does.
+  react(e, from) {
+    if (!this.on || !e || e.dead || !(e.hp > 0) || !e.T) return false;
+    const now = this.g.time || 0, H = e._hr || (e._hr = { t: 0, dur: 0, on: false, at: -9, snd: -9, n: 0, s: null });
+    if (now - H.at < REACT_GAP) return false;
+    const plan = planOf(e.type, e.T), Pl = PLANS[plan];
+    H.at = now; H.n++; this.stats.reacts++; H.plan = plan; H.dur = Pl.dur; H.t = 0; H.on = true;
+    H.k = .8 * (isBoss(e) ? .6 : e.T.heavy ? .8 : 1);
+    H.ha = from ? Math.atan2(e.pos.x - from.x, e.pos.z - from.z) : e.facing + Math.PI;
+    if (plan === 'construct') this.jolt(e);
+    this.sound(e, true, H, now, true);
+    return true;
+  }
   // Roy 06.11 (deathvoice.js, the MapleStory set): its family's 'hit' cry, or 'knock' when the blow sends it back (a heavy /
   // knocking blow, or a big hit's flinch); the old per-type cry (mon_hurt) stays only where sound.js is missing or the foe
   // has its own set (_noVoice: the Kraken's arms keep their body sound)

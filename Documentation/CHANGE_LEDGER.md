@@ -84,6 +84,45 @@ what changed, why, verification. Keep entries to a few lines; details belong in 
   `?gpuq=0`). Nearest (pick 9d06a4ef..stutter): perfhud 40/40, loadfade 11/11; nopause 68/1, hudbar 26/1, shift_run 14/2 = the
   known master noise (online click, save/load, Shift run x2).
 
+## 2026-12-06 — Campaign hit feedback + the combo finisher (Roy 06.12; branch `hitfeel`; CAMPAIGN ONLY)
+- **Asked (Roy 06.12):** "The monsters in the campaign too need to be more responsive in the FEEDBACK they give when they take a hit." Then: "in
+  our 4-attack combo I want more drama: a small jump/lunge on the last strike, and on one of the attacks a 10% SLOWMO ... check how AAA games do it."
+- **Found (probe, level-matched boar / skeleton / wolf / satyr, a sword):** both games already share the white blink, hitfx sparks, impact sound +
+  cry, recoil, knockback and the basic blow's pose hit-stop. The campaign's monsters have ~2x online HP (campttk.js), so a blow is 4-9% of its
+  life (online 8-15%): the Maple knockback slid them 3-10 cm and the body reaction (hitreact.js, >30%) never fired. Divine Paths blows pass
+  knock 0: no knockback, no flinch, no hit-stop.
+- **Change:** new `js/camphit.js`, installed only by the campaign's start (`g.campHit` called at the end of `Enemy.damage`; online never has it;
+  `?camphit=0` turns it all off). Every landed blow: the white blink turns red for .08 s (.12 crit/skill; one shared MeshBasicMaterial so the rig
+  batch keeps the blinking rig merged); a regular monster that is only chasing is staggered .16 s (.24 crit/skill), at most once per .55 s per monster
+  (leaders .9 s), so a 3-4 tick skill staggers once; wind-ups, strikes, its own moves and stuns are never cut (their old rules stay); bosses,
+  giants, noStagger and turrets get only a small flinch (body reaction on a crit, 1.2 s apart). Knockback = .12 m + 2.2 x (blow / max HP), x1.4
+  crit, x1.25 skill, heavy/stone bodies x.4, never bosses, turrets, flyers, mimics (the monster's own collision-safe slide). The body plan's recoil
+  (`hitreact.js react`, new method, campaign-only caller) and the knock cry with each stagger. Pose hit-stop (main.js visualStop) .075 s on a crit,
+  .045 s on a skill's first blow (one per .15 s); a crit or a skill blow adds a second pooled spark burst (hitfx.js style 2).
+- **Combo (4 blows, the loop's animations unchanged):** blows 1-3 pose stop .05 / .056 / .064 s and knockback x1 / 1.08 / 1.16; blow 4 (the loop's
+  last move, not the charged strike) is the finisher: a .22 m hop up to the hit frame (Player.fxLift, visual) and up to .45 m more step in, only
+  toward a foe in front, never closer than LUNGE.stop to its body, never into deep water or off a .6 m drop (Actor.moveBy's walls and slopes);
+  landing on a monster: pose stop .1 s, knockback x1.75, stagger .34 s, camera punch 1.6 x finJolt + shake .24, and `g.slowmo`: the world at x0.12
+  for .15 s real (one at a time, capped .2 s, never with a hit-stop running, never online, paused or in a scene). The juice switch (combatJuice /
+  ?juice=) scales or removes punch, hop and slow motion; no new UI. `Player.startMove` is wrapped (not edited: the `combat` branch's area).
+  Damage, HP, cooldowns, stamina, the combo window and input timing are untouched.
+- **AAA references adopted (God of War, DMC, Hades, Monster Hunter / Smash hitlag write-ups):** (1) hit-stop 3-4 frames on light hits, 6+ on the
+  finisher, scaling up through the chain; (2) the finisher steps / hops in so the last hit lands with weight; (3) a short time-dilation dip only
+  when the finisher connects, never on a whiff; (4) directional camera punch along the blow, bigger on the finisher; (5) the struck body answers
+  every hit (flash, flinch, push) with stun gated by a per-target cooldown so multi-hits never stun-lock. Refs: gamedeveloper.com "Combat
+  Canceled: God of War & Action Game Design"; ssbwiki "Hitlag"; pcgamer "Monster Hunter Wilds needs its hitstop back".
+- **Perf (tools/perf158 fight15 run in campaign mode, 15 monsters, interleaved A/B, 2 reps each; SwiftShader):** update 17.8 / 17.95 ms vs
+  master 18.4 / 17.2 (same within noise), enemies section 2.9 / 3.1 vs 3.1 / 3.0 ms, draw calls 1607 / 1620 vs 1609 / 1622 (no new draws; the red
+  blink draws merged like the white one; sparks from the existing pool). Per frame: one updater over the monsters whose blink is still white
+  (module array, swap-remove), no allocation. (That scene draws ~1600 calls in campaign mode on master too: not this change; noted for perf.)
+- **Verified:** probes before/after (scratchpad); contact sheets `/mnt/project-files/serpents-oath/shots-0612/hit-feedback.png` (master vs branch,
+  blow 1) and `combo-finisher.png` (blows 1-4 + the finisher's slow-motion frames). Tests (each alone under the Chromium lock; `pick.mjs --run`
+  sat starved behind other agents' browsers): knockback 82/0 and hitreact 34/0 (their campaign pages now open with `?camphit=0`: they check
+  knockback.js / hitreact.js's own rules, which this layer adds to on purpose), atkqueue 21/0, divine_paths 53/0, hitfx 28/0, attack_rate 26/0,
+  attack_speed 17/0, online_mobs 63/0; `CHECK=1 camp_ttk2` 196/1 twice, master base the same 196/1 with the same Kampe HERO 4.79 (online hash = master
+  1433092162). Same as master: multihit `lines` SKL-091 3 fails (master 3), feel62_feel 9 fails (master 8 of them; the 9th, "two figures
+  breathe out of step" .462 < .5, is the idle-breathing check, nothing here touches it). difficulty 38/1 (D19 compares with a stale shared
+  master copy: the player's own damage, untouched here); nopause 68/1 (online click check; online is untouched).
 ## 2026-12-06 — G2 corner smoothing (Roy 06.12; branch `g2corners`; campaign and online)
 - Every existing rounded-rectangle corner in the UI (windows, panels, buttons, cards, tooltips, slots, HUD) gets a gentle continuous-curvature
   profile: one block at the end of `style.css`, `* { corner-shape: superellipse(1.3) }` (Chromium 139+, so also the launcher's Electron 43; an
