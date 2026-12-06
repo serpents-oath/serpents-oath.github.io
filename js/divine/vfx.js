@@ -125,7 +125,7 @@ function take(kind) {
   for (const x of P) { if (!x.busy) { best = x; break; } if (!best || x.born < best.born) best = x; } // (all busy: the oldest)
   if (best.busy) { const i = live.indexOf(best); if (i >= 0) live.splice(i, 1); }
   const o = best.o, m = best.m;
-  best.busy = true; best.fresh = true; best.t = 0; best.life = 1; best.born = G.time || 0; m.visible = false; m.renderOrder = RO + 1; m.quaternion.identity();
+  best.busy = true; best.fresh = true; best.t = 0; best.life = 1; best.born = G.time || 0; m.visible = false; m.renderOrder = RO + 1; m.quaternion.identity(); m.rotation.order = 'YXZ';
   o.x = o.y = o.z = o.vx = o.vy = o.vz = o.g = o.drag = 0; o.floor = -1e9; o.fol = null; o.blade = 0; o.sx0 = o.sy0 = o.sz0 = o.sx1 = o.sy1 = o.sz1 = 1; o.ease = 1; o.rx = o.ry = o.rz = o.spin = 0; o.bill = 0; o.quat = 0;
   o.op = 1; o.fi = 0; o.fo = 0; o.flick = 0; o.lerp = 0; o.l0 = o.l1 = 0; o.zig = 0; o.zt = 0; o.wake = null; o.wt = 0; o.p = null; o.side = 0; best.u.lift.value = 0;
   live.push(best); hook(); return best;
@@ -197,6 +197,8 @@ export const billboard = (x, roll = 0, spin = 0) => { x.o.bill = 1; x.o.ry = rol
 export const follow = (x, pos) => { x.o.fol = pos; x.o.x = x.o.z = 0; return x; };
 export const onBlade = (x) => { x.o.blade = 1; return x; };
 export const fly = (x, vx, vy, vz, g = 0, drag = 0, floor = -1e9) => { const o = x.o; o.vx = vx; o.vy = vy; o.vz = vz; o.g = g; o.drag = drag; o.floor = floor; return x; };
+// a flat piece laid on sloping ground: tilted by the ground's slope (gx, gz: rise per metre along x and z); its spin stays in its own plane
+export const tilt = (x, gx, gz) => { x.m.rotation.order = 'XZY'; x.o.rx = -Math.atan(gz); x.o.rz = Math.atan(gx); return x; };
 export const sizes = (x, sx0, sy0, sz0, sx1, sy1, sz1) => { const o = x.o; o.sx0 = sx0; o.sy0 = sy0; o.sz0 = sz0; o.sx1 = sx1; o.sy1 = sy1; o.sz1 = sz1; return x; };
 // a ring at pos (flat on the ground, or facing the camera); follow: a position object it keeps to (her pos)
 export function ring(pos, { r0 = .3, r1 = 3, color = '#ffffff', life = .5, y = .08, opacity = .9, flat = true, follow: fol = null } = {}) {
