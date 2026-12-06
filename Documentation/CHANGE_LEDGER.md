@@ -3,6 +3,16 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-12-06 — G2 corner smoothing (Roy 06.12; branch `g2corners`; campaign and online)
+- Every existing rounded-rectangle corner in the UI (windows, panels, buttons, cards, tooltips, slots, HUD) gets a gentle continuous-curvature
+  profile: one block at the end of `style.css`, `* { corner-shape: superellipse(1.3) }` (Chromium 139+, so also the launcher's Electron 43; an
+  older engine ignores it and keeps the plain arc). Value 1.3 = exponent 2^1.3 = 2.46, roughly 60% of iOS smoothing, kept subtle. Radius, size,
+  colour, border, shadow, layout, hitbox are untouched; border, background, box-shadow and overflow clip follow the contour natively.
+- The same block puts back `corner-shape: round` for circles (50%), pills (999px) and anything else that declares such a radius, listed by selector
+  (generated from style.css, js/**/*.css and the js style strings) plus inline `style="border-radius:50%|999px"`. A new circle/pill needs its selector
+  in that list. Exceptions (stay as before): pseudo-elements, canvas-drawn shapes (minimap, ctx.roundRect), SVG, circles/pills in the list.
+- DOM styling only: no JS, no per-frame work, no draw calls. Checked 1920x1080 before/after (campaign + online HUD, satchel, settings, quest log, shop).
+
 ## 2026-12-06 — Campaign skills are sword skills (Roy 06.12; branch `swordcp`; CAMPAIGN ONLY)
 - **Asked (Roy 06.12):** "Make sure all the campaign skills are sword skills, because there are no wands / staffs / bows there."
 - **Change:** `js/divine/runtime.js ANIM`: every shape plays a pose that holds the sword (thrust = the `dash` lunge for beam / spear, `sweep`, `smash`, `slam` / `quake`, `whirl`, raised sword `thunder` / `heal` / `summon` / `ult`); the spell poses `cast` (open hand raised), `throw` and `fate` are no longer used by a CP skill. `js/divine/cpdata.js`: all 60 `a` texts (he + en) rewritten so the sword delivers the skill (numbers, marks, targets, durations, ids, roles, elements unchanged); renamed CP-029 Nereid's Harpoon -> Nereid's Thrust (דקירת הנראידה), CP-034 Atlas Hammer -> Atlas Strike (מכת אטלס), CP-039 Arrow of the Anemoi -> Anemoi's Lunge (מתקפת האנמוי), CP-056 Thanatos' Needle -> Thanatos' Point (חוד תנאטוס). `Documentation/CAMPAIGN_SKILLS.md` 7.
