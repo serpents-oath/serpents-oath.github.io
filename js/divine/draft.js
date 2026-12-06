@@ -6,7 +6,7 @@
 //               the pick before the window closes. No "Before chapter N" line. The world is paused while it is open. Later the same day:
 //               no window round the cards: three bigger, taller cards stand on their own (each a plate) over the paused game, which shows
 //               through a light blur; every line of a card centred, the icon big at the top, the name, then the role and element chips.
-//               Roy 06.12, the Greek cards (cards.js: three looks, ?cardstyle=a|b|c, CARD_STYLE the default): the three deal in face down and
+//               Roy 06.12, the Greek cards (cards.js; later the same day ONE look, the reference's card in the game's colours): the three deal in face down and
 //               flip one after another (a card takes a click only once it is face up); a small light runs round each edge; the marked card
 //               glows, the others dim, and the confirm appears inside it at its foot; an ULTIMATE card is brighter (white gold). No passive
 //               note under the cards any more (the K window keeps its own).
@@ -24,7 +24,8 @@ import { DND } from '../dragdrop.js';
 import { BY, EL_NAME, EL_LOOK, ROLE_NAME, MARK_NAME, BASE, OVERLAY, OVERLAY_CH, REWARDS, CHARGE_CH } from './registry.js';
 import * as ST from './state.js';
 import { CP_ICONS } from './icons.js';
-import { cardCss, cardStyle, ultOf, backHtml, crestHtml, windowOpen, baseHtml } from './cards.js';
+import { CP_ART } from './art.js';
+import { cardCss, ultOf, defsHtml, frontSvg, backHtml, fanHtml, sparkHtml } from './cards.js';
 
 const L = (he, en) => ({ he, en });
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -161,27 +162,31 @@ function worksWith(D, s) {
   return null;
 }
 function cardHtml(D, gate, offer, s, i) {
-  const E = EL_LOOK[s.el], debug = /[?&]cpid=1/.test(location.search), seen = (D.exp[s.id] || 0) > 1, w = worksWith(D, s);
+  const E = EL_LOOK[s.el], debug = /[?&]cpid=1/.test(location.search), seen = (D.exp[s.id] || 0) > 1, w = worksWith(D, s), ult = ultOf(s);
   const stat = (k, v) => `<span><span dir="auto">${tx(TXT[k])}</span><b dir="ltr">${esc(v)}</b></span>`; // (label over value)
-  const sec = t(TXT.sec), m = t(TXT.m);
+  const lit = (o) => tx(o).replace(/\+?\d+(?:[.,]\d+)?%?/g, '<b class="dpnum">$&</b>'); // (the numbers of a text, lit in the element's colour)
+  const sec = t(TXT.sec), m = t(TXT.m), art = CP_ART[s.id.toLowerCase()] || '';
   let lock = '';
   if (gate >= OVERLAY_CH && !D.aff && OVERLAY.includes(s.el)) { const other = OVERLAY.find((x) => x !== s.el); lock = `<p class="dpwarn" dir="auto">${esc(fmt(TXT.lock, { a: t(EL_NAME[s.el]), b: t(EL_NAME[other]) }))}</p>`; }
-  // (Roy 06.12) every line centred: the icon big at the top in its window, the name, the role and element chips; Active and Passive
-  // under captions; the numbers (label over value); the mark, "new / seen / works with" and the notes; the foot's ornament, where the
-  // confirm appears (Roy 06.12, the Greek cards: cards.js draws the look; each card is a slot holding a back and this face, which flips)
-  return `<div class="dpslot${ultOf(s) ? ' ult' : ''}" style="--el:${E.c};--i:${i};--fd:${(720 + i * 300)}ms">${crestHtml()}<div class="dpflip">${backHtml()}
-  <button type="button" class="dpcard" data-i="${i}" data-id="${esc(s.id)}" aria-label="${tx(s.n)}" aria-pressed="false"><span class="dprun" aria-hidden="true"></span><span class="dpface">
-    ${windowOpen()}<span class="dpic"><img src="${ICON(s.id)}" alt="" draggable="false"></span></span><span class="dpn" dir="auto">${tx(s.n)}</span>
-    <span class="dptags"><span class="dptag" dir="auto">${tx(ROLE_NAME[s.role])}</span><span class="dptag el"><span class="dpg" aria-hidden="true">${E.g}</span><span dir="auto">${tx(EL_NAME[s.el])}</span></span></span>
-    <span class="dprule" aria-hidden="true"></span>
+  // (Roy 06.12, the reference's card; cards.js draws it, the texts sit over the drawing) from the top: the round window (the skill's
+  // illustration, or its icon on the element's sky) with the cost gem (the element's symbol and the STAMINA) on its lower right; the
+  // name; the ribbon (the role and the element); Active and Passive (diamond bullets, the numbers lit); the numbers' row (label over
+  // value); the mark and "new / seen / works with" and the lock note; the foot, where the confirm appears. Each card is a slot: two
+  // cards fanned behind, a halo, the flipping pair (the back and this face), the sparkles.
+  return `<div class="dpslot${ult ? ' ult' : ''}" style="--el:${E.c};--i:${i};--fd:${(720 + i * 300)}ms">${fanHtml()}<div class="dpflip">${backHtml(ult)}
+  <button type="button" class="dpcard" data-i="${i}" data-id="${esc(s.id)}" aria-label="${tx(s.n)}" aria-pressed="false">${frontSvg(i, E.c, ult, art)}
+    ${art ? '' : `<span class="dpic"><img src="${ICON(s.id)}" alt="" draggable="false"></span>`}<span class="dprun" aria-hidden="true"></span><span class="dplit" aria-hidden="true"></span>
+    <span class="dpcost" title="${tx(TXT.sta)}"><span class="dpg" aria-hidden="true">${E.g}</span><b dir="ltr">${esc(s.sta)}</b></span>
+    <span class="dpn${t(s.n).length > 15 ? ' long' : ''}" dir="auto">${tx(s.n)}</span>
+    <span class="dptags"><span class="dptag" dir="auto">${tx(ROLE_NAME[s.role])}</span><span class="dptag el"><span dir="auto">${tx(EL_NAME[s.el])}</span></span></span>
     ${debug ? `<span class="dpid">${esc(s.id)}</span>` : ''}
-    <span class="dpsec"><h4 dir="auto">${tx(TXT.active)}</h4><p dir="auto">${tx(s.a)}</p></span>
-    <span class="dpsec"><h4 dir="auto">${tx(TXT.passive)}</h4><p dir="auto">${tx(s.p)}</p></span>
+    <span class="dpbody${(t(s.a) + t(s.p)).length > (document.documentElement.lang === 'he' ? 165 : 205) ? ' dense' : ''}"><span class="dptxt"><p class="dpsec" dir="auto"><b class="dph">${tx(TXT.active)}</b>${lit(s.a)}</p>
+    <p class="dpsec" dir="auto"><b class="dph">${tx(TXT.passive)}</b>${lit(s.p)}</p></span>
     <span class="dpst">${stat('cd', s.cd + ' ' + sec)}${s.dur ? stat('dur', s.dur + ' ' + sec) : ''}${s.ticks ? stat('ticks', s.ticks) : ''}${s.cap ? stat('cap', s.cap) : ''}${s.range ? stat('range', s.range + ' ' + m) : ''}${stat('sta', s.sta)}</span>
     <span class="dpft">${s.mark ? `<p class="dpmk" dir="auto">${esc(fmt(TXT.mark, { x: t(MARK_NAME[s.mark]) }))}</p>` : ''}
-    <span class="dpflag" dir="auto">${tx(seen ? TXT.seen : TXT.newC)}${w ? ' · ' + esc(fmt(TXT.works, { x: t(w.n) })) : ''}</span>${lock}</span>
-    ${baseHtml()}
-  </span></button></div></div>`;
+    <span class="dpflag" dir="auto">${tx(seen ? TXT.seen : TXT.newC)}${w ? ' · ' + esc(fmt(TXT.works, { x: t(w.n) })) : ''}</span>${lock}</span></span>
+    <span class="dpdim" aria-hidden="true"></span>
+  </button></div>${sparkHtml()}</div>`;
 }
 
 // the draft gate; resolves with the confirmed id (Roy 06.12: the pick is mandatory, it never resolves without one).
@@ -190,12 +195,12 @@ export function showDraft(g, D, gate, offer, o = {}) {
   style(); cardCss();
   return new Promise((resolve) => {
     const wasPaused = g.paused; g.paused = true; g.draftOpen = true;
-    const el = document.createElement('div'); el.id = 'dpdraft'; el.className = 'cs-' + cardStyle(); el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
+    const el = document.createElement('div'); el.id = 'dpdraft'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
     const cards = offer.ids.map((id) => BY.get(id));
     let sel = -1, on = -1, done = false;
     // Roy 06.12 (the Greek cards): the three deal in face down, then flip one after another; a card takes a click only once it is face up.
     // The confirm lives inside the marked card, at its foot (one button, moved into the card that is marked). No passive note here.
-    el.innerHTML = `<div class="dphead"><h2 dir="auto">${tx(TXT.title)}</h2><p class="dpsub" dir="auto">${tx(o.sub || TXT.choose)}</p></div>
+    el.innerHTML = `${defsHtml()}<div class="dphead"><h2 dir="auto">${tx(TXT.title)}</h2><p class="dpsub" dir="auto">${tx(o.sub || TXT.choose)}</p></div>
       <div class="dprow">${cards.map((s, i) => cardHtml(D, gate, offer, s, i)).join('')}</div>
       <button type="button" class="go" disabled hidden>${tx(TXT.confirm)}</button>`;
     (document.getElementById('ui') || document.body).appendChild(el);
