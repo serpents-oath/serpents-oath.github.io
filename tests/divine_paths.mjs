@@ -173,6 +173,11 @@ async function camp(q, label) {
       o.bar.open = vis(sb.querySelector('.sk2')) && g.flags.cbarOpen === true;
       const r1 = sb.querySelector('.skslots:not(.sk2)').getBoundingClientRect(), r2 = sb.querySelector('.sk2').getBoundingClientRect(); o.bar.above = r2.bottom <= r1.top;
       sb.querySelector('.cbarrow').click(); o.bar.closed = !vis(sb.querySelector('.sk2')) && !g.flags.cbarOpen;
+      await new Promise((r) => setTimeout(r, 400)); o.bar.arrowHidden = getComputedStyle(sb.querySelector('.cbarrow')).opacity === '0'; // (Roy 06.12: shown only on hover)
+      o.bar.noHint0 = !sb.querySelector('.cbhintbox');
+      { const fill = ['a:dodge', 'a:block', 'a:interact', 'a:map', 'a:inventory', 'a:whistle', 'a:quests', 'a:pause', 'a:skills', 'a:camcentre']; let k = 0; for (let c = 0; c < 10; c++) if (!D.load.bar[c]) D.load.bar[c] = fill[k++]; g.divine.syncHero(); g.syncHud(true); await new Promise((r) => setTimeout(r, 400)); }
+      const hb = sb.querySelector('.cbhintbox'); o.bar.hint = !!hb && g.flags.cbarHint === 1 && sb.classList.contains('cbhint') && /10/.test(hb.innerText);
+      hb?.querySelector('button').click(); g.syncHud(true); await new Promise((r) => setTimeout(r, 100)); o.bar.hintOnce = !sb.querySelector('.cbhintbox');
       const hpPots = () => Object.entries(H.items).filter(([k]) => /^potion_hp/.test(k)).reduce((a, [, n]) => a + (n | 0), 0);
       H.hp = Math.max(1, H.maxHp - 200); if (!cnt0) H.addItem?.('potion_hp', 1); const c1 = hpPots(); p.drinkT = -1; p.skillT = -1;
       g.castFromSlot(6); await new Promise((r) => setTimeout(r, 500)); o.bar.drank = hpPots() === c1 - 1;
@@ -196,6 +201,7 @@ async function camp(q, label) {
   ok('campaign bar (Roy 06.12): 10 + 10 cells, the arrow opens the upper row above the HUD (kept in flags), no fixed potion slot, keys 1-4 / 5-0 C V G B, the potion a cell (1 drinks), items and cards move between cells',
     A.bar.cells && A.bar.row1 === 10 && A.bar.row2 === 10 && A.bar.potHidden && A.bar.row2Hidden0 && A.bar.open && A.bar.above && A.bar.closed && A.bar.cell6 === 'a:potion0'
     && A.bar.keys === 'Digit1,Digit2,Digit4,Digit5,Digit0,KeyC,KeyB' && A.bar.potionKey === 'Numpad1' && A.bar.drank && A.bar.itemDrop && A.bar.swap, A.bar);
+  ok('the arrow is hidden until hovered; the first full HUD row shows the hint once (kept in flags)', A.bar.arrowHidden && A.bar.noHint0 && A.bar.hint && A.bar.hintOnce, A.bar);
   ok('the skill effects are pooled: pieces made <= the cap (36), none per cast', A.vfx.made > 0 && A.vfx.made <= A.vfx.cap && A.vfx.cap === 36, A.vfx);
   ok('no page errors (campaign, chapter 7)', !errors.length, errors[0]?.slice(0, 300));
   await ctx.close();

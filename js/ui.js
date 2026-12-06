@@ -1236,7 +1236,10 @@ function setIconVar(el, icon, prop = '--icon', isCurrent = () => true) {
   else if (icon instanceof HTMLCanvasElement) apply(icon.toDataURL());
   else if (typeof icon.then === 'function') { el.style.removeProperty(prop); icon.then(apply).catch(() => {}); }
 }
-const CB_TEXT = { open: { he: 'עוד 10 מקומות', en: '10 more slots' }, close: { he: 'לסגור את השורה העליונה', en: 'Close the upper row' } }; // (Roy 06.12, campaign: the bar's arrow)
+const CB_TEXT = { open: { he: 'עוד 10 מקומות', en: '10 more slots' }, close: { he: 'לסגור את השורה העליונה', en: 'Close the upper row' },
+  hintT: { he: 'עוד 10 מקומות לכישורים', en: '10 more skill slots' },
+  hint: { he: 'הסרגל שלך מלא! בקצה הימני שלו מסתתר חץ: העבירי עליו את העכבר ולחצי, ותיפתח מעליו שורה של עוד 10 מקומות לכישורים, לשיקויים ולפריטים.', en: 'Your bar is full! A hidden arrow waits at its right end: hover there and click it, and a row of 10 more slots for skills, draughts and items opens above it.' },
+  ok: { he: 'הבנתי', en: 'Got it' } }; // (Roy 06.12, campaign: the bar's arrow and its one-time hint)
 const EXP_BOOST_NOTE = { he: '+20% EXP עד רמה 10', en: '+20% EXP until level 10', es: '+20% de EXP hasta el nivel 10' }; // Roy 2.11 (pacing.js expBoost): the EXP bar's tooltip says so while it runs; Roy 07.11: 120% (was 150%)
 const QLOG_LABEL = { he: 'יומן המשימות', en: 'Quest log', es: 'Diario de misiones' }; // the HUD's quest log button (Roy 30.10, questlog.js)
 // anything that may be a {he,en} object, a NAMES key, or plain text
@@ -1793,6 +1796,21 @@ export function createUI(root) {
   let skRow2 = null, cbArrow = null;
   const cbOpen = () => !!uiG?.flags?.cbarOpen;
   const cbPaint = () => { const o = cbOpen(); skRow.parentNode.classList.toggle('cbopen', o); cbArrow?.setAttribute('aria-expanded', String(o)); if (cbArrow) cbArrow.title = t(o ? CB_TEXT.close : CB_TEXT.open); };
+  // Roy 06.12, later: the arrow shows only while the pointer is over its spot (hudopts.css). The first time all 10 cells of the HUD's
+  // row hold something, a callout in the game's window style points at it once (the arrow pulsing meanwhile): closed by its button
+  // or after 14 s, and kept in the save (flags.cbarHint) so it never comes again; a save already full sees it once on load
+  let cbHint = null;
+  function cbHintCheck(bar, slots) {
+    const f = uiG?.flags; if (cbHint || !f || f.cbarHint || uiG.state !== 'play' || uiG.cutscene) return;
+    if (hud.classList.contains('hidden') || hud.classList.contains('cut') || !bar.every((i) => slots[i])) return;
+    f.cbarHint = 1; uiG.autosave?.();
+    const sb = skRow.parentNode;
+    cbHint = h(`<div class="cbhintbox" role="status"><b dir="auto">${esc(t(CB_TEXT.hintT))}</b><p dir="auto">${esc(t(CB_TEXT.hint))}</p><button type="button" class="slab" tabindex="-1">${esc(t(CB_TEXT.ok))}</button></div>`);
+    const end = () => { if (!cbHint) return; cbHint.remove(); cbHint = null; sb.classList.remove('cbhint'); };
+    cbHint.querySelector('button').addEventListener('click', (e) => { e.stopPropagation(); sfx('ui'); end(); });
+    sb.appendChild(cbHint); sb.classList.add('cbhint'); sfx('ui');
+    setTimeout(end, 14000);
+  }
   function layoutBar(bar, bar2) {
     const k = bar.join(',') + (bar2 ? '|' + bar2.join(',') : ''); if (k === barKey) return; barKey = k;
     const all = bar2 ? [...bar, ...bar2] : bar;
@@ -1817,7 +1835,7 @@ export function createUI(root) {
       el.classList.toggle('empty', !s);
       setIconVar(el, s?.icon, '--icon', () => prev.id === id);
       if (s?.iconVar) el.style.setProperty('--icon', s.iconVar); // (Roy 06.12, campaign: an action on a cell shows the action's own picture)
-      if (!touch && (s?.thing || prev.thing)) { prev.thing = !!s?.thing; el.classList.toggle('thing', prev.thing); if (s?.thing && !$('.cnt', el)) el.appendChild(h('<span class="cnt"></span>')); }
+      if (!touch && (s?.thing || prev.thing)) { prev.thing = !!s?.thing; el.classList.toggle('thing', prev.thing); if (s?.thing && !$('.cnt', el)) el.appendChild(h('<span class="cnt" style="display:none"></span>')); }
       if (!touch && el.parentNode?.parentNode?.classList.contains('cells')) el.classList.toggle('ult', !!s?.ult); // (the campaign's cells: the ultimate's look follows what sits there)
       el.setAttribute('aria-label', s ? `${s.key ? s.key + ': ' : ''}${label(s.name)}${s.mana ? ` (${s.mana} ${t(UI.mana)})` : ''}` : t(UI.emptySlot));
       el.removeAttribute('title');
@@ -1842,7 +1860,7 @@ export function createUI(root) {
       prev.wrong = wrong; prev.needs = s.needs; el.classList.toggle('wrong', wrong);
       if (s.needs) el.dataset.needs = s.needs; else delete el.dataset.needs;
     }
-    if (!touch && s.thing && prev.count !== s.count) { prev.count = s.count; const c = $('.cnt', el); if (c) { c.textContent = s.count ?? ''; c.hidden = s.count == null; } } // (how many of the item / draught she carries)
+    if (!touch && s.thing && prev.count !== s.count) { prev.count = s.count; const c = $('.cnt', el); if (c) { c.textContent = s.count ?? ''; c.style.display = s.count == null ? 'none' : ''; } } // (how many of the item / draught she carries)
     if (!touch && prev.key !== s.key) { prev.key = s.key; $('.key', el).textContent = s.key || '—'; el.classList.toggle('nokey', !s.key); } // the key as bound (keys.js); none: '—'
   }
   let lastSlots = [];
@@ -1897,6 +1915,7 @@ export function createUI(root) {
     lastSlots = slots;
     if (bar) layoutBar(bar, bar2);
     if (bar2 && skRow2 && skRow.parentNode.classList.contains('cbopen') !== cbOpen()) cbPaint(); // (a save loaded with the upper row open)
+    if (bar2 && skRow2) cbHintCheck(bar, slots);
     if (tipI >= 0) tipRender();
     for (let i = 0; i < skillEls.length; i++) {
       const s = slots[i] || null;

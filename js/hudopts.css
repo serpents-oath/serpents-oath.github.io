@@ -591,6 +591,20 @@ html[dir="ltr"] #ui.hud-o1 #stats::after, #ui.hud-o1 #stats::after { right: 0; }
 #skillbar.cells .cbarrow { position: absolute; right: 5px; top: calc(50% + 7px); transform: translateY(-50%); width: 16px; height: 34px; padding: 0; z-index: 2;
   display: grid; place-items: center; cursor: pointer; border: 0; border-radius: 8px; background: rgba(20, 11, 18, .55); box-shadow: inset 0 0 0 1px var(--gw-gold-faint, rgba(226, 173, 72, .35)); }
 #skillbar.cells .cbarrow:hover { background: rgba(60, 34, 30, .7); }
+/* Roy 06.12, later: the arrow is hidden until the pointer is over its spot (still there to click; the keys / pad never used it); while the
+   upper row is open it stays shown so the row can be closed; during the one-time hint it pulses */
+#skillbar.cells .cbarrow { opacity: 0; transition: opacity .15s ease-out; }
+#skillbar.cells .cbarrow:hover, #skillbar.cells .cbarrow:focus-visible, #skillbar.cells.cbopen .cbarrow { opacity: 1; }
+#skillbar.cells.cbhint .cbarrow { opacity: 1; animation: cbpulse 1s ease-in-out infinite; }
+@keyframes cbpulse { 50% { box-shadow: inset 0 0 0 1px var(--gold, #f2cf72), 0 0 12px 2px rgba(246, 214, 122, .75); } }
+#skillbar.cells .cbhintbox { position: absolute; right: -6px; bottom: calc(100% + 14px); z-index: 5; width: 300px; padding: 12px 14px 12px; box-sizing: border-box; pointer-events: auto;
+  background: var(--gw-plate); box-shadow: var(--gw-win); border-radius: var(--gw-rad); color: var(--gw-text); text-align: start; animation: cbin .25s ease-out; }
+#skillbar.cells .cbhintbox::after { content: ""; position: absolute; right: 13px; bottom: -8px; width: 14px; height: 14px; background: #1b1117; transform: rotate(45deg);
+  box-shadow: 2px 2px 0 0 var(--gw-edge, #0c0609), inset -1px -1px 0 0 var(--gw-gold-line, rgba(226, 173, 72, .5)); }
+#skillbar.cells .cbhintbox b { display: block; margin-bottom: 4px; font: 700 15px/1.2 var(--font-px); color: var(--gold, #f2cf72); text-shadow: 0 1px 0 #000; }
+#skillbar.cells .cbhintbox p { margin: 0 0 10px; font-size: 13px; line-height: 1.4; }
+#skillbar.cells .cbhintbox .slab { display: block; margin-inline-start: auto; min-width: 96px; padding: 5px 14px; }
+@keyframes cbin { from { opacity: 0; transform: translateY(6px); } }
 #skillbar.cells .cbarrow span { width: 7px; height: 7px; margin-top: 4px; border: solid var(--gold, #f2cf72); border-width: 2px 2px 0 0; transform: rotate(-45deg); }
 #skillbar.cells.cbopen .cbarrow span { margin-top: -4px; transform: rotate(135deg); }
 #ui.exp-b3.hud-o8:not(:has(#touch)) #skillbar.cells .skslots.sk2 { gap: 3px; }
