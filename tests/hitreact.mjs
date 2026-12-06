@@ -36,6 +36,7 @@ async function boot(q, play = true) {
   // (known, not ours: three.js's compileAsync poll trips on a material disposed before it compiled ("reading 'isReady'"), which
   //  only the type sweep's spawn-and-dispose of 200 kinds in a row sets off; reproduced on master without hitreact.js. Logged, not counted)
   page.on('pageerror', (e) => { const m = String(e.stack || e); if (!(/reading 'isReady'/.test(m) && /three\.module/.test(m))) errors.push(m); console.log('PAGEERROR', String(e.stack || e).slice(0, 300)); });
+  if (!/mode=online/.test(q)) q += '&camphit=0'; // (Roy 06.12: the campaign's own hit layer, camphit.js, starts a reaction on smaller blows; these are hitreact.js's own rules)
   await page.goto(`http://localhost:${PORT}/index.html?${q}`, { timeout: 300000 });
   if (!play) { await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 600000 }); return { page, errors, ctx }; }
   await page.waitForFunction(() => window.__g && __g.state === 'play' && __g.player?.rig && !__g.cutscene, null, { timeout: 600000 });
