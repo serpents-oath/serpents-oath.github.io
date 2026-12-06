@@ -125,3 +125,23 @@ Regular monsters unchanged (5.7-6.7 blows, HERO). Online hash = master. `CHECK=1
 | End of ch4 | CP-005 Echo's Refrain (Echo `echo`) | gate 5 |
 | End of ch5 | CP-006 (Bronze Hound `recall`) | gate 6 |
 
+
+## 8. The draft cards: Greek look, face-down deal and flip (Roy 06.12)
+- Roy: "cards like ancient Greece (the two references); they appear FACE DOWN with a back that suits the game, then FLIP, and only then you
+  choose; a very small running light round the edge; more light round the chosen card; the confirm INSIDE the card at its bottom; no passive
+  note; 3 options to choose from; an ULTIMATE looks different, brighter". Draft window only (start pick and gates); the K window is unchanged.
+- `js/divine/cards.js`: the three looks (CSS + inline SVG built in code, no image files), `CARD_STYLE` (default `'a'`, Roy's final pick is that
+  one line) and `?cardstyle=a|b|c` to try the others. **a** bronze and basalt (reference 1): hammered bronze frame, meander bands, arched niche
+  between laurels, helmet crest, hexagonal plaques; back: bronze aspis with a serpent device in laurels. **b** black marble and gold
+  (reference 2): veined marble, double gold frame, side meanders, gold octagon under a crown of moons, gold lettering, temple at the foot; back:
+  gold temple in a sunburst. **c** Attic vase: red-figure front (terracotta on black glaze, egg-and-dart, meander-framed panel, foot rays);
+  black-figure back (terracotta ground, black tondo with an ouroboros).
+- ULTIMATE (role `ULTIMATE`: CP-021, CP-052, CP-059; `.dpslot.ult`): white-gold frame and light, a sunburst behind the icon, two lights round
+  the edge, a standing halo; in b the face turns to white marble. The data also has `tier` (draft cards 1, 2, 4, 5) that would map to
+  common / rare / epic / legendary; not used (only ULTIMATE was asked to differ).
+- Flow (`draft.js showDraft`): each card is a `.dpslot` (back + face in a `.dpflip`); the slots deal in (110 ms apart), then flip 0.56 s each,
+  300 ms apart; a slot takes clicks / Enter only once it is face up (`.up`, from `animationend`, a timer as fallback); `#dpdraft.ready` when
+  all three are up. One confirm button (`.go`) is moved into the marked slot, at the card's foot. Keys and pad as before (arrows / 1-3 focus,
+  Enter / Space mark, Enter again or the button confirm; Esc does nothing). `prefers-reduced-motion`: no deal / flip / light motion.
+- Cost: only transform / opacity animate (deal, flip, the light = a turning conic layer clipped to a 3 px rim, the halo's breath, the
+  ultimate's slow rays); the 3D layers are dropped after the flip (`.up`); all of it goes with the element when the window closes.

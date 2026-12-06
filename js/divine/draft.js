@@ -6,6 +6,10 @@
 //               the pick before the window closes. No "Before chapter N" line. The world is paused while it is open. Later the same day:
 //               no window round the cards: three bigger, taller cards stand on their own (each a plate) over the paused game, which shows
 //               through a light blur; every line of a card centred, the icon big at the top, the name, then the role and element chips.
+//               Roy 06.12, the Greek cards (cards.js: three looks, ?cardstyle=a|b|c, CARD_STYLE the default): the three deal in face down and
+//               flip one after another (a card takes a click only once it is face up); a small light runs round each edge; the marked card
+//               glows, the others dim, and the confirm appears inside it at its foot; an ULTIMATE card is brighter (white gold). No passive
+//               note under the cards any more (the K window keeps its own).
 //   openPaths   the skills window (K) in the campaign: the loadout, the collection, the attunement. Roy 06.12, later: the loadout is the
 //               skill bar itself (state.js v2): its two rows of 10 cells, each on its key (a card, RISE, a draught, an item or an action),
 //               (Roy 06.12: no mobility place any more: Space stays the roll); pick a card, then click a cell (or drag a card onto a cell, here or on the HUD).
@@ -20,6 +24,7 @@ import { DND } from '../dragdrop.js';
 import { BY, EL_NAME, EL_LOOK, ROLE_NAME, MARK_NAME, BASE, OVERLAY, OVERLAY_CH, REWARDS, CHARGE_CH } from './registry.js';
 import * as ST from './state.js';
 import { CP_ICONS } from './icons.js';
+import { cardCss, cardStyle, ultOf, backHtml, crestHtml, windowOpen, baseHtml } from './cards.js';
 
 const L = (he, en) => ({ he, en });
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -53,53 +58,6 @@ function style() {
   if (styled) return; styled = true;
   const s = document.createElement('style'); s.id = 'dpstyle';
   s.textContent = `
-#dpdraft{position:fixed;inset:0;z-index:90;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:12px;overflow:auto;direction:ltr;pointer-events:auto;font-family:var(--font-body);
-  background:rgba(16,8,20,.4);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
-body:has(#dpdraft) #toast{top:auto;bottom:6%}/* (Roy 06.12: a toast never covers the draft's title: it drops under the cards) */
-/* Roy 06.12: the window language (style.css uilang, the --gw-* tokens), the HUD's plate and gold. Later the same day: no window round
-   them; three cards stand on their own over the paused game, which shows through a light blur; every line of a card centred, its
-   icon big at the top, the name under it, then the role and element chips */
-#dpdraft .dphead{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center}
-#dpdraft h2{margin:0;font:var(--gw-title);font-size:28px;color:var(--gw-title-c);letter-spacing:.05em;text-shadow:var(--outline),0 3px 0 #000}
-html[lang="he"] #dpdraft h2{font-size:30px;letter-spacing:0}
-#dpdraft .dpsub{margin:0;font:600 15px/1.2 var(--font-body);color:var(--gw-text-hi);text-shadow:var(--outline)}
-#dpdraft .dprow{display:flex;gap:18px;align-items:stretch;justify-content:center}
-.dpcard{position:relative;width:min(330px,30vw);min-height:min(540px,calc(100vh - 230px));display:flex;flex-direction:column;align-items:center;gap:12px;padding:22px 18px 16px;
-  border:0;border-radius:var(--gw-rad);text-align:center;font:inherit;color:var(--gw-text);background:var(--gw-plate);box-shadow:var(--gw-win);cursor:var(--cur-hand,pointer);
-  transition:transform .14s,box-shadow .14s}
-.dpcard:hover{transform:translateY(-2px);box-shadow:0 0 0 2px var(--gw-edge),inset 0 0 0 1px var(--gw-gold-soft),var(--gw-lit),var(--gw-drop)}
-#dpdraft:focus,.dpcard:focus{outline:none}
-.dpcard:focus-visible{box-shadow:var(--gw-frame),var(--gw-drop),0 0 0 4px var(--gw-gold-soft)}
-.dpcard.on{transform:translateY(-6px);background:linear-gradient(180deg,#3a2a22,#1f1419);box-shadow:0 0 0 2px var(--gw-edge),inset 0 0 0 2px var(--gold),0 0 30px rgba(246,214,122,.45),var(--gw-drop)}
-.dpcard.on::after{content:"✔";position:absolute;top:-11px;right:-11px;width:28px;height:28px;display:grid;place-items:center;border-radius:50%;font:700 15px/1 var(--font-body);color:#1a0f17;background:var(--gw-gold-bg);box-shadow:var(--gw-gold-ring)}
-.dpcard .dpic{flex:none;width:104px;height:104px;padding:4px;border-radius:var(--gw-rad-md);background:var(--gw-well);box-shadow:inset 0 0 0 2px var(--el),0 0 0 1px var(--gw-edge),0 0 18px color-mix(in srgb,var(--el) 35%,transparent)}
-.dpcard .dpic img{display:block;width:96px;height:96px;border-radius:calc(var(--gw-rad-md) - 4px)}
-.dpcard.on .dpic{box-shadow:inset 0 0 0 2px var(--el),0 0 0 1px var(--gw-edge),0 0 26px var(--el)}
-.dpcard .dpn{font:700 21px/1.15 var(--font-title);color:var(--gw-text-hi)}
-html[lang="he"] .dpcard .dpn{font-size:22px}
-.dpcard.on .dpn{color:var(--gold)}
-.dpcard .dptags{display:flex;flex-wrap:wrap;justify-content:center;gap:5px}
-.dpcard .dptag{display:inline-flex;gap:4px;align-items:center;padding:4px 8px;border-radius:var(--gw-rad-chip);font:600 12px/1 var(--font-body);color:var(--gw-text-2);background:var(--gw-quiet);box-shadow:var(--gw-quiet-ring)}
-.dpcard .dptag.el{color:var(--el);box-shadow:inset 0 0 0 1px var(--el)}
-.dpcard .dpg{font-weight:700}
-.dpcard .dprule{align-self:stretch;height:1px;margin:2px 10px;background:var(--gw-gold-faint)}
-.dpcard .dpsec{display:flex;flex-direction:column;align-items:center;gap:4px}
-.dpcard .dpsec h4{margin:0;font:700 11px/1 var(--font-body);letter-spacing:.08em;text-transform:uppercase;color:var(--gold)}
-html[lang="he"] .dpcard .dpsec h4{font-size:12px;letter-spacing:0}
-.dpcard p{margin:0;font-size:13.5px;line-height:1.45;color:var(--gw-text);text-align:center}
-.dpcard .dpst{margin-top:auto;max-width:246px;display:flex;flex-wrap:wrap;justify-content:center;gap:6px}/* (three to a row; pushed down, so the numbers stand level across the three cards) */
-.dpcard .dpst>span{display:inline-flex;flex-direction:column;align-items:center;gap:3px;width:78px;padding:6px 8px;border-radius:var(--gw-rad-sm);background:var(--gw-well);box-shadow:inset 0 0 0 1px var(--gw-gold-faint);font-size:11px;color:var(--gw-text-3)}
-.dpcard .dpst b{font:700 14px/1 var(--font-body);color:var(--gw-text-hi)}
-.dpcard .dpft{align-self:stretch;display:flex;flex-direction:column;align-items:center;gap:4px;padding-top:10px;border-top:1px solid var(--gw-gold-faint)}
-.dpcard .dpmk{font-size:12px;color:var(--gw-text-2)}
-.dpcard .dpflag{font-size:12px;color:var(--gw-ok);font-weight:700}
-.dpcard .dpwarn{font-size:12px;color:var(--gw-err);font-weight:700}
-.dpcard .dpid{font-size:10px;color:var(--gw-text-3);font-family:var(--font-num)}
-#dpdraft .dpbtns{display:flex;justify-content:center}
-#dpdraft .dpbtns .go{min-width:240px;box-shadow:var(--gw-gold-ring),var(--gw-drop-sm)}
-#dpdraft .dpbtns .go:disabled{opacity:.55}
-#dpdraft .dpnote{margin:0;font-size:12px;color:var(--gw-text-hi);text-align:center;text-shadow:var(--outline)}
-@media (prefers-reduced-motion: reduce){.dpcard{transition:none}.dpcard.on{transform:none}}
 /* Roy 06.12 (K: "that whole window should still look in the game's design language and very similar to the window in the ONLINE
    game"): the online skills window's look (style.css #skillwin, the uilang --gw-* tokens), scoped to #dpwin (online code is never loaded
    here): the dark plum plate with the gold hairline, the gold title, the head line, the K chip, the round close; the loadout as dark
@@ -208,10 +166,12 @@ function cardHtml(D, gate, offer, s, i) {
   const sec = t(TXT.sec), m = t(TXT.m);
   let lock = '';
   if (gate >= OVERLAY_CH && !D.aff && OVERLAY.includes(s.el)) { const other = OVERLAY.find((x) => x !== s.el); lock = `<p class="dpwarn" dir="auto">${esc(fmt(TXT.lock, { a: t(EL_NAME[s.el]), b: t(EL_NAME[other]) }))}</p>`; }
-  // (Roy 06.12) every line centred: the icon big at the top in an element-ringed well, the name, the role and element chips; Active
-  // and Passive under captions; the numbers as small wells (label over value); the mark, "new / seen / works with" and the notes at the foot
-  return `<button type="button" class="dpcard" data-i="${i}" data-id="${esc(s.id)}" style="--el:${E.c}" aria-label="${tx(s.n)}" aria-pressed="false">
-    <span class="dpic"><img src="${ICON(s.id)}" alt="" draggable="false"></span><span class="dpn" dir="auto">${tx(s.n)}</span>
+  // (Roy 06.12) every line centred: the icon big at the top in its window, the name, the role and element chips; Active and Passive
+  // under captions; the numbers (label over value); the mark, "new / seen / works with" and the notes; the foot's ornament, where the
+  // confirm appears (Roy 06.12, the Greek cards: cards.js draws the look; each card is a slot holding a back and this face, which flips)
+  return `<div class="dpslot${ultOf(s) ? ' ult' : ''}" style="--el:${E.c};--i:${i};--fd:${(720 + i * 300)}ms">${crestHtml()}<div class="dpflip">${backHtml()}
+  <button type="button" class="dpcard" data-i="${i}" data-id="${esc(s.id)}" aria-label="${tx(s.n)}" aria-pressed="false"><span class="dprun" aria-hidden="true"></span><span class="dpface">
+    ${windowOpen()}<span class="dpic"><img src="${ICON(s.id)}" alt="" draggable="false"></span></span><span class="dpn" dir="auto">${tx(s.n)}</span>
     <span class="dptags"><span class="dptag" dir="auto">${tx(ROLE_NAME[s.role])}</span><span class="dptag el"><span class="dpg" aria-hidden="true">${E.g}</span><span dir="auto">${tx(EL_NAME[s.el])}</span></span></span>
     <span class="dprule" aria-hidden="true"></span>
     ${debug ? `<span class="dpid">${esc(s.id)}</span>` : ''}
@@ -220,29 +180,42 @@ function cardHtml(D, gate, offer, s, i) {
     <span class="dpst">${stat('cd', s.cd + ' ' + sec)}${s.dur ? stat('dur', s.dur + ' ' + sec) : ''}${s.ticks ? stat('ticks', s.ticks) : ''}${s.cap ? stat('cap', s.cap) : ''}${s.range ? stat('range', s.range + ' ' + m) : ''}${stat('sta', s.sta)}</span>
     <span class="dpft">${s.mark ? `<p class="dpmk" dir="auto">${esc(fmt(TXT.mark, { x: t(MARK_NAME[s.mark]) }))}</p>` : ''}
     <span class="dpflag" dir="auto">${tx(seen ? TXT.seen : TXT.newC)}${w ? ' · ' + esc(fmt(TXT.works, { x: t(w.n) })) : ''}</span>${lock}</span>
-  </button>`;
+    ${baseHtml()}
+  </span></button></div></div>`;
 }
 
 // the draft gate; resolves with the confirmed id (Roy 06.12: the pick is mandatory, it never resolves without one).
 // o (Roy 06.12, the start pick): { sub: the line under the title }
 export function showDraft(g, D, gate, offer, o = {}) {
-  style();
+  style(); cardCss();
   return new Promise((resolve) => {
     const wasPaused = g.paused; g.paused = true; g.draftOpen = true;
-    const el = document.createElement('div'); el.id = 'dpdraft'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
+    const el = document.createElement('div'); el.id = 'dpdraft'; el.className = 'cs-' + cardStyle(); el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
     const cards = offer.ids.map((id) => BY.get(id));
     let sel = -1, on = -1, done = false;
+    // Roy 06.12 (the Greek cards): the three deal in face down, then flip one after another; a card takes a click only once it is face up.
+    // The confirm lives inside the marked card, at its foot (one button, moved into the card that is marked). No passive note here.
     el.innerHTML = `<div class="dphead"><h2 dir="auto">${tx(TXT.title)}</h2><p class="dpsub" dir="auto">${tx(o.sub || TXT.choose)}</p></div>
       <div class="dprow">${cards.map((s, i) => cardHtml(D, gate, offer, s, i)).join('')}</div>
-      <div class="dpbtns"><button type="button" class="slab go" disabled>${tx(TXT.confirm)}</button></div>
-      <p class="dpnote" dir="auto">${tx(TXT.passiveNote)}</p>`;
+      <button type="button" class="go" disabled hidden>${tx(TXT.confirm)}</button>`;
     (document.getElementById('ui') || document.body).appendChild(el);
-    const btns = [...el.querySelectorAll('.dpcard')], go = el.querySelector('.go');
-    const paint = () => { btns.forEach((b, i) => { b.classList.toggle('sel', i === sel); b.classList.toggle('on', i === on); b.setAttribute('aria-pressed', String(i === on)); }); go.disabled = on < 0; };
+    const slots = [...el.querySelectorAll('.dpslot')], btns = [...el.querySelectorAll('.dpcard')], go = el.querySelector('.go');
+    const up = (i) => { if (slots[i].classList.contains('up')) return; slots[i].classList.add('up'); if (slots.every((x) => x.classList.contains('up'))) el.classList.add('ready'); };
+    const isUp = (i) => slots[i]?.classList.contains('up');
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) slots.forEach((_, i) => up(i)); // (no deal, no flip: face up at once)
+    else {
+      slots.forEach((x, i) => x.querySelector('.dpflip').addEventListener('animationend', (e) => { if (e.animationName === 'dpflip') up(i); }));
+      setTimeout(() => slots.forEach((_, i) => up(i)), 720 + 2 * 300 + 560 + 400); // (in case an animationend never comes)
+    }
+    const paint = () => {
+      btns.forEach((b, i) => { b.classList.toggle('sel', i === sel); slots[i].classList.toggle('on', i === on); b.setAttribute('aria-pressed', String(i === on)); });
+      el.classList.toggle('has-on', on >= 0); go.disabled = on < 0;
+      if (on >= 0 && go.parentNode !== slots[on]) { go.hidden = false; slots[on].appendChild(go); } // (re-inserted, so its small rise plays again)
+    };
     const focus = (i) => { sel = (i + 3) % 3; btns[sel].focus(); paint(); };
-    const markCard = (i) => { sel = i; on = i; paint(); };
+    const markCard = (i) => { if (!isUp(i)) return; sel = i; on = i; paint(); };
     const finish = (id) => { if (done || !id) return; done = true; window.removeEventListener('keydown', key, true); el.remove(); g.draftOpen = false; g.paused = wasPaused; resolve(id); };
-    btns.forEach((b, i) => b.addEventListener('click', () => markCard(i))); // a click marks (a second click keeps it marked); Confirm commits
+    btns.forEach((b, i) => b.addEventListener('click', () => markCard(i))); // a click marks (a second click keeps it marked); the confirm in the card commits
     go.addEventListener('click', () => { if (on >= 0) finish(cards[on].id); });
     const key = (e) => {
       const k = e.key;
