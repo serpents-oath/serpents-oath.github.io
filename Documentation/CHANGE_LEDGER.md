@@ -3,6 +3,20 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-12-06 — Greek skill-pick cards: three looks, face-down deal and flip, in-card confirm (Roy 06.12; branch `cards`; CAMPAIGN ONLY)
+- **Asked (Roy 06.12):** cards like ancient Greece (two references), shown FACE DOWN first with a back that suits the game, then FLIP, then the
+  choice; a small running light round the edge; more light round the marked card; the confirm inside the card at its foot; no passive note;
+  3 options to choose from; an ULTIMATE brighter.
+- **Done:** `js/divine/cards.js` (new): three complete looks with fronts, backs and an ultimate treatment, CSS + inline SVG only (no images):
+  **a** bronze and basalt, **b** black marble and gold (ultimate: white marble), **c** Attic vase (red-figure front, black-figure back).
+  `CARD_STYLE = 'a'` is the default (Roy's final pick = that one line); `?cardstyle=a|b|c` switches. `draft.js showDraft`: slots deal in face
+  down, flip one by one (0.56 s, 300 ms apart), clicks / Enter ignored until a card is face up; the marked card lifts and glows, the others dim,
+  one `.go` confirm moves into it; the draft's passive note removed (the K window keeps its own line). Keys, pad, mandatory pick unchanged.
+  Ultimates (CP-021/052/059): white-gold rim and light (two comets), sunburst behind the icon, standing halo. Animations: transform / opacity
+  only; 3D layers dropped after the flip; reduced motion = no deal / flip / light motion.
+- **Not changed:** the K window, the header line, texts, card content and order, pick rules.
+- **Verified:** divine_paths 59/0 (new: face down first, early click ignored, all three flip, confirm inside the marked card, no passive note), hideui 32/0; shots looked over at 1920x1080 (he) and 1280x720 (en, fits without scrolling). Shots `/mnt/project-files/serpents-oath/shots-0612/cards/`.
+
 ## 2026-12-06 — First skill at the start, no temple; K window in the online window's look (Roy 06.12; branch `firstskill`; CAMPAIGN ONLY)
 - **Asked (Roy 06.12):** "No need to go through the temple to buy a skill: the first skill comes before the first chapter, or right from the
   start"; "K should open our skills, and that window should look in the game's design language, very like the ONLINE skills window."
