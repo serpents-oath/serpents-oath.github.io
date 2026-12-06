@@ -3,6 +3,27 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-12-06 — The campaign skills' pictures: 60 hand-drawn emblems, on the card and as the icons (Roy 06.12; branch `skillicons`; CAMPAIGN ONLY)
+- **Asked (Roy 06.12):** "just make a beautiful icon for the skill ... it doesn't have to show Val at all, it can be only the skill itself,
+  it just has to be an impressive picture." After the first two: "It looks excellent ... keep them inside, so the picture makes sense ...
+  continue like this on everything ... make sure the icons of the skills that are actually in the campaign also reach this level ... I
+  wouldn't make them different ... slightly more in the game's design language."
+- **Done:** `js/divine/art_svg.js` (new): a small library of drawn parts (banded 16-bit skies per element, pixel stars, constellations,
+  the xiphos sword, bolts, flame tongues, comet trails, crescents, shields with a Greek key, vortices, wings, laurel, crags, columns ...)
+  and one composition per skill, CP-001..CP-060, each its own motif after the skill's text, the three ultimates brighter. Vector,
+  static, no animation. `js/divine/draft.js`: the draft card's round window shows the skill's drawing as one SVG `<image>` (first choice;
+  `CP_ART` and the icon-on-a-sky stay as fallbacks). `tools/divine_icons_svg.mjs` (new) renders the middle of each drawing at 48 px and
+  writes `js/divine/icons.js` (doubled to 96 px, WebP q 86, the game's 48 px icon convention): so the HUD bar, the Divine Paths (K)
+  window, the collection, the notices show THE SAME picture, as a ready bitmap, through the code paths they already had (no change in
+  `runtime.js`, `ui.js`, `style.css`). `tools/divine_icons.py` is marked superseded (the old pixel icons stay in `assets/skills/divine/`).
+- **Not changed:** online skills and their icons; the card's frame, texts, animation and sounds; the skills themselves; `art.js`.
+- **Size:** `art_svg.js` 110 KB of source (parts about 21 KB, about 1.5 KB a skill); `icons.js` 221 KB (was 196 KB). About +134 KB unminified.
+  A drawing's SVG text is built on first use and kept (about 18 KB each, only for the cards shown).
+- **Performance:** nothing per frame. The HUD draws the same kind of 96 px WebP background as before (draw calls and DOM unchanged); a
+  card's picture is one image element in its SVG, painted with the card. Frame times not measured.
+- **Verification:** `tests/divine_paths.mjs` 60/0, `tests/hideui.mjs` 32/0, `tests/hudbar.mjs` 25/2 (the two save/load checks, as on master). By eye: `card-art/icons/sheet-60.png`, the
+  in-card shots at 1080p and 720p, `hud-bar.png`, `k-window.png`. Not tested: Roy's PC, a phone, the release bundle.
+
 ## 2026-12-06 — Campaign boss HP re-fitted after the faster, cheaper skills (Roy 06.12; branch `bosshp`; CAMPAIGN ONLY)
 - **Asked (Roy 06.12):** after the skills became 30% cheaper and faster (2eb588e4) boss fights ran ~30% shorter; raise campaign boss HP so the
   lengths return to what they were.
