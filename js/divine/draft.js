@@ -25,6 +25,7 @@ import { BY, EL_NAME, EL_LOOK, ROLE_NAME, MARK_NAME, BASE, OVERLAY, OVERLAY_CH, 
 import * as ST from './state.js';
 import { CP_ICONS } from './icons.js';
 import { CP_ART } from './art.js';
+import { cardSfx } from './cardsfx.js';
 import { cardCss, ultOf, defsHtml, frontSvg, backHtml, fanHtml, sparkHtml } from './cards.js';
 
 const L = (he, en) => ({ he, en });
@@ -173,9 +174,9 @@ function cardHtml(D, gate, offer, s, i) {
   // name; the ribbon (the role and the element); Active and Passive (diamond bullets, the numbers lit); the numbers' row (label over
   // value); the mark and "new / seen / works with" and the lock note; the foot, where the confirm appears. Each card is a slot: two
   // cards fanned behind, a halo, the flipping pair (the back and this face), the sparkles.
-  return `<div class="dpslot${ult ? ' ult' : ''}" style="--el:${E.c};--i:${i};--fd:${(720 + i * 300)}ms">${fanHtml()}<div class="dpflip">${backHtml(ult)}
+  return `<div class="dpslot${ult ? ' ult' : ''}" style="--el:${E.c};--i:${i};--fd:${(760 + i * 380)}ms">${fanHtml()}<span class="dpburst" aria-hidden="true"></span><div class="dpflip">${backHtml(ult)}
   <button type="button" class="dpcard" data-i="${i}" data-id="${esc(s.id)}" aria-label="${tx(s.n)}" aria-pressed="false">${frontSvg(i, E.c, ult, art)}
-    ${art ? '' : `<span class="dpic"><img src="${ICON(s.id)}" alt="" draggable="false"></span>`}<span class="dprun" aria-hidden="true"></span><span class="dplit" aria-hidden="true"></span>
+    ${art ? '' : `<span class="dpic"><img src="${ICON(s.id)}" alt="" draggable="false"></span>`}<span class="dprun" aria-hidden="true"></span><span class="dplit" aria-hidden="true"></span><span class="dpglint" aria-hidden="true"></span>
     <span class="dpcost" title="${tx(TXT.sta)}"><span class="dpg" aria-hidden="true">${E.g}</span><b dir="ltr">${esc(s.sta)}</b></span>
     <span class="dpn${t(s.n).length > 15 ? ' long' : ''}" dir="auto">${tx(s.n)}</span>
     <span class="dptags"><span class="dptag" dir="auto">${tx(ROLE_NAME[s.role])}</span><span class="dptag el"><span dir="auto">${tx(EL_NAME[s.el])}</span></span></span>
@@ -207,19 +208,34 @@ export function showDraft(g, D, gate, offer, o = {}) {
     const slots = [...el.querySelectorAll('.dpslot')], btns = [...el.querySelectorAll('.dpcard')], go = el.querySelector('.go');
     const up = (i) => { if (slots[i].classList.contains('up')) return; slots[i].classList.add('up'); if (slots.every((x) => x.classList.contains('up'))) el.classList.add('ready'); };
     const isUp = (i) => slots[i]?.classList.contains('up');
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) slots.forEach((_, i) => up(i)); // (no deal, no flip: face up at once)
+    // Roy 06.12 (the window's sounds, cardsfx.js): the opening swell, a whoosh and thud per card dealt, a turn and a rising note per
+    // flip (an ultimate: its fanfare as it lands), a tick on a card under the pointer, the element's notes on a mark, a chord on confirm.
+    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, isUlt = (i) => slots[i].classList.contains('ult');
+    cardSfx('open');
+    if (calm) slots.forEach((_, i) => up(i)); // (no deal, no flip: face up at once)
     else {
-      slots.forEach((x, i) => x.querySelector('.dpflip').addEventListener('animationend', (e) => { if (e.animationName === 'dpflip') up(i); }));
-      setTimeout(() => slots.forEach((_, i) => up(i)), 720 + 2 * 300 + 560 + 400); // (in case an animationend never comes)
+      slots.forEach((x, i) => {
+        const f = x.querySelector('.dpflip');
+        cardSfx('deal', { i, delay: i * .11 });
+        f.addEventListener('animationstart', (e) => { if (e.target !== f) return; cardSfx('flip', { i, ult: isUlt(i) }); if (isUlt(i)) cardSfx('ult', { delay: .76 }); });
+        f.addEventListener('animationend', (e) => { if (e.target === f) up(i); });
+      });
+      setTimeout(() => slots.forEach((_, i) => up(i)), 760 + 2 * 380 + 1100 + 400); // (in case an animationend never comes)
     }
     const paint = () => {
       btns.forEach((b, i) => { b.classList.toggle('sel', i === sel); slots[i].classList.toggle('on', i === on); b.setAttribute('aria-pressed', String(i === on)); });
       el.classList.toggle('has-on', on >= 0); go.disabled = on < 0;
       if (on >= 0 && go.parentNode !== slots[on]) { go.hidden = false; slots[on].appendChild(go); } // (re-inserted, so its small rise plays again)
     };
-    const focus = (i) => { sel = (i + 3) % 3; btns[sel].focus(); paint(); };
-    const markCard = (i) => { if (!isUp(i)) return; sel = i; on = i; paint(); };
-    const finish = (id) => { if (done || !id) return; done = true; window.removeEventListener('keydown', key, true); el.remove(); g.draftOpen = false; g.paused = wasPaused; resolve(id); };
+    const focus = (i) => { sel = (i + 3) % 3; btns[sel].focus(); paint(); if (isUp(sel) && sel !== on && !done) cardSfx('hover'); };
+    const markCard = (i) => { if (!isUp(i) || done) return; if (on !== i) cardSfx('mark', { el: cards[i].el }); sel = i; on = i; paint(); };
+    // confirmed: the marked card rises, the other two fall away (.bye, cards.js), then the window goes and the pick resolves
+    const finish = (id) => {
+      if (done || !id) return; done = true; cardSfx('confirm'); cardSfx('leave', { delay: .06 });
+      const end = () => { window.removeEventListener('keydown', key, true); el.remove(); g.draftOpen = false; g.paused = wasPaused; resolve(id); };
+      if (calm) end(); else { el.classList.add('bye'); setTimeout(end, 470); }
+    };
+    btns.forEach((b, i) => b.addEventListener('mouseenter', () => { if (isUp(i) && i !== on && !done) cardSfx('hover'); }));
     btns.forEach((b, i) => b.addEventListener('click', () => markCard(i))); // a click marks (a second click keeps it marked); the confirm in the card commits
     go.addEventListener('click', () => { if (on >= 0) finish(cards[on].id); });
     const key = (e) => {
@@ -233,7 +249,6 @@ export function showDraft(g, D, gate, offer, o = {}) {
     };
     window.addEventListener('keydown', key, true);
     el.tabIndex = -1; setTimeout(() => el.focus({ preventScroll: true }), 30); // (the focus inside the window, no card looks chosen; arrows / 1-3 then walk the cards)
-    g.ui?.kit?.sfx?.('inv_open');
   });
 }
 

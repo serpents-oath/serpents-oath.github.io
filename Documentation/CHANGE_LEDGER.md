@@ -12,6 +12,30 @@ what changed, why, verification. Keep entries to a few lines; details belong in 
 - **Verified:** `CHECK=1 tests/camp_ttk2.mjs` 197 pass / 0 fail (was 182 / 15), online hash 1433092162 = master; `camp_stamina` 49/0,
   `divine_paths` 59/0, `difficulty` 38/1 (D19, failing before this change: HERO damage taken differs, boss HP equal).
 
+## 2026-12-06 — Skill-pick cards: a real turn, and the window's own sounds (Roy 06.12; branch `cards`; CAMPAIGN ONLY)
+- **Asked (Roy 06.12):** "Did we give the card a proper animation, that it turns? You can also add a sound when they appear and a sound when
+  they turn, a selection sound and so on. Be creative, this part must be really captivating. All the sounds should make you want more."
+- **Done:** `js/divine/cards.js`: the turn winds back, lifts, overshoots and settles (0.74 s, 380 ms apart; was a plain 0.56 s half turn); a
+  flash behind the card and a glint across its face as it lands; an ULTIMATE turns slower and higher (1.1 s) with a gold flash and rays;
+  on confirm the marked card rises, the other two fall away and the window fades (0.47 s, then the pick resolves; before: at once).
+  `js/divine/cardsfx.js` (new): eight synthesized sounds on the game's sfx bus (`dp_open`, `dp_deal`, `dp_flip`, `dp_ult`, `dp_hover`,
+  `dp_mark`, `dp_confirm`, `dp_leave`; see CAMPAIGN_SKILLS.md section 8); `js/divine/draft.js` calls them (the window's old `inv_open`
+  is replaced by `dp_open`). The Settings' sound-effects volume and mute apply. Transform / opacity only, no per-frame JS, no audio
+  files; `prefers-reduced-motion`: no turn, no flash, no leaving (the open / hover / mark / confirm sounds stay).
+- **Not changed:** the card's look and content, keys, the mandatory pick, what a pick does.
+- **Verification:** `tests/divine_paths.mjs` 60 / 0 (one new check: the open, three deals, three turns, two marks, the confirm and the leaving each call their sound; the pick-by-keys step now waits for the old window to go), `tests/hideui.mjs` 32 / 0. In the game (headless, 1920x1080, Hebrew): frames of the turn at fixed times (the lift, the overshoot, the glint, the flash, the ultimate's rays, the leaving) read by eye; the eight sounds synthesize on a running AudioContext with no error. Not tested: the sounds by ear (no one has heard them; levels and taste are Roy's to judge), a real GPU's frame times, a gamepad.
+
+## 2026-12-06 — Skill-pick cards: confirm under the card, notes line lifted, Medusa on the back (Roy 06.12; branch `cards`; CAMPAIGN ONLY)
+- **Asked (Roy 06.12):** "lift the 'New - works with ...' text a bit, it is too close to the bottom part"; "the selection confirm needs to be under
+  the card, no problem shrinking the cards by 10%"; "the serpent logo on the back looks really bad; put the game's icon inside, or Medusa only".
+- **Done (`js/divine/cards.js`):** the texts' box ends 10 units higher (the mark / New / Works with / lock line has air over the plate's edge;
+  5 units at 900 px of height and below, where the texts are also set half a pixel smaller so the longest pairs still fit); the confirm sits
+  under the marked card (still a child of the marked slot, same gold button), the row keeps room for it and the cards are about 9% smaller
+  (1080p: 846 -> 770 px tall; 720p: 616 -> 594); the icon's whole-number scale follows (2 / 3 / 4). The back's shield shows the Medusa head
+  of the game's own icon (`launcher/app/icon.png`, cropped square, 176 px WebP data URL `CP_EMBLEM` in `js/divine/art.js`, written by
+  `tools/divine_art.py`), clipped round; the drawn serpent is gone.
+- **Not changed:** keys, the mandatory pick, the flow, the card's content.
+- **Verification:** `tests/divine_paths.mjs` and `tests/hideui.mjs` run after the next entry's change (60 / 0, 32 / 0). Screenshots `shots-0612/cards/b4-front`, `b4-selected`, `b4-back` (1920x1080), `b4-720` (1280x720): the confirm under the marked card at 929-975 of 1080 and 662-698 of 720, no scroll; texts inside the plate (need 123 of 166 px, 101 of 132 px).
 ## 2026-12-06 — Skill-pick cards: the reference's card anatomy in the game's colours, one look (Roy 06.12; branch `cards`; CAMPAIGN ONLY)
 - **Asked (Roy 06.12):** of the three looks he chose B, then: "improve it, really improve it ... make it look more similar in form to the
   reference", "make the card look EXACTLY like the reference, simply in the colours / font of our game's design language", and "I love the big
