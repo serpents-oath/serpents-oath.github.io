@@ -3,6 +3,20 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-12-06 — Black dress, auto-equip at the start, Space stays the roll, Charge later (Roy 06.12; branch `autoequip`; CAMPAIGN ONLY except as noted)
+- **Black dress left her naked:** `shops.js tutApply` ran `setOutfit(rig,'war')`, which ends in `setDress(rig, rig.dressKind)`; her empty body slot had left
+  `dressKind` 'bare', so the battle dress was hidden again (11 of 73 parts visible, bare body + loincloth) and, unarmed, nothing put it back
+  (`setDress` returns early while unarmed). Fix: `dressKind = 'war'` the moment the dress is bought. Checked headless: before 11/73 visible, after all.
+- **Auto-equip (rule):** `Shops.putOn` (buy and the rotating stock): a purchase goes on at once when its place is EMPTY or still holds her STARTER piece
+  (black battle dress, the morning's shield, the village spear / blade / morning sword), and a bought weapon is wielded when she has none or a starter
+  one (and may wield it). Anything she put on herself is never replaced; online keeps the old empty-place rule only; no chapter counter needed.
+- **Preview arrow:** the campaign's closed toggle rides with the closed drawer (`ui.js sidePlace`, `--pvtgr` only online).
+- **Space is the roll:** the Divine Paths mobility slot is removed (`load.mob`, `g.divine.dodge`, main.js hook, 'Takes the roll key' tag, K window row).
+  A mobility card is an ordinary bar skill; bound to Space by the player (keys.js) it replaces the roll; its cast then counts as a dodge for the
+  mirroring hoplites (`runtime.js onEvent 'cast'`). Old saves: a card in the old slot moves to a bar cell.
+- **Charge later:** `fresh()` owns no skill; Charge joins with chapter 2's reward (`registry.js CHARGE_CH`); saves that own it keep it.
+  Tests: `divine_paths` updated (starter, slot, bar, legacy). Docs: `CAMPAIGN_SKILLS.md` section 7.
+
 ## 2026-12-06 — G2 corner smoothing (Roy 06.12; branch `g2corners`; campaign and online)
 - Every existing rounded-rectangle corner in the UI (windows, panels, buttons, cards, tooltips, slots, HUD) gets a gentle continuous-curvature
   profile: one block at the end of `style.css`, `* { corner-shape: superellipse(1.3) }` (Chromium 139+, so also the launcher's Electron 43; an

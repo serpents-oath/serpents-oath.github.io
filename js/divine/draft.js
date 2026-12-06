@@ -8,7 +8,7 @@
 //               through a light blur; every line of a card centred, the icon big at the top, the name, then the role and element chips.
 //   openPaths   the skills window (K) in the campaign: the loadout, the collection, the attunement. Roy 06.12, later: the loadout is the
 //               skill bar itself (state.js v2): its two rows of 10 cells, each on its key (a card, RISE, a draught, an item or an action),
-//               and the mobility place on the roll's key; pick a card, then click a cell (or drag a card onto a cell, here or on the HUD).
+//               (Roy 06.12: no mobility place any more: Space stays the roll); pick a card, then click a cell (or drag a card onto a cell, here or on the HUD).
 //               A card joining or leaving the bar waits for a safe moment (runtime.js equip / safe()).
 // Every text has Hebrew and English; the layout is never mirrored (only text lines run right to left in Hebrew).
 import { t } from '../i18n.js';
@@ -27,15 +27,15 @@ export const TXT = {
   active: L('פעיל', 'Active'), passive: L('פסיבי', 'Passive'), cd: L('טעינה', 'Cooldown'), dur: L('משך', 'Duration'), ticks: L('פגיעות', 'Hits'),
   cap: L('מטרות', 'Targets'), sta: L('סיבולת', 'Stamina'), range: L('טווח', 'Range'), sec: L('ש׳', 's'), m: L('מ׳', 'm'),
   newC: L('חדש', 'New'), seen: L('נראה בעבר', 'Seen before'), works: L('עובד עם {x}', 'Works with {x}'), mark: L('מחיל {x}', 'Applies {x}'),
-  confirm: L('אישור הבחירה', 'Confirm choice'), back: L('חזרה', 'Back'), mobFirst: L('ייכנס למקום הגלגול', 'Takes the roll key'),
+  confirm: L('אישור הבחירה', 'Confirm choice'), back: L('חזרה', 'Back'),
   lock: L('בחירת קלף {a} נועלת את קלפי ה{b} בבחירות הבאות.', 'Picking a {a} card locks {b} cards out of later offers.'),
-  passiveNote: L('הפסיבי של קלף פועל רק כשהקלף נמצא בסרגל הכישורים (באחת משתי השורות) או במקום התנועה.', 'A card\'s passive works only while the card sits on your skill bar (either row) or in the mobility slot.'),
+  passiveNote: L('הפסיבי של קלף פועל רק כשהקלף נמצא בסרגל הכישורים (באחת משתי השורות). כישור תנועה הוא כישור רגיל: מקש הרווח נשאר גלגול, אלא אם תשייכי אותו למקש הרווח בהגדרות המקשים.', 'A card\'s passive works only while the card sits on your skill bar (either row). A mobility card is a skill like any other: Space stays the roll unless you bind the card to Space yourself in the key settings.'),
   bar1: L('סרגל הכישורים', 'Skill bar'), bar2: L('השורה העליונה (נפתחת בחץ שבסרגל)', 'Upper row (the bar\'s arrow opens it)'),
-  load: L('ציוד הכישורים', 'Loadout'), actives: L('פעילים', 'Active'), mob: L('תנועה (מקש הגלגול)', 'Mobility (roll key)'), pas: L('פסיביים בלבד', 'Passive only'),
-  roll: L('גלגול רגיל', 'Plain roll'), owned: L('האוסף שלך', 'Your collection'), empty: L('ריק', 'Empty'), att: L('כיוונון', 'Attunement'),
+  load: L('ציוד הכישורים', 'Loadout'), actives: L('פעילים', 'Active'), pas: L('פסיביים בלבד', 'Passive only'),
+  owned: L('האוסף שלך', 'Your collection'), empty: L('ריק', 'Empty'), att: L('כיוונון', 'Attunement'),
   pickPlace: L('בחרי כישור מהאוסף ואז לחצי על מקום.', 'Pick a skill from the collection, then click a place.'),
   unsafe: L('אפשר לשנות כישורים רק מחוץ לקרב ובמקום בטוח.', 'Skills can be changed only out of combat, in a safe moment.'),
-  notMob: L('במקום הזה רק כישור תנועה.', 'Only a mobility skill goes here.'), mobEmpty: L('מקש הגלגול לא נשאר ריק.', 'The roll key never stays empty.'),
+ 
   reward: L('פרס פרק {n}', 'Chapter {n} reward'), from: L('מאת: {x}', 'From: {x}'), drafted: L('נבחר', 'Drafted'), starter: L('מההתחלה', 'Starter'),
   remove: L('הוצאה', 'Remove'), affLock: L('נעול ל{x}', 'Locked to {x}'),
 };
@@ -130,7 +130,6 @@ function cardHtml(D, gate, offer, s, i) {
   const sec = t(TXT.sec), m = t(TXT.m);
   let lock = '';
   if (gate >= OVERLAY_CH && !D.aff && OVERLAY.includes(s.el)) { const other = OVERLAY.find((x) => x !== s.el); lock = `<p class="dpwarn" dir="auto">${esc(fmt(TXT.lock, { a: t(EL_NAME[s.el]), b: t(EL_NAME[other]) }))}</p>`; }
-  const mobNote = s.role === 'MOBILITY' && !D.load.mob && BASE.includes(s.el) ? `<p class="dpflag" dir="auto">${tx(TXT.mobFirst)}</p>` : '';
   // (Roy 06.12) every line centred: the icon big at the top in an element-ringed well, the name, the role and element chips; Active
   // and Passive under captions; the numbers as small wells (label over value); the mark, "new / seen / works with" and the notes at the foot
   return `<button type="button" class="dpcard" data-i="${i}" data-id="${esc(s.id)}" style="--el:${E.c}" aria-label="${tx(s.n)}" aria-pressed="false">
@@ -142,7 +141,7 @@ function cardHtml(D, gate, offer, s, i) {
     <span class="dpsec"><h4 dir="auto">${tx(TXT.passive)}</h4><p dir="auto">${tx(s.p)}</p></span>
     <span class="dpst">${stat('cd', s.cd + ' ' + sec)}${s.dur ? stat('dur', s.dur + ' ' + sec) : ''}${s.ticks ? stat('ticks', s.ticks) : ''}${s.cap ? stat('cap', s.cap) : ''}${s.range ? stat('range', s.range + ' ' + m) : ''}${stat('sta', s.sta)}</span>
     <span class="dpft">${s.mark ? `<p class="dpmk" dir="auto">${esc(fmt(TXT.mark, { x: t(MARK_NAME[s.mark]) }))}</p>` : ''}
-    <span class="dpflag" dir="auto">${tx(seen ? TXT.seen : TXT.newC)}${w ? ' · ' + esc(fmt(TXT.works, { x: t(w.n) })) : ''}</span>${mobNote}${lock}</span>
+    <span class="dpflag" dir="auto">${tx(seen ? TXT.seen : TXT.newC)}${w ? ' · ' + esc(fmt(TXT.works, { x: t(w.n) })) : ''}</span>${lock}</span>
   </button>`;
 }
 
@@ -196,11 +195,11 @@ export function openPaths(g) {
     if (b.dataset.own) { pick = pick === b.dataset.own ? null : b.dataset.own; render(g); return; }
     if (b.dataset.kind) {
       const kind = b.dataset.kind, i = +b.dataset.i, D = g.divine.state;
-      const cur = kind === 'mob' ? D.load.mob : D.load.bar[i];
+      const cur = D.load.bar[i];
       const id = pick || null;
       if (!id && !cur) return;
       const r = g.divine.equip(id, kind, i);
-      if (r) g.ui?.toast?.(tx(r === 'unsafe' ? TXT.unsafe : r === 'notMobility' ? TXT.notMob : r === 'mobEmpty' ? TXT.mobEmpty : TXT.pickPlace), 2600);
+      if (r) g.ui?.toast?.(tx(r === 'unsafe' ? TXT.unsafe : TXT.pickPlace), 2600);
       pick = null; render(g);
     }
   });
@@ -212,12 +211,12 @@ export function openPaths(g) {
   g.divine.onSync = () => { if (win) render(g); }; // (a drop on the HUD's bar, a reward: the window follows)
   render(g);
 }
-// a place: kind 'bar' (cell i, on the hero's place `pl`) or 'mob'; `v` what sits there (a card; else the bar's own view of that place: RISE,
+// a place: kind 'bar' (cell i, on the hero's place `pl`); `v` what sits there (a card; else the bar's own view of that place: RISE,
 // a draught, an item, an action)
 function slotBtn(D, kind, i, id, key, pl, view) {
   const s = id && BY.get(id), dz = kind === 'bar' ? ` data-bz="S" data-bi="${pl}"` : '';
   const pic = s ? `<img src="${ICON(id)}" alt="">` : view?.icon ? `<img src="${esc(view.icon)}" alt="">` : view?.pi ? `<i class="pi" style="width:44px;height:44px;background:var(--pi-${esc(view.pi)}) center/36px 36px no-repeat"></i>` : '';
-  const name = s ? tx(s.n) : id && view?.name ? tx(view.name) : tx(kind === 'mob' ? TXT.roll : TXT.empty);
+  const name = s ? tx(s.n) : id && view?.name ? tx(view.name) : tx(TXT.empty);
   return `<button type="button" class="dps${id ? '' : ' empty'}" data-kind="${kind}" data-i="${i}"${dz}>${key ? `<kbd>${esc(key)}</kbd>` : ''}${pic}<span dir="auto">${name}${view?.count != null ? ` <b dir="ltr">×${esc(view.count)}</b>` : ''}</span></button>`;
 }
 function render(g) {
@@ -232,7 +231,6 @@ function render(g) {
   win.innerHTML = `<h2 dir="auto">${tx(TXT.title)} <small dir="ltr">${D.owned.length}/40</small></h2><button type="button" class="dpb dpx" aria-label="close">✕</button>
     <h3 dir="auto">${tx(TXT.bar1)}</h3><div class="dpslots cells">${D.load.bar.slice(0, ST.ROW).map((_, c) => cell(c)).join('')}</div>
     <h3 dir="auto">${tx(TXT.bar2)}</h3><div class="dpslots cells">${D.load.bar.slice(ST.ROW).map((_, c) => cell(ST.ROW + c)).join('')}</div>
-    <h3 dir="auto">${tx(TXT.mob)}</h3><div class="dpslots">${slotBtn(D, 'mob', 0, D.load.mob, actionKey('dodge'))}</div>
     <h3 dir="auto">${tx(TXT.att)}${D.aff ? ' · ' + esc(fmt(TXT.affLock, { x: t(EL_NAME[D.aff]) })) : ''}</h3>
     <div class="dpatt">${atts.map((el) => `<button type="button" data-att="${el}" class="${D.att === el ? 'on' : ''}" style="--el:${EL_LOOK[el].c}">${EL_LOOK[el].g} <span dir="auto">${tx(EL_NAME[el])}</span></button>`).join('')}</div>
     <h3 dir="auto">${tx(TXT.owned)}</h3><p dir="auto" style="margin:0 0 4px;font-size:12px">${tx(TXT.pickPlace)}</p>

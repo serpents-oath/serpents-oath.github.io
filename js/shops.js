@@ -184,6 +184,10 @@ function dressIcon() {
   } catch (e) { DRESS_ICON = null; }
   return DRESS_ICON;
 }
+// Roy 06.12: what the campaign starts her with, which a purchase at the start may replace (shops.js putOn): the village weapons
+// and the morning's sword, the black battle dress (body), the morning's shield (gearShield)
+const START_WEAPONS = new Set(['village_spear', 'village_blade', TUT_SWORD]);
+const starterGear = (id, slot) => (slot === 'body' && id === 'battle_dress') || (slot === 'shield' && id === gearShield()?.id);
 // a shield of its own (the arms owner may add shields as gear, slot 'shield'): the cheapest one, if there is any
 const gearShield = () => GEAR.set_hunt_shield || GEAR.shield_buckler || Object.values(GEAR).filter((x) => x.slot === 'shield' && !x.gift).sort((a, b) => (a.minLevel || 1) - (b.minLevel || 1))[0] || null; // (the level-1 round buckler: she buys it at level 1)
 function tutOffer(g, T, k) {
@@ -202,7 +206,10 @@ function tutOffer(g, T, k) {
 // bought shows: a new game's hero owns the village spear, and the sword's own aspis comes with the sword
 export function tutApply(g, k) {
   const T = g.flags.tutShop, H = g.hero, p = g.player, r = p?.rig; if (!T || !r) return;
-  if (T.got.dress && (!k || k === 'dress')) { setOutfit(r, 'war'); if (!T.got.sword) r.unarmed = true; }
+  // Roy 06.12 ("when you buy Val's black dress it makes her naked"): her empty body slot left r.dressKind 'bare', and setOutfit('war') ends in
+  // setDress(r, r.dressKind): it hid the whole battle dress again (bare body, loincloth) and, unarmed, nothing put it back (setDress returns
+  // early while unarmed). The kind is the black dress from the moment it is bought.
+  if (T.got.dress && (!k || k === 'dress')) { r.dressKind = 'war'; setOutfit(r, 'war'); if (!T.got.sword) r.unarmed = true; }
   if (T.got.sword && (!k || k === 'sword' || k === 'shield')) {
     if (!H.weapons.includes(TUT_SWORD)) g.give?.(TUT_SWORD, 1);
     r.unarmed = false; // (in her home chiton too: Roy wants it in her hand the moment it is bought)
@@ -465,9 +472,21 @@ export class Shops {
     return this.state(npc);
   }
   // Roy 27.10 (#4): a piece of gear bought for a place she wears nothing in goes on at the stall, so what she paid for shows on her
+  // Roy 06.12 (CAMPAIGN ONLY: "everything you buy, only at the start, should auto-equip and show on the character"): the same
+  // at the start of the road also when the place still holds her STARTER piece (the black battle dress, the morning's sword and
+  // aspis, the village spear), and for a weapon: the first thing she chooses herself is never replaced by a purchase, a later
+  // purchase just goes into the satchel as before. Online keeps the empty-place rule only.
   putOn(o) {
-    const g = this.g, H = g.hero, id = o.kind === 'gear' ? heroicOnly(o.id) : null, slot = id && GEAR[id]?.slot;
-    if (!slot || !(slot in H.gear) || H.gear[slot] || !H.gearOwned.includes(id) || !H.canWear(id)) return false;
+    const g = this.g, H = g.hero; if (!H) return false;
+    const camp = !isOnline() && !!g.campGear;
+    if (o.kind === 'weapon') { // a weapon: in hand when she has none or holds a starter one (and she may wield it)
+      if (!camp || H.weapon === o.id || !H.weapons.includes(o.id) || !H.canWield(o.id) || !(H.bare || START_WEAPONS.has(H.weapon))) return false;
+      if (!g.player?.equip) return false; g.player.equip(o.id); H.newWeapons?.delete(o.id); g.syncHud?.(true); return true;
+    }
+    const id = o.kind === 'gear' ? heroicOnly(o.id) : null, slot = id && GEAR[id]?.slot;
+    if (!slot || !(slot in H.gear) || !H.gearOwned.includes(id) || H.gear[slot] === id || !H.canWear(id)) return false;
+    const cur = H.gear[slot];
+    if (cur && !(camp && starterGear(cur, slot))) return false;
     if (!H.wear(id, slot)) return false;
     g.player?.wearGear?.(); g.syncHud?.(true); return true;
   }

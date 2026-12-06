@@ -12,7 +12,11 @@ const L = (he, en) => ({ he, en });
 export const NS = 'campaign';
 export const BY = new Map(SKILLS_CP.map((s) => [s.id, s]));
 export const isCP = (id) => typeof id === 'string' && BY.has(id);
-export const STARTER = 'CP-001';
+export const STARTER = 'CP-001'; // Charge (the mobility dash)
+// Roy 06.12 ("the skill we get at the start, this DASH, should come a bit later"): Charge is not hers at the start (the plain roll is what the
+// opening's roll puzzles need: the mirroring Faceless Hoplites of chapter 2, story.js c2). It is granted with the reward of CHARGE_CH, the
+// last chapter whose story mechanics expect the roll, state.js grantReward
+export const CHARGE_CH = 2;
 export const BASE = ['fire', 'water', 'earth', 'wind', 'lightning'];
 export const OVERLAY = ['light', 'dark'];
 export const OVERLAY_CH = 15;

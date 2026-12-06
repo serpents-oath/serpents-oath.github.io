@@ -3810,7 +3810,9 @@ export function createUI(root) {
     // invpreview (Roy 19.11: "the button that opens and closes the PREVIEW must stay where it is, open or closed: not move"):
     // closed, the toggle stands where it stands open (on the panel's outer edge, the drawer centred again under it)
     const r = book.getBoundingClientRect(), w = side.offsetWidth, gap = 8, vw = innerWidth;
-    const shut = (x) => { if (!pv.side && x) book.style.setProperty('--pvtgr', -Math.round(x) + 'px'); };
+    // Roy 06.12 (CAMPAIGN ONLY: "the arrow that opens the PREVIEW stays floating in the air when I close it"): in the campaign the closed toggle
+    // goes back with the closed drawer (its own edge, the stylesheet's -15px); online keeps the 19.11 place above
+    const shut = (x) => { if (!pv.side && x && isOnline()) book.style.setProperty('--pvtgr', -Math.round(x) + 'px'); };
     if (el.classList.contains('trading') || el.classList.contains('shopdock') || inv.moved) { if (r.right + gap + w > vw - 4) { if (pv.side) book.classList.add('pvover'); } else shut(15 + w + gap); return; } // (dragall: a satchel she moved stays where she put it)
     if (r.width + gap + w <= vw - 8) { const sh = -Math.round((gap + w) / 2); if (!pv.side) return shut(sh + 15 + w + gap); book.style.setProperty('--pvshift', sh + 'px'); book.classList.add('pvshift'); } else if (pv.side) book.classList.add('pvover');
   }

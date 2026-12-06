@@ -22,8 +22,9 @@
 //              opens (10-19); each cell a card, RISE, an item ('i:id') or an action ('a:id', 'a:potion0' the health potion key). Cell c
 //              sits on the hero's place CELL_PLACE[c] (Q E R X Z F, then places 6-19, keys.js CELL_KEYS); main.js casts a place's
 //              skill or uses its thing (thingAt). A save's old quick slots (quickbar.js g.flags.quick) move into free cells (adoptQuick)
-//   ROLL       the mobility slot replaces the roll on the roll's key (main.js dodge hook): the same i-frames (0.36 s), the moves stop
-//              at walls, water and edges (Player.moveBy), never in a cutscene; until the first drafted mobility, the plain roll
+//   ROLL       Roy 06.12: no mobility slot. Space is the roll (entities.js Player) always; a mobility card is a skill of the bar like any other and
+//              acts instead of the roll only if she binds its cell to Space herself (keys.js). Safety net: any mobility cast counts as a dodge for
+//              the story's mirroring hoplites (onEvent 'cast'), so a roll puzzle can never be stuck behind a replaced roll
 //   CHAPTERS   story.js run: after each chapter, its reward (once), then the next gate's pick before the story goes on (draft.js);
 //              a legacy save's missed picks wait for the next safe moment (no fight, no scene, not dead), oldest first. Roy 06.12: the
 //              pick is mandatory (the window has no Later; the null paths below stay as guards), and the reward and "joins your
@@ -35,7 +36,7 @@
 //              over the boss and the skill's own effect; telegraph, damage and timing unchanged)
 import * as THREE from '../three.module.min.js';
 import { SKILLS, EXTRA_ICONS } from '../weapons.js';
-import { addCast, sfx, castSkill } from '../skills.js';
+import { addCast, sfx } from '../skills.js';
 import { bless } from '../skillbook.js';
 import { t } from '../i18n.js';
 import { CP_ICONS } from './icons.js';
@@ -393,6 +394,9 @@ function onEvent(kind, x) {
     // Pilgrim's Cleave: wider after a mobility skill
     if (s.id === 'CP-003' && on('CP-003') && fxState.lastMobT > now() - 6 && !fxState.cleaveUsed) { x.cast.wide = true; fxState.cleaveUsed = true; }
     if (s.role === 'MOBILITY') {
+      // Roy 06.12 (safety net): a mobility card she put on Space acts instead of the roll, so for the story's roll puzzles its cast counts as
+      // her dodge: the mirroring Faceless Hoplites turn and bare their backs (entities.js onPlayerDodge) however she moved
+      try { const p = g.player; if (p && !p.dead) { const d = V3(Math.sin(p.facing), 0, Math.cos(p.facing)); for (const e of g.enemies || []) if (e.T?.mimic) e.onPlayerDodge?.(d); } } catch { /* the puzzle only */ }
       fxState.cleaveUsed = false;
       const P = PASSIVE[s.id];
       if (P?.k === 'nextEl' && on(s.id)) pushNext({ amt: .10, until: now() + 4, src: s.id, match: (k) => k.id !== s.id && (P.el === 'base' ? BASE.includes(k.el) : k.el === P.el) });
@@ -472,7 +476,6 @@ export function syncHero(g = G) {
   const slots = Array(ST.CELLS).fill(null);
   bar.forEach((v, c) => { if (v && SKILLS[v] && H.skills.includes(v)) slots[CELL_PLACE[c]] = v; });
   H.slots = slots; H.ult = rise;
-  if (D.load.mob && !H.skills.includes(D.load.mob)) H.skills.push(D.load.mob);
   g.syncHud?.(true);
   try { g.divine?.onSync?.(); } catch { /* the skills window redraws when opened */ }
 }
@@ -537,15 +540,6 @@ async function chapterDone(n) {
   }
 }
 
-// ---------------------------------------------------------------- the roll's key
-// main.js: the roll pressed with free control. True when the mobility slot took it (cast or refused): the plain roll does not fire
-function dodge() {
-  if (!D?.load.mob) return false;
-  const p = G.player; if (!p || p.dead || p.mounted || p.boat || G.cutscene) return false;
-  castSkill(G, D.load.mob);
-  return true;
-}
-
 // ---------------------------------------------------------------- bosses: the reward skill in the boss's hands
 function bossEcho(boss, move) {
   const k = BOSS_MOVE.get((boss?.type || '') + ':' + move); if (!k || !boss?.pos) return;
@@ -583,11 +577,11 @@ export async function installDivine(g, sv = {}) {
     if (qs.get('dpui') !== '1') for (const gt of ST.pendingGates(D, ST.chaptersDone(sv.story))) { try { const x = ST.openGate(D, gt); ST.confirmPick(D, gt, x.ids[0]); } catch (e) { console.warn('divine dev pick', e); break; } }
   }
   g.divine = {
-    get state() { return D; }, BY, isCP, safe: () => safe(g), chapterDone, dodge, syncHero: () => syncHero(g), clearAll, bossEcho,
+    get state() { return D; }, BY, isCP, safe: () => safe(g), chapterDone, syncHero: () => syncHero(g), clearAll, bossEcho,
     record: () => JSON.parse(JSON.stringify(D)),
     // a card joining or leaving the bar (its passive turning on or off) waits for a safe moment; a move along the bar, an item or an action does not
     equip: (id, kind, i) => {
-      const cur = kind === 'mob' ? D.load.mob : D.load.bar?.[i], from = id ? ST.placeOf(D, id) : null;
+      const cur = D.load.bar?.[i], from = id ? ST.placeOf(D, id) : null;
       if (((isCP(id) && !from) || (isCP(cur) && !from)) && !safe(g)) return 'unsafe';
       const r = ST.equip(D, id, kind, i); if (!r) { syncHero(g); save(); } return r;
     },
