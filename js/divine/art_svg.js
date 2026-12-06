@@ -532,7 +532,7 @@ Object.assign(ART, {
       rings(A[0], A[1], 13, 4, 2, '#fff', 1.6, 2.2) + rings(B[0], B[1] + 4, 13, 4, 2, '#fff', 1.6, 2.2) + star4(A[0], A[1] - 2, 7, G2) + star4(B[0], B[1] + 2, 7, G2),
       trail(bez(A, [100, 206], [150, 196], B), 11, e.k, 16, (t) => leaf(t) * .9 + .1), d.back,
       wings(148, 134, .4, ['url(#f1)', 'url(#f1)', 'url(#f3)'], '#17505e'), d.front,
-      curl(214, 80, 11, 1, 2.2) + curl(52, 110, 9, -1, 2), `<g font-family="Georgia,serif" font-weight="700" font-size="15" fill="${G1}" stroke="${INK}" stroke-width=".6"><text x="60" y="226">I</text><text x="198" y="200">II</text></g>`,
+      curl(214, 80, 11, 1, 2.2) + curl(52, 110, 9, -1, 2), `<path d="M62 214h4v12h-4zM194 190h4v12h-4zM201 190h4v12h-4z" fill="${G1}" stroke="${INK}" stroke-width=".8"/>`,
       sparks(16, 20, [50, 50, 216, 200], ['#fff', '#d4fff0', G2], 1.6)); },
   // BROKEN CHAIN (wind, boss): a rising blow that splits the chain, then two wing-shaped cuts
   'CP-020': () => { const e = E.wind, L = bez([34, 118], [60, 150], [94, 154], [112, 144]), R = bez([222, 118], [196, 150], [162, 154], [144, 144]);
@@ -566,7 +566,7 @@ Object.assign(ART, {
   // CYCLONE OF THE ISLES (wind, utility): the sword spun raises a cyclone that draws foes in
   'CP-041': () => { const e = E.wind, lv = [[202, 16, 0], [180, 26, 5], [156, 38, -4], [130, 52, 6], [104, 66, -3], [80, 80, 2]];
     return icon('wind', grad('cw', [[0, '#ffffff'], [1, '#9fe0d2']]), bk('wind', { seed: 41, con: -1, stars: 10, glows: [[128, 120, 120, .55]], sea: 212 }),
-      ground([[0, 212], [20, 204], [44, 200], [62, 208], [76, 212]], e.hz, e.ed, .5) + temple(40, 202, .42, e.hz) + ground([[186, 212], [204, 202], [228, 198], [256, 206]], e.hz, e.ed, .5),
+      `<path d="M0 213V206L20 203L44 199L62 207L78 213ZM184 213L204 202L228 198L256 205V213Z" fill="${e.hz}" stroke="${e.ed}" stroke-opacity=".5"/>` + temple(40, 201, .42, e.hz),
       lv.map(([y, r, x]) => `<path d="${brush(spiral(128 + x, y, r, r, 190, 350, .3), 14, (t) => leaf(t) * (3 + r * .06))}" fill="${e.k[1]}" stroke="${e.k[0]}" stroke-width="1"/>`).join(''),
       sword(128, 198, 0, 1, 'hb', '#fff'),
       lv.map(([y, r, x], i) => cres(128 + x, y, r, 10 + i * 5, 170 + i * 5, 3.4 + r * .07, e.k, .3)).join(''),
@@ -593,7 +593,7 @@ Object.assign(ART, {
   'CP-045': () => { const e = E.lightning;
     return icon('lightning', rgrad('ob', [[0, '#ffffff'], [.4, '#dcd8ff'], [.8, '#6a5ff0'], [1, '#2a2480']]) + grad('cl', [[0, '#3d369c'], [1, '#141040']]),
       bk('lightning', { seed: 45, con: -1, stars: 12, glows: [[128, 128, 125, .7]], rays: [128, 128, .08] }),
-      seq(12, (i) => { const a = i * 30, r = 15 + (i % 3) * 3; return `<circle cx="${n1(128 + 84 * cos(a))}" cy="${n1(128 + 84 * sin(a))}" r="${r}" fill="url(#cl)" stroke="${INK}" stroke-width="1.2"/>`; }),
+      seq(16, (i) => { const a = i * 22.5, r = 16 + (i % 3) * 3; return `<circle cx="${n1(128 + 84 * cos(a))}" cy="${n1(128 + 84 * sin(a))}" r="${r}" fill="url(#cl)" stroke="${INK}" stroke-width="1.2"/>`; }),
       seq(12, (i) => { const a = i * 30 + 8, r = 12; return `<path d="M${P(128 + 74 * cos(a - 8), 128 + 74 * sin(a - 8))}A${r} ${r} 0 0 1 ${P(128 + 74 * cos(a + 8), 128 + 74 * sin(a + 8))}" fill="none" stroke="#a9a3ff" stroke-width="1.4" stroke-linecap="round"/>`; }),
       halo(128, 128, 44, '#b9b4ff', .9),
       bolts(Array.from({ length: 8 }, (_, i) => [boltPts([128 + 20 * cos(i * 45 + 20), 128 + 20 * sin(i * 45 + 20)], [128 + 66 * cos(i * 45 + 20), 128 + 66 * sin(i * 45 + 20)], i * 5 + 1, 3, .2), 3]), e.k),
