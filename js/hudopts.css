@@ -578,3 +578,20 @@ html[dir="ltr"] #ui.hud-o1 #stats::after, #ui.hud-o1 #stats::after { right: 0; }
   padding: 0; transform: none; background: none; border: 0; border-radius: 0; clip-path: none; line-height: 1; color: #b9ef7a;
   text-shadow: 1px 0 0 #1c1018, -1px 0 0 #1c1018, 0 1px 0 #1c1018, 0 -1px 0 #1c1018, 1px 1px 0 #1c1018, -1px -1px 0 #1c1018; }
 #ui.campsta.exp-b3.hud-o8:not(:has(#touch)) #stats .bar.sp .num { right: 15px; z-index: 2; }
+/* Roy 06.12, later (CAMPAIGN ONLY: "up to 10 slots, and a small arrow on the right side that opens 10 more ... exactly above the HUD
+   and looking the same, only without the HP and STAMINA part, and without the potions part"). ui.js layoutBar marks the campaign's
+   bar .cells (online never does): 10 cells on the HUD's row, the arrow at its right end, and the second row (.sk2) on a plate of the
+   dock's own look right above the dock while it is open (.cbopen). A potion is a cell like any other: no fixed potion part, no quick group. */
+#skillbar.cells .slot.potion, #skillbar.cells .sep, #skillbar.cells .qslots { display: none; }
+#ui:not(:has(#touch)) #skillbar.cells { position: relative; padding-inline: 26px; }
+#ui:not(:has(#touch)) #skillbar.cells .skslots { flex-wrap: nowrap; }
+#skillbar.cells .skslots.sk2 { display: none; position: absolute; left: 0; right: 0; bottom: calc(100% + 8px); padding: 12px 26px; justify-content: center;
+  max-width: none; background-image: var(--gw-plate-glass); background-size: 100% 100%; border-radius: var(--gw-rad); box-shadow: var(--gw-frame), 0 4px 12px rgba(0, 0, 0, .3); }
+#ui:not(:has(#touch)) #skillbar.cells.cbopen .skslots.sk2 { display: flex; }
+#skillbar.cells .cbarrow { position: absolute; right: 5px; top: calc(50% + 7px); transform: translateY(-50%); width: 16px; height: 34px; padding: 0; z-index: 2;
+  display: grid; place-items: center; cursor: pointer; border: 0; border-radius: 8px; background: rgba(20, 11, 18, .55); box-shadow: inset 0 0 0 1px var(--gw-gold-faint, rgba(226, 173, 72, .35)); }
+#skillbar.cells .cbarrow:hover { background: rgba(60, 34, 30, .7); }
+#skillbar.cells .cbarrow span { width: 7px; height: 7px; margin-top: 4px; border: solid var(--gold, #f2cf72); border-width: 2px 2px 0 0; transform: rotate(-45deg); }
+#skillbar.cells.cbopen .cbarrow span { margin-top: -4px; transform: rotate(135deg); }
+#ui.exp-b3.hud-o8:not(:has(#touch)) #skillbar.cells .skslots.sk2 { gap: 3px; }
+#skillbar.cells .slot.thing .mana { display: none; }

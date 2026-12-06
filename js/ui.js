@@ -1236,6 +1236,7 @@ function setIconVar(el, icon, prop = '--icon', isCurrent = () => true) {
   else if (icon instanceof HTMLCanvasElement) apply(icon.toDataURL());
   else if (typeof icon.then === 'function') { el.style.removeProperty(prop); icon.then(apply).catch(() => {}); }
 }
+const CB_TEXT = { open: { he: 'עוד 10 מקומות', en: '10 more slots' }, close: { he: 'לסגור את השורה העליונה', en: 'Close the upper row' } }; // (Roy 06.12, campaign: the bar's arrow)
 const EXP_BOOST_NOTE = { he: '+20% EXP עד רמה 10', en: '+20% EXP until level 10', es: '+20% de EXP hasta el nivel 10' }; // Roy 2.11 (pacing.js expBoost): the EXP bar's tooltip says so while it runs; Roy 07.11: 120% (was 150%)
 const QLOG_LABEL = { he: 'יומן המשימות', en: 'Quest log', es: 'Diario de misiones' }; // the HUD's quest log button (Roy 30.10, questlog.js)
 // anything that may be a {he,en} object, a NAMES key, or plain text
@@ -1786,11 +1787,26 @@ export function createUI(root) {
     for (const ev of ['touchend', 'touchcancel']) b.addEventListener(ev, () => { clearTimeout(tipHold); setTimeout(tipHide, 1400); });
   };
   let barKey = '0,1,2,4,5,3';
-  function layoutBar(bar) {
-    const k = bar.join(','); if (k === barKey) return; barKey = k;
-    if (tipI >= 0 && !bar.includes(tipI)) tipHide();
-    for (const el of [...skRow.children]) if (!bar.includes(+el.dataset.i)) { el.remove(); skillEls[+el.dataset.i] = null; skHud[+el.dataset.i] = {}; }
+  // Roy 06.12, later (CAMPAIGN ONLY, bar2 given: main.js syncHud): the bar is 20 cells, 10 on the HUD's row and 10 on a second row that
+  // a small arrow at the row's right end opens, directly above the HUD, in the same look (no HP / ST, no potion part: a potion is a
+  // cell like any other). Open or closed is kept in the save (flags.cbarOpen). Online never passes bar2: nothing of it exists there.
+  let skRow2 = null, cbArrow = null;
+  const cbOpen = () => !!uiG?.flags?.cbarOpen;
+  const cbPaint = () => { const o = cbOpen(); skRow.parentNode.classList.toggle('cbopen', o); cbArrow?.setAttribute('aria-expanded', String(o)); if (cbArrow) cbArrow.title = t(o ? CB_TEXT.close : CB_TEXT.open); };
+  function layoutBar(bar, bar2) {
+    const k = bar.join(',') + (bar2 ? '|' + bar2.join(',') : ''); if (k === barKey) return; barKey = k;
+    const all = bar2 ? [...bar, ...bar2] : bar;
+    if (tipI >= 0 && !all.includes(tipI)) tipHide();
+    if (bar2 && !skRow2) {
+      skRow2 = h('<div class="skslots sk2" role="group"></div>'); skRow.parentNode.appendChild(skRow2); skRow.parentNode.classList.add('cells');
+      cbArrow = h('<button type="button" class="cbarrow" tabindex="-1" aria-expanded="false"><span aria-hidden="true"></span></button>');
+      cbArrow.addEventListener('click', (e) => { e.stopPropagation(); const f = uiG?.flags; if (!f) return; f.cbarOpen = !f.cbarOpen; cbPaint(); cbArrow.blur(); sfx('ui'); uiG.autosave?.(); });
+      skRow.parentNode.appendChild(cbArrow);
+    }
+    for (const row of skRow2 ? [skRow, skRow2] : [skRow]) for (const el of [...row.children]) if (!all.includes(+el.dataset.i)) { el.remove(); skillEls[+el.dataset.i] = null; skHud[+el.dataset.i] = {}; }
     for (const i of bar) { if (!skillEls[i]) hookSkill(h(skillSlot(i, '')), i); skRow.appendChild(skillEls[i]); } // (appendChild moves it into the bar's order)
+    if (bar2) for (const i of bar2) { if (!skillEls[i]) hookSkill(h(skillSlot(i, '')), i); skRow2.appendChild(skillEls[i]); }
+    if (bar2) cbPaint();
     const n = bar.length; skRow.parentNode.classList.toggle('many', n > 8); skRow.parentNode.classList.toggle('lots', n > 13);
   }
   $$('.slot.potion', hud).forEach((b) => b.addEventListener('click', () => ui.onPotion?.(+b.dataset.p)));
@@ -1800,6 +1816,9 @@ export function createUI(root) {
       prev.id = id; prev.icon = s?.icon; prev.cd = -1; prev.noMana = null; prev.mana = undefined; prev.wrong = null;
       el.classList.toggle('empty', !s);
       setIconVar(el, s?.icon, '--icon', () => prev.id === id);
+      if (s?.iconVar) el.style.setProperty('--icon', s.iconVar); // (Roy 06.12, campaign: an action on a cell shows the action's own picture)
+      if (!touch && (s?.thing || prev.thing)) { prev.thing = !!s?.thing; el.classList.toggle('thing', prev.thing); if (s?.thing && !$('.cnt', el)) el.appendChild(h('<span class="cnt"></span>')); }
+      if (!touch && el.parentNode?.parentNode?.classList.contains('cells')) el.classList.toggle('ult', !!s?.ult); // (the campaign's cells: the ultimate's look follows what sits there)
       el.setAttribute('aria-label', s ? `${s.key ? s.key + ': ' : ''}${label(s.name)}${s.mana ? ` (${s.mana} ${t(UI.mana)})` : ''}` : t(UI.emptySlot));
       el.removeAttribute('title');
       if (touch && !$('.cd', el)) el.appendChild(h('<span class="cd"></span>'));
@@ -1823,6 +1842,7 @@ export function createUI(root) {
       prev.wrong = wrong; prev.needs = s.needs; el.classList.toggle('wrong', wrong);
       if (s.needs) el.dataset.needs = s.needs; else delete el.dataset.needs;
     }
+    if (!touch && s.thing && prev.count !== s.count) { prev.count = s.count; const c = $('.cnt', el); if (c) { c.textContent = s.count ?? ''; c.hidden = s.count == null; } } // (how many of the item / draught she carries)
     if (!touch && prev.key !== s.key) { prev.key = s.key; $('.key', el).textContent = s.key || '—'; el.classList.toggle('nokey', !s.key); } // the key as bound (keys.js); none: '—'
   }
   let lastSlots = [];
@@ -1838,6 +1858,7 @@ export function createUI(root) {
     const k = (s ? s.key : actionKey('skill' + tipI, true)) || '—';
     let html;
     if (!s) html = `<div class="tt-h"><b>${esc(t(UI.emptySlot))}</b><kbd>${esc(k)}</kbd></div><p>${esc(fmt(t(UI.skTipEmpty), { k: actionKey('skills', true) || 'K' }))}</p>`;
+    else if (s.thing) html = `<div class="tt-h"><b style="color:${esc(s.color || '#f2cf72')}">${esc(label(s.name))}</b><kbd>${esc(k)}</kbd></div>` + (s.desc ? `<p>${esc(label(s.desc))}</p>` : '') + (s.count != null ? `<div class="tt-n"><span>×${esc(s.count)}</span></div>` : ''); // (Roy 06.12, campaign: an item / action on a cell)
     else {
       const wrong = !!(s.wrongWeapon ?? !needsOk(s.needs, ui.weaponStyle)), n = Array.isArray(s.needs) ? s.needs[0] : s.needs;
       const cdLeft = (s.cd || 0) * (s.cdRing ?? s.cdTotal ?? 0), state = s.lockLvl ? ['bad', reqWord(s.lockLvl) ? t(reqWord(s.lockLvl)) : fmt(t(UI.skTipLockLvl), { n: s.lockLvl })] : wrong ? ['bad', t(UI.wrongWeapon)] : cdLeft > 0 ? ['cool', fmt(t(UI.skTipCool), { n: cdLeft.toFixed(1) })] : s.noMana ? ['bad', t(UI.noMana)] : ['ok', t(UI.skTipReady)];
@@ -1871,10 +1892,11 @@ export function createUI(root) {
     if (k !== barCatKey) { barCatKey = k; barCat = weaponCat(H, CAT.itemInfo); }
     return slots.map((s) => { if (!s?.id) return s; const u = skillIconFor(s.id, barCat); return u ? { ...s, icon: u } : s; });
   };
-  ui.setSkills = (slots = [], bar) => {
+  ui.setSkills = (slots = [], bar, bar2) => {
     slots = adaptIcons(slots);
     lastSlots = slots;
-    if (bar) layoutBar(bar);
+    if (bar) layoutBar(bar, bar2);
+    if (bar2 && skRow2 && skRow.parentNode.classList.contains('cbopen') !== cbOpen()) cbPaint(); // (a save loaded with the upper row open)
     if (tipI >= 0) tipRender();
     for (let i = 0; i < skillEls.length; i++) {
       const s = slots[i] || null;

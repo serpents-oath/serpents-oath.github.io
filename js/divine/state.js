@@ -1,20 +1,28 @@
 // Roy 05.12 (CAMPAIGN ONLY, DIVINE PATHS): the save's skill state and its rules (pure, no DOM; tests/divine_paths.mjs runs it in node).
-// Saved as record.divine beside record.hero (main.js saveRecord); online never has one. Shape (v1):
+// Saved as record.divine beside record.hero (main.js saveRecord); online never has one. Shape (v2, Roy 06.12):
 //   { v, seed, owned: [CP ids in the order she got them], rewards: {ch: id} (one receipt per completed chapter), gates: {gate: {tx, ids,
 //     pick, log}} (the persisted offer: written and saved BEFORE the cards are shown; a reload shows the same three), exp: {id: times
 //     shown}, last: [previous offer], aff: null|'light'|'dark' (locked by the first drafted overlay), att: base element (attunement),
-//     load: { act: [5], mob: id|null (null: the plain roll), pas: [4] }, legacy: {from, ch} | null }
-// Loadout (spec 2.1): 5 active slots + the mobility slot (the roll's key) + 4 passive-only sockets; an id in one place only; a card's
-// passive works only while it sits in one of the ten places. Changes only at a safe moment (runtime.js safe()).
+//     load: { bar: [20], mob: id|null (null: the plain roll) }, legacy: {from, ch} | null }
+// Loadout (Roy 06.12, later: "make up to 10 slots, and an arrow that opens 10 more ... no need to limit"; replaces spec 2.1's 5 active
+// + 4 passive places, v1): the campaign's skill bar IS the loadout: 20 cells (0-9 the HUD's bar, 10-19 the bar the arrow opens), each a
+// skill id (a CP card, or RISE), an item 'i:<item id>', an action 'a:<action id>' ('a:potion0': the health potion key, its draught as
+// that key chooses it) or null; plus the mobility slot (the roll's key). An id sits in one place only (moving it swaps). A card's
+// passive works while it sits anywhere on the bar or in the mobility slot. Changes that move a CP card only at a safe moment
+// (runtime.js safe()). A v1 state moves in as: its 5 active places -> cells 0-4 (Q E R X Z), the health potion -> cell 6 (its key 1),
+// its 4 passive sockets -> cells 7-10.
 // Legacy saves (spec 6): Charge and the reward of every chapter she has completed, once; each missed pick waits, oldest first, for
 // the next safe moment (pendingGates), offered as at its own gate (eligibility by that gate's chapter: no later card, no spoiler).
 import { BY, STARTER, REWARD_OF, GATES, LAST_CH, OVERLAY, BASE, isCP } from './registry.js';
 import { offerFor, advance } from './picker.js';
 
-export const VERSION = 1;
-export const ACT = 5, PAS = 4;
+export const VERSION = 2;
+export const CELLS = 20, ROW = 10, POTION_CELL = 6;
+const freshBar = () => { const b = Array(CELLS).fill(null); b[0] = STARTER; b[POTION_CELL] = 'a:potion0'; return b; };
 export const fresh = (seed) => ({ v: VERSION, seed: String(seed), owned: [STARTER], rewards: {}, gates: {}, exp: {}, last: [], aff: null, att: null,
-  load: { act: [STARTER, null, null, null, null], mob: null, pas: [null, null, null, null] }, legacy: null });
+  load: { bar: freshBar(), mob: null }, legacy: null });
+const isThing = (v) => typeof v === 'string' && /^[ia]:[\w.-]{1,64}$/.test(v); // an item or an action on the bar
+const isOtherSkill = (v) => typeof v === 'string' && !isCP(v) && !isThing(v) && /^[\w-]{1,48}$/.test(v); // (RISE: runtime.js checks she owns it)
 
 // a stored state checked and repaired (unknown ids dropped, places made unique); returns a clean copy or null when unusable
 export function validate(D) {
@@ -23,18 +31,25 @@ export function validate(D) {
   const seen = new Set(), keep = (id) => (id && owned.includes(id) && !seen.has(id) ? (seen.add(id), id) : null);
   const L = D.load || {};
   const mob = L.mob && BY.get(L.mob)?.role === 'MOBILITY' ? keep(L.mob) : null;
-  const act = Array.from({ length: ACT }, (_, i) => keep(L.act?.[i])), pas = Array.from({ length: PAS }, (_, i) => keep(L.pas?.[i]));
+  const cell = (v) => (isCP(v) ? keep(v) : (isThing(v) || isOtherSkill(v)) && !seen.has(v) ? (seen.add(v), v) : null);
+  let bar;
+  if (Array.isArray(L.bar)) bar = Array.from({ length: CELLS }, (_, i) => cell(L.bar[i]));
+  else { // v1: 5 active, 4 passive -> the bar (see the header)
+    bar = Array(CELLS).fill(null);
+    for (let i = 0; i < 5; i++) bar[i] = cell(L.act?.[i]);
+    bar[POTION_CELL] = cell('a:potion0');
+    for (let i = 0; i < 4; i++) bar[7 + i] = cell(L.pas?.[i]);
+  }
   const gates = {}; for (const [k, x] of Object.entries(D.gates || {})) if (Array.isArray(x?.ids) && x.ids.length === 3 && x.ids.every(isCP)) gates[k] = { tx: x.tx, ids: x.ids.slice(), pick: x.ids.includes(x.pick) ? x.pick : null, log: x.log || [] };
   return { v: VERSION, seed: String(D.seed ?? 'x'), owned, rewards: { ...(D.rewards || {}) }, gates, exp: { ...(D.exp || {}) }, last: (D.last || []).filter(isCP),
-    aff: OVERLAY.includes(D.aff) ? D.aff : null, att: BASE.includes(D.att) ? D.att : null, load: { act, mob, pas }, legacy: D.legacy || null };
+    aff: OVERLAY.includes(D.aff) ? D.aff : null, att: BASE.includes(D.att) ? D.att : null, load: { bar, mob }, legacy: D.legacy || null };
 }
 
 const own = (D, id) => { if (!D.owned.includes(id)) D.owned.push(id); };
-// put a new card somewhere it works: the first free active slot, else the first free passive socket (else it waits in the collection)
+// put a new card on the bar: the first free cell of the HUD's bar, else of the second bar (else it waits in the collection)
 function place(D, id) {
-  const L = D.load; if (L.mob === id || L.act.includes(id) || L.pas.includes(id)) return;
-  const a = L.act.indexOf(null); if (a >= 0) { L.act[a] = id; return; }
-  const p = L.pas.indexOf(null); if (p >= 0) L.pas[p] = id;
+  const L = D.load; if (L.mob === id || L.bar.includes(id)) return;
+  const a = L.bar.indexOf(null); if (a >= 0) L.bar[a] = id;
 }
 // the reward of chapter ch (1..20), once; true when it was new
 export function grantReward(D, ch) {
@@ -63,22 +78,24 @@ export function confirmPick(D, gate, id) {
 }
 
 // ---- loadout
-export const placeOf = (D, id) => (D.load.mob === id ? ['mob', 0] : D.load.act.includes(id) ? ['act', D.load.act.indexOf(id)] : D.load.pas.includes(id) ? ['pas', D.load.pas.indexOf(id)] : null);
-export const enabled = (D) => new Set([D.load.mob, ...D.load.act, ...D.load.pas].filter(Boolean));
-// put id into a place (kind 'act' | 'mob' | 'pas', index); what was there swaps to id's old place. id null empties it (never the
-// mobility slot once a drafted mobility holds it: it may only be replaced). Returns a reason string when refused
-export function equip(D, id, kind, i = 0) {
+export const placeOf = (D, v) => (D.load.mob === v ? ['mob', 0] : D.load.bar.includes(v) ? ['bar', D.load.bar.indexOf(v)] : null);
+export const enabled = (D) => new Set([D.load.mob, ...D.load.bar].filter(isCP));
+// put v into a place (kind 'bar', cell 0..19 | 'mob'); what was there swaps to v's old place. v null empties it (never the mobility
+// slot once a drafted mobility holds it: it may only be replaced). v: a CP card she owns, another skill id, 'i:item' or 'a:action'
+// (the mobility slot takes only a mobility card). Returns a reason string when refused
+export function equip(D, v, kind, i = 0) {
   const L = D.load;
-  if (id && !D.owned.includes(id)) return 'notOwned';
+  if (v && isCP(v) && !D.owned.includes(v)) return 'notOwned';
+  if (v && !isCP(v) && !isThing(v) && !isOtherSkill(v)) return 'badSlot';
   if (kind === 'mob') {
-    if (!id) return L.mob ? 'mobEmpty' : null;
-    if (BY.get(id).role !== 'MOBILITY') return 'notMobility';
-  } else if (kind === 'act' ? !(i >= 0 && i < ACT) : !(kind === 'pas' && i >= 0 && i < PAS)) return 'badSlot';
-  const cur = kind === 'mob' ? L.mob : L[kind][i];
-  const from = id ? placeOf(D, id) : null;
-  if (from && from[0] === 'mob' && (!cur || BY.get(cur).role !== 'MOBILITY')) return 'mobEmpty'; // the roll's key never goes empty
-  if (from) { if (from[0] === 'mob') L.mob = cur; else L[from[0]][from[1]] = cur; }
-  if (kind === 'mob') L.mob = id; else L[kind][i] = id;
+    if (!v) return L.mob ? 'mobEmpty' : null;
+    if (BY.get(v)?.role !== 'MOBILITY') return 'notMobility';
+  } else if (!(kind === 'bar' && i >= 0 && i < CELLS)) return 'badSlot';
+  const cur = kind === 'mob' ? L.mob : L.bar[i];
+  const from = v ? placeOf(D, v) : null;
+  if (from && from[0] === 'mob' && (!cur || BY.get(cur)?.role !== 'MOBILITY')) return 'mobEmpty'; // the roll's key never goes empty
+  if (from) { if (from[0] === 'mob') L.mob = cur; else L.bar[from[1]] = cur; }
+  if (kind === 'mob') L.mob = v; else L.bar[i] = v;
   return null;
 }
 // the attunement (a base element of a drafted card she owns)

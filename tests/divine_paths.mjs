@@ -85,11 +85,15 @@ ok('picker: the same seed, the same offers (deterministic)', JSON.stringify(P.of
   ok('a pick must be one of the persisted three, and only once', ST.confirmPick(D, 2, other) === null && ST.confirmPick(D, 2, x.ids[1]) === x.ids[1] && ST.confirmPick(D, 2, x.ids[0]) === null);
   ok('the first drafted mobility takes the roll\'s key (mobility slot)', D.load.mob === x.ids[1]);
   ok('the mobility slot never goes empty once filled; only a mobility card goes there', ST.equip(D, null, 'mob') === 'mobEmpty' && ST.equip(D, 'CP-002', 'mob') === 'notMobility');
-  ok('an id sits in one place only (moving it swaps)', (() => { ST.equip(D, 'CP-001', 'pas', 0); return !D.load.act.includes('CP-001') && D.load.pas[0] === 'CP-001'; })());
-  ok('a card not owned cannot be equipped', ST.equip(D, R.DRAFT.find((s) => !D.owned.includes(s.id)).id, 'act', 0) === 'notOwned');
-  ok('a passive works only in one of the ten places', ST.enabled(D).has('CP-001') && (ST.equip(D, null, 'pas', 0), !ST.enabled(D).has('CP-001')));
+  ok('an id sits in one place only (moving it swaps)', (() => { const a = D.load.bar.indexOf('CP-001'); ST.equip(D, 'CP-001', 'bar', 12); return D.load.bar.indexOf('CP-001') === 12 && D.load.bar[a] === null; })());
+  ok('a card not owned cannot be equipped', ST.equip(D, R.DRAFT.find((s) => !D.owned.includes(s.id)).id, 'bar', 0) === 'notOwned');
+  ok('a passive works while its card sits anywhere on the 20-cell bar (Roy 06.12)', ST.enabled(D).has('CP-001') && (ST.equip(D, null, 'bar', 12), !ST.enabled(D).has('CP-001')) && (ST.equip(D, 'CP-001', 'bar', 19), ST.enabled(D).has('CP-001')));
+  ok('the bar takes items and actions too (one put on a card takes its cell; the card goes back to the collection)', ST.equip(D, 'i:potion_hp2', 'bar', 19) === null && D.load.bar[19] === 'i:potion_hp2' && !D.load.bar.includes('CP-001') && ST.equip(D, 'i:potion_hp2', 'bar', 6) === null && D.load.bar[6] === 'i:potion_hp2' && D.load.bar[19] === 'a:potion0');
+  ok('a fresh bar: Charge on Q (cell 0), the health potion on cell 6 (key 1)', (() => { const F = ST.fresh('f'); return F.load.bar.length === 20 && F.load.bar[0] === 'CP-001' && F.load.bar[6] === 'a:potion0' && F.load.bar.filter(Boolean).length === 2; })());
+  const v1 = ST.validate({ owned: ['CP-001', 'CP-002', 'CP-003', 'CP-004'], load: { act: ['CP-001', null, 'CP-002', null, null], mob: null, pas: ['CP-003', null, 'CP-004', null] } });
+  ok('a v1 loadout moves in: 5 active places -> cells 0-4, the potion -> cell 6, 4 passive sockets -> cells 7-10', v1.load.bar[0] === 'CP-001' && v1.load.bar[2] === 'CP-002' && v1.load.bar[6] === 'a:potion0' && v1.load.bar[7] === 'CP-003' && v1.load.bar[9] === 'CP-004' && !('act' in v1.load));
   const bad2 = ST.validate({ owned: ['CP-001', 'SKL-005', 'whirl', 'CP-004'], load: { act: ['CP-004', 'CP-004', 'whirl'], mob: 'CP-004', pas: [] }, gates: { 2: { ids: ['x'] } } });
-  ok('a stored state is repaired (unknown ids dropped, places unique, mob only a mobility card)', bad2.owned.join() === 'CP-001,CP-004' && bad2.load.act.filter(Boolean).join() === 'CP-004' && bad2.load.mob === null && !bad2.gates[2]); }
+  ok('a stored state is repaired (unknown ids dropped, places unique, mob only a mobility card)', bad2.owned.join() === 'CP-001,CP-004' && bad2.load.bar.filter((v) => /^CP-/.test(v || '')).join() === 'CP-004' && bad2.load.mob === null && !bad2.gates[2]); }
 { const L7 = ST.migrateLegacy('old', ST.chaptersDone({ ch: 'ch8', done: [] }));
   ok('legacy save in chapter 8 (7 done): Charge + the rewards of chapters 1-7, exactly once', L7.owned.join() === ['CP-001', ...Array.from({ length: 7 }, (_, i) => 'CP-' + String(i + 2).padStart(3, '0'))].join() && Object.keys(L7.rewards).length === 7 && !ST.grantReward(L7, 3));
   ok('legacy: the missed picks wait, oldest first (gates 2..8)', ST.pendingGates(L7, 7).join() === '2,3,4,5,6,7,8');
@@ -150,27 +154,48 @@ async function camp(q, label) {
     const hp0 = e.hp, st0 = p.st, cast = g.castSkillId('CP-003'), paid = Math.round(st0 - p.st); await new Promise((r) => setTimeout(r, 1500));
     o.cast = { cast, dmg: Math.round(hp0 - e.hp), paid, sta: reg.BY.get('CP-003').sta, cd: +(H.cds['CP-003'] || 0).toFixed(1), peace: !!g.townPeace };
     e.dead = true;
-    // the ultimates are ultimates (a roll cannot cut one: skills.js skillNoRoll); RISE stays on place 3; the effects are pooled (js/divine/vfx.js)
+    // the ultimates are ultimates (a roll cannot cut one: skills.js skillNoRoll); RISE stays on the bar; the effects are pooled (js/divine/vfx.js)
     const U = reg.SKILLS_CP.filter((s) => s.role === 'ULTIMATE').map((s) => s.id);
-    o.ult = { n: U.length, flag: U.every((id) => W.SKILLS[id].ult === true) && reg.SKILLS_CP.every((s) => s.role === 'ULTIMATE' || !W.SKILLS[s.id].ult), rise: W.SKILLS.rise?.ult === true && H.slots[3] === (H.skills.includes('rise') ? 'rise' : null) };
+    o.ult = { n: U.length, flag: U.every((id) => W.SKILLS[id].ult === true) && reg.SKILLS_CP.every((s) => s.role === 'ULTIMATE' || !W.SKILLS[s.id].ult), rise: W.SKILLS.rise?.ult === true && (!H.skills.includes('rise') || H.slots.includes('rise')) }; // (Roy 06.12: any cell takes anything; RISE starts on F when free)
     { const id = U[0]; if (!H.skills.includes(id)) H.skills.push(id); await new Promise((r) => setTimeout(r, 900)); p.st = p.stMax; H.gcd = 0; H.cds[id] = 0;
       const e2 = g.spawnEnemy('hound', p.pos.x + 1.5, p.pos.z + 1, { level: 10, spawnFx: false }); o.ult.id = id; o.ult.cast = g.castSkillId(id); await new Promise((r) => setTimeout(r, 80)); o.ult.noRoll = p.skillNoRoll === true; o.ult.slot3 = H.slots[3]; e2.dead = true; }
     for (const id of ['CP-044', 'CP-047', 'CP-003', 'CP-021', 'CP-005']) { if (!H.skills.includes(id)) H.skills.push(id); p.st = p.stMax; H.gcd = 0; H.cds[id] = 0; p.skillT = -1; g.castSkillId(id); await new Promise((r) => setTimeout(r, 120)); }
     const VX = await import('/js/divine/vfx.js'); o.vfx = VX.stats();
+    // Roy 06.12, later: the bar is 20 cells (10 on the HUD, 10 on the row the arrow opens), the potion a cell like any other
+    for (let i = 0; i < 240 && g.cutscene; i++) { const b = document.querySelector('.choices button'); if (b && b.offsetParent) b.click(); else g.ui._adv?.(); await new Promise((r) => setTimeout(r, 500)); } // (a scene: its lines advanced)
+    { const K = await import('/js/keys.js'), sb = document.querySelector('#skillbar'), D = g.divine.state, cnt0 = H.count('potion_hp');
+      g.syncHud(true); await new Promise((r) => setTimeout(r, 100));
+      const vis = (el) => !!el && getComputedStyle(el).display !== 'none';
+      o.bar = { cells: sb.classList.contains('cells'), row1: sb.querySelectorAll('.skslots:not(.sk2) .slot.skill').length, row2: sb.querySelectorAll('.sk2 .slot.skill').length,
+        potHidden: [...sb.querySelectorAll('.slot.potion')].every((e) => !vis(e)), row2Hidden0: !vis(sb.querySelector('.sk2')), cell6: D.load.bar[6],
+        keys: ['skill6', 'skill7', 'skill9', 'skill10', 'skill15', 'skill16', 'skill19'].map((a) => K.keys.keyOf(a)).join(), potionKey: K.keys.keyOf('potion0') };
+      sb.querySelector('.cbarrow').click(); await new Promise((r) => setTimeout(r, 50));
+      o.bar.open = vis(sb.querySelector('.sk2')) && g.flags.cbarOpen === true;
+      const r1 = sb.querySelector('.skslots:not(.sk2)').getBoundingClientRect(), r2 = sb.querySelector('.sk2').getBoundingClientRect(); o.bar.above = r2.bottom <= r1.top;
+      sb.querySelector('.cbarrow').click(); o.bar.closed = !vis(sb.querySelector('.sk2')) && !g.flags.cbarOpen;
+      const hpPots = () => Object.entries(H.items).filter(([k]) => /^potion_hp/.test(k)).reduce((a, [, n]) => a + (n | 0), 0);
+      H.hp = Math.max(1, H.maxHp - 200); if (!cnt0) H.addItem?.('potion_hp', 1); const c1 = hpPots(); p.drinkT = -1; p.skillT = -1;
+      g.castFromSlot(6); await new Promise((r) => setTimeout(r, 500)); o.bar.drank = hpPots() === c1 - 1;
+      const dr = g.ui.barApi.drop({ kind: 'item', id: 'potion_hp' }, 'S', 16); o.bar.itemDrop = !!dr?.ok && D.load.bar[16] === 'i:potion_hp';
+      const sw = g.ui.barApi.drop({ kind: 'slot', zone: 'S', i: 16 }, 'S', 0); o.bar.swap = !!sw?.ok && D.load.bar[0] === 'i:potion_hp' && D.load.bar[16] === 'CP-001' && H.slots[16] === 'CP-001';
+    }
     return o;
   });
   console.log(JSON.stringify(A));
   ok('campaign: the 60 CP skills are registered; the hero holds CP skills only (RISE aside)', A.cp === 60 && A.heroSkills.every((id) => id === 'rise'), A.heroSkills);
   ok('campaign: chapter 7 dev start = Charge + rewards 1-6 + six picks (13), slots from the loadout', A.owned === 13 && A.rewards === '1,2,3,4,5,6' && A.slots.filter(Boolean).length >= 5, A);
   ok('a CP skill keeps the spec\'s cooldown and stamina cost (not the old rules\')', A.rec);
-  ok('the K window is the Divine Paths window (5 active + mobility + 4 passive); no Path of Ascent, no old skill tree', A.win && !A.oldWin && !A.ascent && A.winSlots === 10, A);
+  ok('the K window is the Divine Paths window (the bar\'s 20 cells + mobility, Roy 06.12); no Path of Ascent, no old skill tree', A.win && !A.oldWin && !A.ascent && A.winSlots === 21, A);
   ok('campaign shops: no skill sold (temple, trader)', A.skillRows === 0, A.shopKinds);
   ok('an old skill gift gives its drachmas (Philon\'s whirl: 200), not the skill', A.giftDr === 200 && !A.learnt, [A.giftDr, A.learnt]);
   ok('no quest gives a skill in the campaign (RISE aside); q_zeus gives drachmas and relics', !A.questSkills.length && /drachma/.test(A.qZeus) && /relic/.test(A.qZeus), [A.questSkills, A.qZeus]);
   ok('the save record carries the Divine Paths state', A.recOk);
   ok('a CP skill casts out of town, hurts a foe, costs its stamina, starts its cooldown', A.cast.cast && A.cast.dmg > 0 && A.cast.paid === A.cast.sta && A.cast.cd > 6, A.cast);
-  ok('the Divine Paths ultimates are ultimates (and only they); RISE is unchanged on its place', A.ult.n >= 3 && A.ult.flag && A.ult.rise, A.ult);
-  ok('a Divine Paths ultimate cast cannot be cut by a roll (skillNoRoll), RISE keeps place 3', A.ult.cast && A.ult.noRoll && A.ult.slot3 !== A.ult.id && !/^CP-/.test(A.ult.slot3 || ''), A.ult);
+  ok('the Divine Paths ultimates are ultimates (and only they); RISE stays on the bar', A.ult.n >= 3 && A.ult.flag && A.ult.rise, A.ult);
+  ok('a Divine Paths ultimate cast cannot be cut by a roll (skillNoRoll)', A.ult.cast && A.ult.noRoll, A.ult);
+  ok('campaign bar (Roy 06.12): 10 + 10 cells, the arrow opens the upper row above the HUD (kept in flags), no fixed potion slot, keys 1-4 / 5-0 C V G B, the potion a cell (1 drinks), items and cards move between cells',
+    A.bar.cells && A.bar.row1 === 10 && A.bar.row2 === 10 && A.bar.potHidden && A.bar.row2Hidden0 && A.bar.open && A.bar.above && A.bar.closed && A.bar.cell6 === 'a:potion0'
+    && A.bar.keys === 'Digit1,Digit2,Digit4,Digit5,Digit0,KeyC,KeyB' && A.bar.potionKey === 'Numpad1' && A.bar.drank && A.bar.itemDrop && A.bar.swap, A.bar);
   ok('the skill effects are pooled: pieces made <= the cap (36), none per cast', A.vfx.made > 0 && A.vfx.made <= A.vfx.cap && A.vfx.cap === 36, A.vfx);
   ok('no page errors (campaign, chapter 7)', !errors.length, errors[0]?.slice(0, 300));
   await ctx.close();
@@ -195,9 +220,9 @@ async function camp(q, label) {
     o.escStays = !!document.querySelector('#dpdraft') && !document.querySelector('#pause:not(.hidden) .ptab');
     el.querySelectorAll('.dpcard')[0].click(); await new Promise((r) => setTimeout(r, 50));
     o.clickMarks = el.querySelectorAll('.dpcard')[0].classList.contains('on') && !el.querySelector('.go').disabled && !!document.querySelector('#dpdraft') && !D.gates[gate].pick;
-    const key = (k) => window.dispatchEvent(new KeyboardEvent('keydown', { key: k, code: k === 'Enter' ? 'Enter' : 'Digit' + k, bubbles: true }));
-    key('2'); await new Promise((r) => setTimeout(r, 150)); key('Enter'); await new Promise((r) => setTimeout(r, 150)); key('Enter'); await new Promise((r) => setTimeout(r, 900)); // (Enter marks the card, Enter again confirms)
-    o.picked = D.gates[gate].pick; o.owns = D.owned.includes(o.cards[1]);
+    const key = (k) => (document.activeElement || document.body).dispatchEvent(new KeyboardEvent('keydown', { key: k, code: k === 'Enter' ? 'Enter' : 'Digit' + k, bubbles: true })); // (from the focused element, as a real key: the window's own listeners would see it first, Roy 06.12 put 2 on a cell)
+    const t9 = Date.now(); key('2'); await new Promise((r) => setTimeout(r, 150)); key('Enter'); await new Promise((r) => setTimeout(r, 150)); key('Enter'); for (let i = 0; i < 60 && !document.querySelector('#dpdraft .dpcard'); i++) await new Promise((r) => setTimeout(r, 100)); o.nextMs = Date.now(); // (Enter marks the card, Enter again confirms; the next waits for the 2 Hz watch)
+    o.picked = D.gates[gate].pick; o.nextMs -= t9; o.owns = D.owned.includes(o.cards[1]);
     o.next = document.querySelector('#dpdraft .dpcard') ? [...document.querySelectorAll('#dpdraft .dpcard')].map((c) => c.dataset.id) : null;
     o.pending1 = g.divine.pending().join();
     return o;

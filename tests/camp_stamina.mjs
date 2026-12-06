@@ -134,7 +134,7 @@ try {
   });
   console.log('online:', JSON.stringify(on).slice(0, 700));
   // Roy 06.12: the pool grows with every chapter (campsta.js STA_PER_CH); its chapter table is campttk.js POWER
-  ok('stamina grows after every chapter (each chapter a step up, chapter 0 120, chapter 20 about 210), campsta.js CH_LEVEL = campttk.js POWER', CS.CH_LEVEL.every((L, c) => !c || CS.staPool(L) > CS.staPool(CS.CH_LEVEL[c - 1])) && CS.staPool(CS.CH_LEVEL[0]) === 120 && Math.abs(CS.staPool(CS.CH_LEVEL[20]) - 210) <= 1 && Object.values(C).every((x) => x.chTable), CS.CH_LEVEL.map((L) => CS.staPool(L)));
+  ok('stamina grows after every chapter (a step up with each chapter done, the prologue and chapter 1 120, chapter 20 about 206), campsta.js CH_LEVEL = campttk.js POWER', CS.CH_LEVEL.every((L, c) => c < 2 || CS.staPool(L) > CS.staPool(CS.CH_LEVEL[c - 1])) && CS.staPool(CS.CH_LEVEL[0]) === 120 && CS.staPool(CS.CH_LEVEL[1]) === 120 && Math.abs(CS.staPool(CS.CH_LEVEL[20]) - 206) <= 1 && Object.values(C).every((x) => x.chTable), CS.CH_LEVEL.map((L) => CS.staPool(L)));
   ok('online: no campSta, mana is still spent by a cast (not stamina)', !on.campSta && !on.regen && on.cast && on.cast.dMp > 0 && Math.abs(on.cast.dMp - on.cast.cost) < 1e-6 && Math.abs(on.cast.dSt) < 1e-6, on.cast);
   ok('online: the cost is still the halved written mana (skillrules.manaCost)', on.cast && on.cast.cost === on.cast.rule, on.cast);
   ok('online: an empty mana bar refuses the cast with no stamina flash', on.noMp && !on.noMp.ok && on.noMp.flashes === 0, on.noMp);

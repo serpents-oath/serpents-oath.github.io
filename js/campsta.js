@@ -31,13 +31,14 @@ export const FIGHT_HOLD = 4;                                // s after a cast th
 
 // Roy 06.12 ("STAMINA must of course grow after CHAPTERS so it is always more fun to play"): the pool grows by STA_PER_CH with every
 // chapter done. Her level in the campaign is her chapter's POWER (campttk.js POWER, copied here: this file is read in node by the tests,
-// where campttk.js cannot load; tests/camp_stamina.mjs checks the two tables agree), so the chapter is read back from the level; past
-// the last chapter (the tests' L36) one more step a level. Chapter 0 120 (as before), then +4.5 a chapter: ch5 142.5, ch10 165, ch20 210
-// (was 120 flat until chapter 4, then +5 a level: ch20 200).
+// where campttk.js cannot load; tests/camp_stamina.mjs checks the two tables agree), so the chapter is read back from the level (POWER[c]:
+// the chapter she is IN, so c - 1 are done); past the last chapter (the tests' L36) one more step a level. The prologue and chapter 1
+// 120 (as before), then +4.5 for each chapter done: in chapter 3 129, chapter 10 160.5, chapter 20 205.5, the story over 210
+// (was 120 flat until chapter 4, then +5 a level: chapter 20 200).
 export const CH_LEVEL = [1, 3, 5, 8, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26];
 export const STA_PER_CH = 4.5;
 export const chapterOfLevel = (lvl) => { const L = lvl || 1, last = CH_LEVEL.length - 1; if (L > CH_LEVEL[last]) return last + (L - CH_LEVEL[last]); let c = 0; while (c < last && CH_LEVEL[c + 1] <= L) c++; return c; };
-export const staPool = (lvl) => Math.round(STA_BASE + STA_PER_CH * chapterOfLevel(lvl));
+export const staPool = (lvl) => Math.round(STA_BASE + STA_PER_CH * Math.max(0, chapterOfLevel(lvl) - 1)); // (chapters done: the one she is in is not)
 export const staFightRate = (lvl) => STA_FIGHT_BASE + STA_FIGHT_PER_LEVEL * Math.max(0, (lvl || 1) - STA_BASE_LEVEL);
 export function staCostOf(written, s) {
   if (!(written > 0)) return written;

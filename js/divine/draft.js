@@ -6,11 +6,14 @@
 //               the pick before the window closes. No "Before chapter N" line. The world is paused while it is open. Later the same day:
 //               no window round the cards: three bigger, taller cards stand on their own (each a plate) over the paused game, which shows
 //               through a light blur; every line of a card centred, the icon big at the top, the name, then the role and element chips.
-//   openPaths   the skills window (K) in the campaign: the loadout (5 active places on the skill keys, the mobility place on the roll's
-//               key, 4 passive sockets), the collection, the attunement. Changes only at a safe moment (runtime.js safe()).
+//   openPaths   the skills window (K) in the campaign: the loadout, the collection, the attunement. Roy 06.12, later: the loadout is the
+//               skill bar itself (state.js v2): its two rows of 10 cells, each on its key (a card, RISE, a draught, an item or an action),
+//               and the mobility place on the roll's key; pick a card, then click a cell (or drag a card onto a cell, here or on the HUD).
+//               A card joining or leaving the bar waits for a safe moment (runtime.js equip / safe()).
 // Every text has Hebrew and English; the layout is never mirrored (only text lines run right to left in Hebrew).
 import { t } from '../i18n.js';
 import { actionKey } from '../keys.js';
+import { DND } from '../dragdrop.js';
 import { BY, EL_NAME, EL_LOOK, ROLE_NAME, MARK_NAME, BASE, OVERLAY, OVERLAY_CH, REWARDS } from './registry.js';
 import * as ST from './state.js';
 import { CP_ICONS } from './icons.js';
@@ -26,7 +29,8 @@ export const TXT = {
   newC: L('חדש', 'New'), seen: L('נראה בעבר', 'Seen before'), works: L('עובד עם {x}', 'Works with {x}'), mark: L('מחיל {x}', 'Applies {x}'),
   confirm: L('אישור הבחירה', 'Confirm choice'), back: L('חזרה', 'Back'), mobFirst: L('ייכנס למקום הגלגול', 'Takes the roll key'),
   lock: L('בחירת קלף {a} נועלת את קלפי ה{b} בבחירות הבאות.', 'Picking a {a} card locks {b} cards out of later offers.'),
-  passiveNote: L('הפסיבי פועל רק כשהקלף נמצא באחד מעשרת המקומות.', 'A passive works only while its card sits in one of the ten places.'),
+  passiveNote: L('הפסיבי של קלף פועל רק כשהקלף נמצא בסרגל הכישורים (באחת משתי השורות) או במקום התנועה.', 'A card\'s passive works only while the card sits on your skill bar (either row) or in the mobility slot.'),
+  bar1: L('סרגל הכישורים', 'Skill bar'), bar2: L('השורה העליונה (נפתחת בחץ שבסרגל)', 'Upper row (the bar\'s arrow opens it)'),
   load: L('ציוד הכישורים', 'Loadout'), actives: L('פעילים', 'Active'), mob: L('תנועה (מקש הגלגול)', 'Mobility (roll key)'), pas: L('פסיביים בלבד', 'Passive only'),
   roll: L('גלגול רגיל', 'Plain roll'), owned: L('האוסף שלך', 'Your collection'), empty: L('ריק', 'Empty'), att: L('כיוונון', 'Attunement'),
   pickPlace: L('בחרי כישור מהאוסף ואז לחצי על מקום.', 'Pick a skill from the collection, then click a place.'),
@@ -95,6 +99,7 @@ html[lang="he"] .dpcard .dpsec h4{font-size:12px;letter-spacing:0}
 .dpwin .dpx{position:absolute;top:8px;right:10px}
 .dpwin h3{margin:10px 0 4px;font-size:14px}
 .dpwin .dpslots{display:flex;gap:6px;flex-wrap:wrap}
+.dpwin .dpslots.cells{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:5px}.dpwin .dpslots.cells .dps{width:auto;min-height:76px}
 .dpwin .dps{width:84px;min-height:84px;display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px;background:var(--parch-2);box-shadow:var(--fr-sm);border:0;font:inherit;font-size:11px;text-align:center}
 .dpwin .dps img,.dpwin .dpo img{width:44px;height:44px}
 .dpwin .dps kbd{font-size:10px;background:var(--leather);color:var(--parch);padding:0 4px}
@@ -177,7 +182,7 @@ export function showDraft(g, D, gate, offer) {
 }
 
 // ---------------------------------------------------------------- the skills window (campaign)
-let win = null, pick = null;
+let win = null, pick = null, dragWired = false;
 export function closePaths() { if (!win) return; win.remove(); win = null; pick = null; }
 export function togglePaths(g) { if (win) closePaths(); else openPaths(g); }
 export function openPaths(g) {
@@ -191,7 +196,7 @@ export function openPaths(g) {
     if (b.dataset.own) { pick = pick === b.dataset.own ? null : b.dataset.own; render(g); return; }
     if (b.dataset.kind) {
       const kind = b.dataset.kind, i = +b.dataset.i, D = g.divine.state;
-      const cur = kind === 'mob' ? D.load.mob : D.load[kind][i];
+      const cur = kind === 'mob' ? D.load.mob : D.load.bar[i];
       const id = pick || null;
       if (!id && !cur) return;
       const r = g.divine.equip(id, kind, i);
@@ -199,24 +204,35 @@ export function openPaths(g) {
       pick = null; render(g);
     }
   });
+  if (!dragWired) { // (Roy 06.12, later: a card of the collection, or a cell, drags onto the bar's cells, here or on the HUD)
+    dragWired = true;
+    DND.source('#dpwin .dpo[data-own]', { payload: (el) => ({ kind: 'skill', id: el.dataset.own, label: el.dataset.own }) });
+    DND.source('#dpwin .dps[data-bz]:not(.empty)', { payload: (el) => ({ kind: 'slot', zone: 'S', i: +el.dataset.bi, id: el.dataset.bi, label: el.textContent }), off: (p) => g.ui?.barApi?.off(p) });
+  }
+  g.divine.onSync = () => { if (win) render(g); }; // (a drop on the HUD's bar, a reward: the window follows)
   render(g);
 }
-function slotBtn(D, kind, i, id, key) {
-  const s = id && BY.get(id);
-  return `<button type="button" class="dps" data-kind="${kind}" data-i="${i}">${key ? `<kbd>${esc(key)}</kbd>` : ''}${s ? `<img src="${ICON(id)}" alt=""><span dir="auto">${tx(s.n)}</span>` : `<span dir="auto">${tx(kind === 'mob' ? TXT.roll : TXT.empty)}</span>`}</button>`;
+// a place: kind 'bar' (cell i, on the hero's place `pl`) or 'mob'; `v` what sits there (a card; else the bar's own view of that place: RISE,
+// a draught, an item, an action)
+function slotBtn(D, kind, i, id, key, pl, view) {
+  const s = id && BY.get(id), dz = kind === 'bar' ? ` data-bz="S" data-bi="${pl}"` : '';
+  const pic = s ? `<img src="${ICON(id)}" alt="">` : view?.icon ? `<img src="${esc(view.icon)}" alt="">` : view?.pi ? `<i class="pi" style="width:44px;height:44px;background:var(--pi-${esc(view.pi)}) center/36px 36px no-repeat"></i>` : '';
+  const name = s ? tx(s.n) : id && view?.name ? tx(view.name) : tx(kind === 'mob' ? TXT.roll : TXT.empty);
+  return `<button type="button" class="dps${id ? '' : ' empty'}" data-kind="${kind}" data-i="${i}"${dz}>${key ? `<kbd>${esc(key)}</kbd>` : ''}${pic}<span dir="auto">${name}${view?.count != null ? ` <b dir="ltr">×${esc(view.count)}</b>` : ''}</span></button>`;
 }
 function render(g) {
   if (!win) return;
   const D = g.divine.state, en = g.divine.enabled();
-  const AK = [0, 1, 2, 4, 5].map((n) => actionKey('skill' + n));
+  const CP = g.divine.CELL_PLACE, bv = new Map((g.barView?.() || []).map((e) => [e.i, e]));
+  const cell = (c) => slotBtn(D, 'bar', c, D.load.bar[c], actionKey('skill' + CP[c]), CP[c], bv.get(CP[c]));
   const own = D.owned.map((id) => BY.get(id));
   const det = pick && BY.get(pick);
   const srcOf = (s) => (s.src === 'reward' ? fmt(TXT.reward, { n: s.ch }) + ' · ' + fmt(TXT.from, { x: t(REWARDS[s.ch].from) }) : s.src === 'draft' ? t(TXT.drafted) : t(TXT.starter));
   const atts = BASE.filter((el) => D.owned.some((id) => BY.get(id).src === 'draft' && BY.get(id).el === el));
   win.innerHTML = `<h2 dir="auto">${tx(TXT.title)} <small dir="ltr">${D.owned.length}/40</small></h2><button type="button" class="dpb dpx" aria-label="close">✕</button>
-    <h3 dir="auto">${tx(TXT.actives)}</h3><div class="dpslots">${D.load.act.map((id, i) => slotBtn(D, 'act', i, id, AK[i])).join('')}</div>
+    <h3 dir="auto">${tx(TXT.bar1)}</h3><div class="dpslots cells">${D.load.bar.slice(0, ST.ROW).map((_, c) => cell(c)).join('')}</div>
+    <h3 dir="auto">${tx(TXT.bar2)}</h3><div class="dpslots cells">${D.load.bar.slice(ST.ROW).map((_, c) => cell(ST.ROW + c)).join('')}</div>
     <h3 dir="auto">${tx(TXT.mob)}</h3><div class="dpslots">${slotBtn(D, 'mob', 0, D.load.mob, actionKey('dodge'))}</div>
-    <h3 dir="auto">${tx(TXT.pas)}</h3><div class="dpslots">${D.load.pas.map((id, i) => slotBtn(D, 'pas', i, id, null)).join('')}</div>
     <h3 dir="auto">${tx(TXT.att)}${D.aff ? ' · ' + esc(fmt(TXT.affLock, { x: t(EL_NAME[D.aff]) })) : ''}</h3>
     <div class="dpatt">${atts.map((el) => `<button type="button" data-att="${el}" class="${D.att === el ? 'on' : ''}" style="--el:${EL_LOOK[el].c}">${EL_LOOK[el].g} <span dir="auto">${tx(EL_NAME[el])}</span></button>`).join('')}</div>
     <h3 dir="auto">${tx(TXT.owned)}</h3><p dir="auto" style="margin:0 0 4px;font-size:12px">${tx(TXT.pickPlace)}</p>
