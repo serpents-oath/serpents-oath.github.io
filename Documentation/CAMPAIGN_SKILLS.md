@@ -161,6 +161,13 @@ Regular monsters unchanged (5.7-6.7 blows, HERO). Online hash = master. `CHECK=1
   17-32% to 34-56% and every HERO fight is ~30% shorter (Kampe 4.0, Echo 3.68, ch5-13 3.9-4.95, ch19 6.4, Zeus 13.9 min): 15 checks fail. NOT
   re-fitted: lowering the model's cast frequency alone cannot bring them back (at half the casts Kampe 4.79, Echo 4.68 min); the fix is boss HP
   (`campttk.js BOSS_K`, the test's kFor: about x1.4-1.75), left for Roy / the coordinator.
+- **Balance re-fitted (Roy 06.12, CAMPAIGN ONLY, branch `bosshp`):** boss HP raised to the old lengths, `campttk.js BOSS_K` = the test's kFor (was -> now):
+  kampe 5.62 -> 7.89, isleEcho 7.08 -> 10.71, c5 6.41 -> 9.74, c6 5.82 -> 9.06, c7 6.19 -> 9.87, c8 5.95 -> 9.34, c9 7.1 -> 11.22,
+  c10 7.04 -> 11.14, c11 6.96 -> 10.9, c12 6.67 -> 10.78, c13 6.73 -> 10.84, c14 6.12 -> 9.53, c15 11.45 -> 17.66, c16 9.63 -> 14.31,
+  c17 11.12 -> 16.55, c18 9.16 -> 13.45, c19 9.18 -> 13.3, c20 14.51 -> 21.08 (x1.40-1.75). HERO fights are back on target (Kampe 5.0,
+  Echo 5.5, ch5 6.01 .. ch19 9.49, Zeus 20 min; the skills' share 41-54%), MORTAL / DEMIGOD / TITAN follow (ch19 6.0 / 10.33 / 11.35,
+  Zeus 12.8 / 21.82 / 24.08). Regular monsters, skills, stamina, the test and online untouched; online hash 1433092162 = master.
+  `CHECK=1 tests/camp_ttk2.mjs` 197/0.
 
 | id | name | role | cd s (old -> new) | sta (old -> new) |
 |---|---|---|---|---|

@@ -3,6 +3,15 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-12-06 — Campaign boss HP re-fitted after the faster, cheaper skills (Roy 06.12; branch `bosshp`; CAMPAIGN ONLY)
+- **Asked (Roy 06.12):** after the skills became 30% cheaper and faster (2eb588e4) boss fights ran ~30% shorter; raise campaign boss HP so the
+  lengths return to what they were.
+- **Done:** `js/campttk.js BOSS_K` only, set to the kFor values `tests/camp_ttk2.mjs` prints (kampe 5.62 -> 7.89, isleEcho 7.08 -> 10.71,
+  c5 6.41 -> 9.74 ... c20 14.51 -> 21.08, x1.40-1.75; full list in `Documentation/CAMPAIGN_SKILLS.md` section 9).
+- **Not changed:** the test (model inputs, floors, targets), regular monsters, skills, stamina, anything online.
+- **Verified:** `CHECK=1 tests/camp_ttk2.mjs` 197 pass / 0 fail (was 182 / 15), online hash 1433092162 = master; `camp_stamina` 49/0,
+  `divine_paths` 59/0, `difficulty` 38/1 (D19, failing before this change: HERO damage taken differs, boss HP equal).
+
 ## 2026-12-06 — Skill-pick cards: the reference's card anatomy in the game's colours, one look (Roy 06.12; branch `cards`; CAMPAIGN ONLY)
 - **Asked (Roy 06.12):** of the three looks he chose B, then: "improve it, really improve it ... make it look more similar in form to the
   reference", "make the card look EXACTLY like the reference, simply in the colours / font of our game's design language", and "I love the big
