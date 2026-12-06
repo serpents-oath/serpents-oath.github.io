@@ -3,6 +3,34 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-12-06 — Stutter "with fine FPS": GPU queue measured in F3, a one-frame limit to try (Roy 06.12; branch `stutter`; campaign and online)
+- **Asked (Roy 06.12):** "still stuck/stuttering although the FPS is fine; it came suddenly in one of the updates". His F3: 187 fps, ft 5.3
+  (1% 7.4, worst 7.5), CPU 4.8 (update 1.7, render 3.1), GPU 5.0, GPU-bound, vsync OFF, cap off, 3440x1440 @ 144 Hz, draws 85.
+- **Not reproduced here (no GPU).** Ruled out on the main thread, headless, chapter-2 Elaia walk with turns, 3D draw skipped (scratch
+  `probe.mjs`: her and the camera's position per rendered frame, CDP style/layout, longtask observer), round 57 (03da1a61) -> HEAD 9d06a4ef:
+  fps 393 -> 427, frame p99 9.5 -> 8.1 ms, max 45 -> 46, frames >20 ms 11 -> 6, long tasks 0 -> 0, style recalc 0.092 -> 0.084 ms/frame
+  (1.0/frame both), layout 0.006 -> 0.005, DOM mutations 0.20 -> 0.18/frame; her speed per sim dt 6.207 m/s flat (sd 0.13 while walking
+  straight: no sim judder, dt = the real frame gap). Nothing in main.js's loop, vsync.js, render.js or the camera changed in rounds 57-58;
+  the CSS of those rounds adds no backdrop-filter (`corner-shape`, g2corners, is not in a published round).
+- **Strongest candidate (suspected):** the main thread is now lighter than the GPU (rounds 55-57 took it from 12-25 ms to < 5), so with V-Sync
+  off and no limit frames queue in front of the GPU: on screen late (input lag) and at uneven times, while F3's frame times stay smooth.
+  Shown in headless Chromium with the launcher's switches (`--disable-gpu-vsync --disable-frame-rate-limit`) on a GPU-bound page (scratch
+  `syn.html`, 1280x720, 2 ms CPU a frame): rAF ran 72-190 fps, the GPU ~34, a frame was done on the GPU 2.9-4.3 s after it was made (queue
+  7.9 frames, our cap of 8); with the limit: 33-34 fps, 55-57 ms, queue 0.5, frame-gap cv 22-24 -> 0.9. In the game on SwiftShader a fence set
+  after a frame was done only after 1.6 s.
+- **Change:** NEW `js/gpuq.js`: a WebGL2 fence (and a flush) after each frame's last draw (`main.js` loop, play and paused paths), read at the
+  next frame's start without waiting. F3 line/panel: `queue` (frames unfinished on the GPU at a frame's start), `gpu lag` (last draw -> GPU done,
+  ms), `limit on/off, held %`. The limit (a frame starts only while <= 1 frame before it is unfinished; else asked again from a message task,
+  at most 200 ms; switched off for the run if no fence finishes for 3 s) is **off by default**: headless, Chromium reports fences ~11 ms late
+  even with the 3D draw skipped, and the limit cut that 390 fps loop to 87; its cost on Roy's GPU is unknown. **Ctrl+Shift+F8** in play turns
+  it on/off (kept, localStorage `so-gpuq`); `?gpuq=1` on, `?gpuq=0` no fence at all (as before). Shared by campaign and online (one loop).
+- **Cost of the default (fence + flush, no limit),** same walk, draw skipped, interleaved, 2 reps: `gpuq=0` 379 / 320 fps, default 393 / 385 fps;
+  frames >20 ms 4/10 vs 4/5 (noise). No draw call, no per-frame allocation.
+- **For Roy to test:** at the spot, F3 and Copy with the limit off and then on (Ctrl+Shift+F8); and once with V-Sync On (Settings > Display).
+  A queue near 2+ with gpu lag over ~2 frames and a smoother feel with the limit or V-Sync confirms the cause.
+- **Tests:** NEW `tests/gpuq.mjs` 31/31 (the limit with a stand-in GL; campaign + online in the page: fences, F3 line, Ctrl+Shift+F8 on/off,
+  `?gpuq=0`). Nearest tests: see the hand-back.
+
 ## 2026-12-06 — G2 corner smoothing (Roy 06.12; branch `g2corners`; campaign and online)
 - Every existing rounded-rectangle corner in the UI (windows, panels, buttons, cards, tooltips, slots, HUD) gets a gentle continuous-curvature
   profile: one block at the end of `style.css`, `* { corner-shape: superellipse(1.3) }` (Chromium 139+, so also the launcher's Electron 43; an

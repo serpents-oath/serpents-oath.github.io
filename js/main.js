@@ -79,6 +79,7 @@ import { OPT167 } from './opt167.js'; // logic167: the frame's work outside rend
 import { installNightSky } from './nightsky.js';
 import { installLevelUpFx } from './levelupfx.js'; // Roy 19.11: the official level-up animation (Golden Groundburst, VFX-LEVELUP-001)
 import { fpsHtml, wireFps } from './fpsopts.js'; // Roy 05.11: the frame rate limit: Unlimited or the player's own number (Settings > Display)
+import { gpuqHold, gpuqMark } from './gpuq.js'; // Roy 06.12 (stutter, GPU-bound with V-Sync off): at most one frame waiting on the graphics card
 import { vsyncHtml, wireVsync, frameCap, nextFrame } from './vsync.js'; // the launcher's "Unlimited (no V-Sync)" (Settings > Display)
 import { animLod } from './animlod.js'; // Perf (Roy 31.10): F3, the FPS / draw calls / players overlay
 import { openBugReport, bugReportOpen, initBugReports, currentFps, BUGX } from './bugreport.js'; // Roy 26.10: Report a bug (settings, Game topic)
@@ -1666,6 +1667,7 @@ function ppShove(a, b) {
 const capSt = { last: 0 };
 function loop() {
   const lt0 = performance.now(); // (the F3 overlay: the frame's own work, perfhud.js)
+  if (gpuqHold(loop, lt0)) return; // (gpuq.js: the GPU is still drawing two frames; asked again in a moment, the queue never builds)
   const cap = frameCap(pref('fpsCap'), lt0), due = frameDue(capSt, lt0, cap); // Roy 02.11: the frame rate limit (prefs.js): a refresh before the next frame is due draws nothing; vsync169: with the game's own V-Sync (launcher 1.7.7+), at most the screen's rate
   nextFrame(loop, capSt, cap, lt0); // (vsync169: requestAnimationFrame as always; without Chromium's V-Sync and with a limit, a timer to when the next frame is due: vsync.js)
   if (!due) return;
@@ -1697,7 +1699,7 @@ function loop() {
   // satchel, the skills, the shops and scrolls, the key window and every other window leave the game running under them.
   // Only g.paused stops the world: the campaign's settings window (Esc / P, main.js togglePause) and the tests' hand-stepping.
   FACEMERGE.hero = g.player?.rig?.root || null;
-  if (g.paused) { g.player?.cancelCharge?.(); g.ptLast = 0; R.render(g.scene); BENCH.sec && BENCH.mark('render'); renderPortrait(); perfFrame(lt0); return; } // (the settings drop a wind-up)
+  if (g.paused) { g.player?.cancelCharge?.(); g.ptLast = 0; R.render(g.scene); BENCH.sec && BENCH.mark('render'); renderPortrait(); gpuqMark(R.renderer); perfFrame(lt0); return; } // (the settings drop a wind-up)
   if (g.cutscene && (ui.mapOpen || ui.invOpen)) { if (ui.mapOpen) closeMap(); if (ui.invOpen) closeInv(); } // a scene (or her fall) starting under them puts them away
   { const now = performance.now(); if (g.state === 'play' && g.ptLast) g.playTime = (g.playTime || 0) + Math.min(1, (now - g.ptLast) / 1000); g.ptLast = now; } // v31b: the slot's play time (real time; not while paused)
   if (g.levelUpFx?.active) dt *= LEVEL_SLOW; // the level-up beat (see giveExp): only while her level-up animation plays; the online layer took its real dt above (g.rtFrame)
@@ -1922,6 +1924,7 @@ function loop() {
   R.render(g.scene); BENCH.sec && BENCH.mark('render');
   if (g.wantThumb) takeThumb(); // v31b: the save slot's picture
   renderPortrait(); BENCH.sec && BENCH.mark('portrait');
+  gpuqMark(R.renderer); // (gpuq.js: a fence after the frame's last draw)
   perfFrame(lt0);
 }
 
