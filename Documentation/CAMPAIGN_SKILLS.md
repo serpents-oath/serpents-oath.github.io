@@ -17,11 +17,21 @@ sha256 `bb6a8945a8169f80…` = `js/divine/cpdata.js SPEC_SHA`). The online skill
   `c{n}_end` at the end, `js/campaign/chapter.js`); `Story.run` advances `ch` after each chapter function returns.
 - **First boss**: chapters 1-2 have NO boss (road fights with hounds and shades; the giants are scenery). Chapter 3 holds the Hades
   trial (`c3_hades`, scripted: he is warded and ends it after 40 s) and **Kampe (`c3_kampe`), the first real boss, end of chapter 3**.
-  So the spec's default holds: **19 gates, before chapters 2..20** (the first, three mobility cards, when chapter 1 is done; a mobility card is an ordinary skill, section 7).
+  So the spec's default held: 19 gates, before chapters 2..20. **Roy 06.12: 20 gates** = the start pick (gate 1, end of the prologue's morning) + one
+  before each of chapters 2..20; gate 2 is an ordinary pick (no longer mobility-only; a mobility card is an ordinary skill, section 7).
 - **Save**: one record per slot (`save.js`, `main.js saveRecord`); added `record.divine` (state.js). Hero keeps `skills/slots/ult`.
 - **Skills window**: `ui.openSkills` showed branch tabs incl. the Path of Ascent (96 catalog skills, `skillcat.js`) = the "section of
   ~96 at the end". In the campaign K now opens the Divine Paths window (`js/divine/draft.js openPaths`); the old window is online only.
 - **Shops**: temples sold `campv4data.js LESSONS`, wandering traders one skill (`shops.js`). Campaign now sells none.
+- **First skill (Roy 06.12):** no temple. The morning's shopping list (`story.js morning`, `shops.js tutStart`) has no skill in the campaign. Her first
+  skill is the **start pick** (gate 1): at the end of the morning, before chapter 1 (`runtime.js firstSkill`), the draft window ("Your first skill:
+  choose 1 of 3") offers three base AOE cards of three elements (no mobility; `picker.js`), mandatory, saved before it shows. A new game only
+  (`state.js fresh` sets `first`; also a save that owned nothing at all); a save that owns a skill or a legacy save has no start pick. Its three are
+  not counted as exposures (with 20 picks from 39 cards the last gates would otherwise run short). Gate 2 reaches chapter-3 cards (`picker.js reach`),
+  so it is a normal mixed pick. A reload before picking: the same three again (persisted), at the next safe moment after the prologue.
+  Online's prologue keeps Charge at the temple.
+- **K window (Roy 06.12):** the Divine Paths window in the online skills window's look (scoped CSS in `draft.js`, the `--gw-*` tokens): head line,
+  loadout cells (2 x 10, no mobility row), tab rail by role, collection tiles, the chosen card's sheet. Functions as before.
 
 ## 2. The system (stages 2-3)
 Files: `js/divine/cpdata.js` (generated from the JSON + Hebrew), `registry.js` (ids, names, REWARDS binding), `picker.js` (offers),
@@ -104,7 +114,14 @@ Regular monsters unchanged (5.7-6.7 blows, HERO). Online hash = master. `CHECK=1
 - **Charge is no starter.** `fresh()` owns nothing; Charge is granted with the reward of chapter `CHARGE_CH` = 2 (registry.js), the last chapter whose
   story mechanics expect the roll (c2 mimics, story.js ~2098; the other roll hints, ch5 "step aside, or roll", are advice, not a requirement).
   Legacy and older saves that already own Charge keep it. Tutorial roll hints stay true: the roll is the roll until she binds something over it.
-- **Schedule, chapters 1-5** (new game): start 0 skills (the first-skill pick of the `firstskill` work is the one start skill, non-mobility) |
-  end of ch1: CP-002 Hearthguard (Athena's priestess), then gate 2 (pick 1 of 3 mobility cards) | end of ch2: CP-003 Pilgrim's Cleave + Charge,
-  then gate 3 pick | end of ch3: CP-004 Kampe's Sting, gate 4 pick | end of ch4: CP-005 Echo's Refrain, gate 5 pick | end of ch5: CP-006, gate 6 pick.
+- **Schedule, start to chapter 5** (new game; `tests/divine_paths.mjs` prints it for seed `sched`):
+
+| When | Reward (chapter, = boss move from ch3) | Pick |
+|---|---|---|
+| Start (end of the prologue's morning) | none | gate 1: 1 of 3 base AOE cards, three elements |
+| End of ch1 | CP-002 Hearthguard (Athena's priestess, no boss) | gate 2: 1 of 3, mixed (mobility + AOE) |
+| End of ch2 | CP-003 Pilgrim's Cleave (Philon, no boss) + CP-001 Charge | gate 3: 1 of 3 (to ch-3 cards) |
+| End of ch3 | CP-004 Kampe's Sting (Kampe `sting`) | gate 4 |
+| End of ch4 | CP-005 Echo's Refrain (Echo `echo`) | gate 5 |
+| End of ch5 | CP-006 (Bronze Hound `recall`) | gate 6 |
 

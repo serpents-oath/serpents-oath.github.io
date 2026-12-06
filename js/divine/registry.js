@@ -20,7 +20,11 @@ export const CHARGE_CH = 2;
 export const BASE = ['fire', 'water', 'earth', 'wind', 'lightning'];
 export const OVERLAY = ['light', 'dark'];
 export const OVERLAY_CH = 15;
-export const GATES = Array.from({ length: 19 }, (_, i) => i + 2); // a pick before chapters 2..20 (offered when the chapter before it is done)
+// Roy 06.12 (the first skill at the start, no temple): gate 1 is the start pick (a new game, at the end of the prologue's morning, before
+// chapter 1: three base AOE cards of three elements, no mobility); gates 2..20 a pick before chapters 2..20 (offered when the chapter
+// before it is done). 20 picks in all
+export const START_GATE = 1;
+export const GATES = Array.from({ length: 20 }, (_, i) => i + 1);
 export const LAST_CH = 20;
 export const DRAFT = SKILLS_CP.filter((s) => s.src === 'draft');
 export const REWARD_OF = new Map(SKILLS_CP.filter((s) => s.src === 'reward').map((s) => [s.ch, s.id])); // chapter -> CP id

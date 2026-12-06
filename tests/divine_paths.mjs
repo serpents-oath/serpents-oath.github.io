@@ -1,7 +1,8 @@
 // Roy 05.12 (CAMPAIGN ONLY): DIVINE PATHS, the campaign's skill system (js/divine/, Documentation/CAMPAIGN_SKILLS.md).
 //   node part (no browser): the registry (60 = 1 starter + 20 chapter rewards + 39 draft cards, one reward per chapter, icons on
 //   disk), the picker over many seeds and every pick line incl. both branches of the light / dark lock (three distinct eligible
-//   cards, no fourth exposure, the first gate three base mobility cards of three elements, nothing before its chapter), the
+//   cards, no fourth exposure, the start pick (gate 1, Roy 06.12) three base AOE cards of three elements, gate 2 an ordinary pick (not mobility-only), nothing
+//   past its gate's reach), the
 //   persisted offer (a reload / crash shows the same three, exposures counted once), the pick rules, the loadout rules, a legacy
 //   save's migration (Charge + one reward per completed chapter; the missed picks wait).
 //   browser part (campaign page at chapter 7, then chapter 5 with the draft window, then the online page): no CP id online, the
@@ -25,7 +26,7 @@ const ALL = R.SKILLS_CP;
 ok('60 CP skills, ids CP-001..CP-060, unique', ALL.length === 60 && new Set(ALL.map((s) => s.id)).size === 60 && ALL.every((s, i) => s.id === 'CP-' + String(i + 1).padStart(3, '0')));
 ok('1 starter record (CP-001 Charge, granted with chapter 2\'s reward: Roy 06.12) + 20 chapter rewards + 39 draft cards', ALL.filter((s) => s.src === 'starter').length === 1 && R.STARTER === 'CP-001' && ALL.filter((s) => s.src === 'reward').length === 20 && R.DRAFT.length === 39);
 ok('one reward per chapter 1..20 (CP-002..CP-021), the REWARDS table agrees', Array.from({ length: 20 }, (_, i) => i + 1).every((c) => R.REWARD_OF.get(c) === 'CP-' + String(c + 1).padStart(3, '0') && R.REWARDS[c]?.id === R.REWARD_OF.get(c)));
-ok('19 gates, before chapters 2..20', R.GATES.length === 19 && R.GATES[0] === 2 && R.GATES[18] === 20);
+ok('20 gates: the start pick (1, Roy 06.12) and one before each of chapters 2..20', R.GATES.length === 20 && R.GATES[0] === 1 && R.START_GATE === 1 && R.GATES[19] === 20);
 ok('every skill: names in Hebrew and English, an element, a role, a cooldown, a stamina cost', ALL.every((s) => s.n?.he && s.n?.en && [...R.BASE, ...R.OVERLAY, 'neutral'].includes(s.el) && s.role && s.cd > 0 && s.sta > 0));
 ok('stamina costs and cooldowns vary by skill (the spec\'s numbers; parallel cards of one role share them)', new Set(ALL.map((s) => s.sta)).size >= 12 && new Set(ALL.map((s) => s.cd)).size >= 12, [new Set(ALL.map((s) => s.sta)).size, new Set(ALL.map((s) => s.cd)).size]);
 ok('light / dark cards only from chapter 15', R.DRAFT.filter((s) => R.OVERLAY.includes(s.el)).every((s) => s.ch >= R.OVERLAY_CH));
@@ -52,7 +53,7 @@ const LINES = [
   ['light', (o, st, r) => o.find((id) => R.BY.get(id).el === 'light') || sPick(o, st, r)],
   ['dark', (o, st, r) => o.find((id) => R.BY.get(id).el === 'dark') || sPick(o, st, r)],
 ];
-const bad = [], affs = { light: 0, dark: 0, none: 0 }; let runs = 0, maxExp = 0, relaxed = 0, firstOk = 0, t0 = Date.now();
+const bad = [], affs = { light: 0, dark: 0, none: 0 }; let runs = 0, maxExp = 0, relaxed = 0, firstOk = 0, gate2Mixed = 0, t0 = Date.now();
 for (let n = 0; n < N; n++) for (const [name, pick] of LINES) {
   if (name !== 'random' && n % 4) continue; // (the overlay lines on a quarter of the seeds: the lookahead is the slow part)
   const seed = 'T' + n, r = P.rng(seed + ':' + name); let D = ST.fresh(seed); runs++;
@@ -62,9 +63,10 @@ for (let n = 0; n < N; n++) for (const [name, pick] of LINES) {
     const ids = x.ids;
     if (new Set(ids).size !== 3) bad.push([seed, gate, 'dup', ids]);
     for (const id of ids) { const s = R.BY.get(id);
-      if (s.src !== 'draft' || s.ch > gate || D.owned.includes(id) || (before[id] || 0) >= R.MAX_EXPOSE) bad.push([seed, gate, 'ineligible', id, s.ch, before[id]]);
+      if (s.src !== 'draft' || (gate === 1 ? !(s.role === 'AOE' && R.BASE.includes(s.el)) : s.ch > P.reach(gate)) || D.owned.includes(id) || (before[id] || 0) >= R.MAX_EXPOSE) bad.push([seed, gate, 'ineligible', id, s.ch, before[id]]);
       if (D.aff && R.OVERLAY.includes(s.el) && s.el !== D.aff) bad.push([seed, gate, 'opposite alignment', id]); }
-    if (gate === 2) { const els = ids.map((id) => R.BY.get(id).el); if (ids.every((id) => R.BY.get(id).role === 'MOBILITY') && new Set(els).size === 3 && els.every((e) => R.BASE.includes(e))) firstOk++; else bad.push([seed, 'gate2', ids]); }
+    if (gate === 1) { const els = ids.map((id) => R.BY.get(id).el); if (ids.every((id) => R.BY.get(id).role === 'AOE') && new Set(els).size === 3 && els.every((e) => R.BASE.includes(e))) firstOk++; else bad.push([seed, 'gate1', ids]); }
+    if (gate === 2 && !ids.every((id) => R.BY.get(id).role === 'MOBILITY')) gate2Mixed++;
     if (x.log.some((l) => /relaxed/.test(l))) relaxed++;
     // a reload (crash) here: the stored state shows the same three, no new exposure
     if (gate === 9) { const D2 = ST.validate(JSON.parse(JSON.stringify(D))); const y = ST.openGate(D2, gate); if (y.ids.join() !== ids.join() || JSON.stringify(D2.exp) !== JSON.stringify(D.exp)) bad.push([seed, 'reload', y.ids, ids]); D = D2; }
@@ -75,8 +77,9 @@ for (let n = 0; n < N; n++) for (const [name, pick] of LINES) {
   affs[D.aff || 'none']++;
 }
 console.log(`      picker: ${runs} full runs in ${((Date.now() - t0) / 1000).toFixed(1)} s, max exposure ${maxExp}, relaxations ${relaxed}, affinity`, affs);
-ok(`picker: ${runs} runs x 19 gates, every offer three distinct eligible cards, never a fourth exposure, the lock kept`, !bad.length && maxExp <= R.MAX_EXPOSE, bad.slice(0, 5));
-ok('picker: the first gate is three base mobility cards of three elements (every run)', firstOk === runs);
+ok(`picker: ${runs} runs x 20 gates, every offer three distinct eligible cards, never a fourth exposure, the lock kept`, !bad.length && maxExp <= R.MAX_EXPOSE, bad.slice(0, 5));
+ok('picker: the start pick (gate 1) is three base AOE cards of three elements, no mobility (every run)', firstOk === runs);
+ok('picker: gate 2 is an ordinary pick, not mobility-only (every run)', gate2Mixed === runs, { gate2Mixed, runs });
 ok('picker: both branches of the light / dark lock are played', affs.light > 0 && affs.dark > 0, affs);
 ok('picker: the same seed, the same offers (deterministic)', JSON.stringify(P.offerFor(5, ST.pickerState(ST.fresh('Z')), 'Z')) === JSON.stringify(P.offerFor(5, ST.pickerState(ST.fresh('Z')), 'Z')));
 
@@ -97,6 +100,16 @@ ok('picker: the same seed, the same offers (deterministic)', JSON.stringify(P.of
   ok('a v1 loadout moves in: 5 active places -> cells 0-4, the potion -> cell 6, 4 passive sockets -> cells 7-10', v1.load.bar[0] === 'CP-001' && v1.load.bar[2] === 'CP-002' && v1.load.bar[6] === 'a:potion0' && v1.load.bar[7] === 'CP-003' && v1.load.bar[9] === 'CP-004' && !('act' in v1.load));
   const bad2 = ST.validate({ owned: ['CP-001', 'SKL-005', 'whirl', 'CP-004'], load: { act: ['CP-004', 'CP-004', 'whirl'], mob: 'CP-004', pas: [] }, gates: { 2: { ids: ['x'] } } });
   ok('a stored state is repaired (unknown ids dropped, places unique, the old mobility slot folded into the bar)', bad2.owned.join() === 'CP-001,CP-004' && bad2.load.bar.filter((v) => /^CP-/.test(v || '')).join() === 'CP-004' && !('mob' in bad2.load) && !bad2.gates[2]); }
+{ // Roy 06.12: the first skill at the start (no temple): a new game owns nothing and its start pick (gate 1) is due at once; a save that
+  // owns a skill (or a legacy one) has none; a save that owned nothing at all (a new game before this) gets it
+  const F = ST.fresh('s'), O = ST.validate({ owned: ['CP-001'], load: { bar: ['CP-001'] } }), E = ST.validate({ owned: [], load: { bar: [] } }), Lg = ST.migrateLegacy('o', 0);
+  ok('start pick: due on a new game only (not on a save that owns a skill, not on a legacy save); kept across a save', ST.pendingGates(F, 0).join() === '1' && ST.validate(JSON.parse(JSON.stringify(F))).first === true && !O.first && ST.pendingGates(O, 0).length === 0 && E.first && !Lg.first && ST.pendingGates(Lg, 0).length === 0, { F: ST.pendingGates(F, 0), O: O.first, E: E.first, Lg: Lg.first });
+  // the schedule of a new game to chapter 5 (first card each time): start pick; ch1: reward, gate 2; ch2: reward + Charge, gate 3; ...
+  const S = ST.fresh('sched'), rows = [], take = (gt) => { const x = ST.openGate(S, gt); ST.confirmPick(S, gt, x.ids[0]); return { gate: gt, offer: x.ids.map((id) => R.BY.get(id).role[0] + ':' + id).join(' '), pick: x.ids[0] }; };
+  rows.push({ when: 'start', ...take(1) });
+  for (let c = 1; c <= 5; c++) { const o0 = S.owned.length; ST.grantReward(S, c); rows.push({ when: 'end ch' + c, reward: S.owned.slice(o0).join('+'), ...take(c + 1) }); }
+  console.log('      schedule (new game, seed sched):\n' + rows.map((r) => `        ${r.when}: ${r.reward ? 'reward ' + r.reward + ', ' : ''}gate ${r.gate} [${r.offer}] -> ${r.pick}`).join('\n'));
+  ok('schedule to chapter 5: 1 start pick, then per chapter its reward (= boss move from ch3) and one pick; Charge with chapter 2', rows.length === 6 && S.owned.length === 1 + 5 + 1 + 5 && S.rewards.charge === 'CP-001' && S.rewards[2] === 'CP-003' && R.BY.get(rows[0].pick).role === 'AOE' && [3, 4, 5].every((c) => R.REWARDS[c].foe && R.REWARDS[c].move), S.owned); }
 { const L7 = ST.migrateLegacy('old', ST.chaptersDone({ ch: 'ch8', done: [] }));
   ok('legacy save in chapter 8 (7 done): Charge + the rewards of chapters 1-7, exactly once', L7.owned.join() === ['CP-001', ...Array.from({ length: 7 }, (_, i) => 'CP-' + String(i + 2).padStart(3, '0'))].join() && Object.keys(L7.rewards).length === 8 && !ST.grantReward(L7, 3));
   ok('legacy: the missed picks wait, oldest first (gates 2..8)', ST.pendingGates(L7, 7).join() === '2,3,4,5,6,7,8');
@@ -195,7 +208,7 @@ async function camp(q, label) {
   });
   console.log(JSON.stringify(A));
   ok('campaign: the 60 CP skills are registered; the hero holds CP skills only (RISE aside)', A.cp === 60 && A.heroSkills.every((id) => id === 'rise'), A.heroSkills);
-  ok('campaign: chapter 7 dev start = Charge (chapter 2 reward) + rewards 1-6 + six picks (13), slots from the loadout', A.owned === 13 && A.rewards === '1,2,3,4,5,6,charge' && A.slots.filter(Boolean).length >= 5, A);
+  ok('campaign: chapter 7 dev start = Charge (chapter 2 reward) + rewards 1-6 + the start pick + six picks (14, Roy 06.12), slots from the loadout', A.owned === 14 && A.rewards === '1,2,3,4,5,6,charge' && A.slots.filter(Boolean).length >= 5, A);
   ok('a CP skill keeps the spec\'s cooldown and stamina cost (not the old rules\')', A.rec);
   ok('the K window is the Divine Paths window (the bar\'s 20 cells, no mobility place: Roy 06.12); no Path of Ascent, no old skill tree', A.win && !A.oldWin && !A.ascent && A.winSlots === 20 && A.noDodgeHook && A.mob === undefined, A);
   ok('campaign shops: no skill sold (temple, trader)', A.skillRows === 0, A.shopKinds);

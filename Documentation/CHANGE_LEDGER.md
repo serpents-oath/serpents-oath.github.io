@@ -3,6 +3,32 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-12-06 — First skill at the start, no temple; K window in the online window's look (Roy 06.12; branch `firstskill`; CAMPAIGN ONLY)
+- **Asked (Roy 06.12):** "No need to go through the temple to buy a skill: the first skill comes before the first chapter, or right from the
+  start"; "K should open our skills, and that window should look in the game's design language, very like the ONLINE skills window."
+- **First skill:** the campaign morning (`story.js morning`) no longer lists the temple: `tutStart(g, g.divine ? null : STARTER(), ...)`, so the
+  list is sword, shield, dress (purse 340, was 540), the priest wears no "!" and says no "Your first skill: Thrust" line. Removed for the campaign:
+  the list item "a skill" in the objective "Buy in town: ...", the temple's 200-drachma Charge offer, and the end tip's "and skills" ("Towns sell
+  better weapons, gear and skills" -> "Towns sell better weapons and gear"). After the merge of `autoequip` (no starter, Charge with chapter 2):
+  her first skill is the **start pick** (gate 1) at the end of the morning, before chapter 1 (`runtime.js firstSkill`): the draft window, "Your
+  first skill: choose 1 of 3", three base AOE cards of three elements (no mobility). New game only (`state.js first`); a save that owns a skill or a
+  legacy save gets none. Gate 2 is now an ordinary pick (reach chapter 3, `picker.js reach`), not mobility-only. 20 gates (1..20); the start
+  pick's three are not counted as exposures (feasibility). Online's prologue (dev start) is unchanged.
+- **K window:** K already opened the Divine Paths window (`main.js openSkillsWin -> draft.js togglePaths`). Restyled after the online skills window
+  (`style.css #skillwin`, uilang `--gw-*` tokens; scoped CSS in `draft.js`, no online code loaded): plum plate + gold hairline, gold title, head line
+  (collection count, K chip, attunement chips, round close), the loadout as dark rounded cells with gold key chips (2 rows of 10, no mobility row),
+  a tab rail (All + roles with counts), the collection as element-ringed tiles on a dark well (key chip when on the bar), the chosen card's sheet
+  beside it (role / element chips, where it sits and whether its passive works, Active, Passive, numbers, source, key). Same functions: pick a
+  card then a place, drag to the bar (here or the HUD), attunement, safe-moment rule. Ids kept (`#dpwin`, `.dps` x20, `.dpo`).
+- **Not changed (text that still says temples teach skills, left for Roy):** the temple door label "The temple (skills)" and the acolyte's line
+  "The priest is inside, if you need skills" (`poi.js`), the temple shop title "The temple: skills and draughts" (`shops.js`), all shared with online.
+- **Verified:** divine_paths 58/0 (start pick due / validate / old saves, gate 1 three AOE of three elements, gate 2 mixed, the start ->
+  chapter 5 schedule), camp_nolevels 15/0, sidequests 43/0, quest_parallel 26/0, questmap 10/0, questmarks 41/0, playtest1 45/1 (the satchel
+  preview, failing on master too, which also fails its 2 Charge-at-the-temple checks); as on master: quest_exp 43/2, quest_ui 66/1, hudbar 26/1
+  (save/load: on both trees the HUD level drops 12 -> 5 about 3 s after Continue, hiding the fold arrow; master passed by timing). New, from the
+  extra start-pick card (balance, not changed): `CHECK=1 camp_ttk2` 196/1, Kampe HERO 4.94 min (< 5; master 5.02, the model now counts the start
+  pick), camp_stamina 48/1, L10 "typical" skill is now CP-043 (14 st, burst 4.7 s < 6; master 49/0). Shots `/mnt/project-files/serpents-oath/
+  shots-0612/` first-skill-he, k-window-he, k-online-compare.
 ## 2026-12-06 — Black dress, auto-equip at the start, Space stays the roll, Charge later (Roy 06.12; branch `autoequip`; CAMPAIGN ONLY except as noted)
 - **Black dress left her naked:** `shops.js tutApply` ran `setOutfit(rig,'war')`, which ends in `setDress(rig, rig.dressKind)`; her empty body slot had left
   `dressKind` 'bare', so the battle dress was hidden again (11 of 73 parts visible, bare body + loincloth) and, unarmed, nothing put it back
