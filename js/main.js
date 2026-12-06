@@ -1736,7 +1736,6 @@ function loop() {
       const lmb = consume('lmb'), hvIt = hoverTalk(p) || g.climb?.hoverIt(p), click = (ctl.attack || lmb) && !!hvIt && (g.townPeace || p.rig.unarmed || !!hvIt.climb); // (ladder176: a click on a ladder climbs it, climb.js)
       if (click) { ctl.attack = false; ctl.attackHeld = false; input.attackHeld = false; const a0 = lmb && keys.actionOf('Mouse0'); if (a0 && a0 !== 'attack') input.edges.delete(a0); }
       if (p.rig.unarmed) { ctl.attack = false; ctl.attackHeld = false; ctl.block = false; ctl.dodge = false; } // the opening, before she dresses for the road: no fighting, no rolling
-      if (ctl.dodge && g.divine?.dodge()) ctl.dodge = false; // Roy 05.12 (campaign only): the Divine Paths mobility slot takes the roll's key (js/divine/runtime.js)
       if (g.townPeace) { if (ctl.attack) peaceHint(); ctl.attack = false; ctl.attackHeld = false; ctl.block = false; ctl.attackCancel = true; } // no swing, wind-up or guard in town
       if (input.edges.size) for (const e of [...input.edges]) { const i = skillSlotOf(e); if (i < 0) continue; input.edges.delete(e); castFromSlot(i); } // every place, however many (round 30)
       if (consume('potion0')) usePotion('hp');
