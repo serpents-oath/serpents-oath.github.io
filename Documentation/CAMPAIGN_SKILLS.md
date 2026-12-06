@@ -83,3 +83,13 @@ c17 19.26 -> 11.12, c18 16.02 -> 9.16, c19 16.19 -> 9.18, c20 24.28 -> 14.51.
 | ch12 .. ch19 | 7.75 .. 9.5 | 26-32% | ch19 5.94 / 10.36 / 11.47 |
 | ch20 Zeus | 19.98 | 32% | 12.65 / 21.8 / 24.06 |
 Regular monsters unchanged (5.7-6.7 blows, HERO). Online hash = master. `CHECK=1 tests/camp_ttk2.mjs` 197/0.
+
+## 7. Sword only (Roy 06.12: "all the campaign skills are sword skills, no wands / staffs / bows there")
+- **Poses** (`runtime.js ANIM`, drawn by `models.js skillPose`; Val holds the sword in every one): dash / portal / beam / spear = `dash` (a forward lunge, the blade leading: the thrust);
+  arc / wave / triple = `sweep` (a cut across); prism / fang / hammer / chainbreak / chains / mark / mirror = `smash` (an overhead chop); maze / roots / anvil = `slam` and spikes = `quake`
+  (the blade driven into the ground); vortex / spiral = `whirl`; bolt / cage = `thunder`, fountain / ring / halo / wings = `heal`, phalanx / dome = `summon` (the sword raised); sun = `ult` (raised, then brought down);
+  shield / knot = `aegis` (the sword in guard). Changed from the spell poses: `cast` (an open hand raised: triple, prism, beam, mirror, maze, vortex, roots, cage), `throw` (spear), `fate` (halo, wings).
+  A BUFF plays no pose (`onMove`: she keeps walking), so a buff's look is the ring / beam round her. Effects stay elemental and come from where the blade strikes: the fan ahead of her, the ring at the point it lands, the column on the target.
+- **Texts:** every `a` text (he + en) says what the sword does (thrust, cut, chop, plant, raise, spin); numbers, marks, targets and durations are as the spec. Passive texts (`p`) name no weapon: unchanged.
+- **Renamed** (they named another weapon; he / en): CP-029 צלצל הנראידה / Nereid's Harpoon -> דקירת הנראידה / Nereid's Thrust; CP-034 פטיש אטלס / Atlas Hammer -> מכת אטלס / Atlas Strike;
+  CP-039 חץ האנמוי / Arrow of the Anemoi -> מתקפת האנמוי / Anemoi's Lunge; CP-056 מחט תנאטוס / Thanatos' Needle -> חוד תנאטוס / Thanatos' Point. Other names kept (Helios Needle, Obsidian Rake, Keraunos Pin are not weapons).

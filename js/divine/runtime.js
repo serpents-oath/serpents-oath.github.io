@@ -60,10 +60,15 @@ export const QUEST_SWAP = {
 };
 
 // ---------------------------------------------------------------- shapes -> poses and looks
-const ANIM = { dash: 'dash', portal: 'dash', arc: 'sweep', wave: 'sweep', triple: 'cast', prism: 'cast', bolt: 'thunder', spikes: 'quake', fang: 'smash',
-  hammer: 'smash', chainbreak: 'smash', chains: 'smash', mark: 'smash', beam: 'cast', spear: 'throw', mirror: 'cast', maze: 'cast', vortex: 'cast',
-  roots: 'cast', cage: 'cast', fountain: 'heal', spiral: 'whirl', anvil: 'slam', phalanx: 'summon', sun: 'ult', dome: 'aegis', shield: 'aegis',
-  knot: 'aegis', halo: 'fate', wings: 'fate', ring: 'heal' };
+// Roy 06.12 (CAMPAIGN: "all the campaign skills are sword skills, there are no wands / staffs / bows"): every shape plays a pose that
+// holds the sword (skills.js / models.js skillPose): dash = a forward lunge with the blade leading (the thrust), sweep = a cut across,
+// smash = an overhead chop, slam / quake = the blade driven into the ground, whirl = a spinning cut, thunder / heal / summon / ult =
+// the sword raised (ult: raised, then brought down). No pose with an empty spell hand (cast), a throw or a fling (fate). A BUFF plays
+// no pose at all (onMove: she keeps walking), its look is the ring / beam round her.
+const ANIM = { dash: 'dash', portal: 'dash', arc: 'sweep', wave: 'sweep', triple: 'sweep', prism: 'smash', bolt: 'thunder', spikes: 'quake', fang: 'smash',
+  hammer: 'smash', chainbreak: 'smash', chains: 'smash', mark: 'smash', beam: 'dash', spear: 'dash', mirror: 'smash', maze: 'slam', vortex: 'whirl',
+  roots: 'slam', cage: 'thunder', fountain: 'heal', spiral: 'whirl', anvil: 'slam', phalanx: 'summon', sun: 'ult', dome: 'summon', shield: 'aegis',
+  knot: 'aegis', halo: 'heal', wings: 'heal', ring: 'heal' };
 const DUR = { MOBILITY: .5, AOE: .7, BOSS: .75, BUFF: .45, UTILITY: .6, ULTIMATE: 1.1 };
 const SND = { MOBILITY: ['dash_start', 'skill_dash'], AOE: ['whirl_start', 'skill_whirl'], BOSS: ['quake_lift', 'skill_smash'], BUFF: ['heal_call', 'skill_heal'],
   UTILITY: ['glyph', 'magic'], ULTIMATE: ['zeus_rise', 'oath_crouch'] };
