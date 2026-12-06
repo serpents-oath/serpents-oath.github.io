@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SUPERSEDED (Roy 06.12): js/divine/icons.js is now made from the skills' own drawings by tools/divine_icons_svg.mjs; running this
+# file would put the old pixel icons back. Kept for the record (the old icons stay in assets/skills/divine/).
 # DIVINE PATHS (Roy 05.12, campaign only): the 60 skill icons CP-001..060 (assets/skills/divine/cp-NNN.png, Roy's package, 256 px)
 # as data URLs in js/divine/icons.js: the launcher ships game.js / style.css only, no loose images, so the pictures travel in the
 # code (as fateforge_icons.js). Each is fitted to SIZE px (the draft cards and the skill bar show them at up to ~96 px), WebP.
