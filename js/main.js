@@ -2719,7 +2719,7 @@ function bindSkill(id, code) {
   const onSlot = skillSlotOf(keys.actionOf(code));
   let n, out = null;
   const free = (i) => { if (i < 0) return; H.slots[i] = null; for (const c of keys.keysOf('skill' + i)) if (c !== code) keys.clear(c); }; // a place left empty gives up its keys
-  if (s.ult) {
+  if (s.ult && !s.campCP) { // (a Divine Paths ultimate, campaign: a card of her loadout like the others, divine/runtime.js; place 3 stays RISE's)
     n = 3; if (H.ult !== id) { out = H.ult; H.setUlt(id); }
     if (isRegSlot(onSlot) && H.slots[onSlot]) { out = H.slots[onSlot]; H.slots[onSlot] = null; } // the regular skill on that key is replaced
   } else {

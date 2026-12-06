@@ -63,7 +63,7 @@ await section('campaign', async () => {
   };
   ok('folded: M opens and closes the map', await key('KeyM', () => __g.ui.mapOpen));
   ok('folded: I opens and closes the satchel', await key('KeyI', () => __g.ui.invOpen));
-  ok('folded: K opens and closes the skills', await key('KeyK', () => __g.ui.skillsOpen));
+  ok('folded: K opens and closes the skills', await key('KeyK', () => __g.ui.skillsOpen || !!document.querySelector('#dpwin'))); // (campaign: the Divine Paths window, js/divine/draft.js)
   ok('folded: U opens and closes the quest log', await key('KeyU', () => !!document.getElementById('questlog')));
   ok('folded: Esc opens and closes the pause', await key('Escape', () => !!document.getElementById('pause')));
   ok('folded: still folded after the keys', (await look(page)).min);

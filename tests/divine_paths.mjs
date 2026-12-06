@@ -150,6 +150,13 @@ async function camp(q, label) {
     const hp0 = e.hp, st0 = p.st, cast = g.castSkillId('CP-003'), paid = Math.round(st0 - p.st); await new Promise((r) => setTimeout(r, 1500));
     o.cast = { cast, dmg: Math.round(hp0 - e.hp), paid, sta: reg.BY.get('CP-003').sta, cd: +(H.cds['CP-003'] || 0).toFixed(1), peace: !!g.townPeace };
     e.dead = true;
+    // the ultimates are ultimates (a roll cannot cut one: skills.js skillNoRoll); RISE stays on place 3; the effects are pooled (js/divine/vfx.js)
+    const U = reg.SKILLS_CP.filter((s) => s.role === 'ULTIMATE').map((s) => s.id);
+    o.ult = { n: U.length, flag: U.every((id) => W.SKILLS[id].ult === true) && reg.SKILLS_CP.every((s) => s.role === 'ULTIMATE' || !W.SKILLS[s.id].ult), rise: W.SKILLS.rise?.ult === true && H.slots[3] === (H.skills.includes('rise') ? 'rise' : null) };
+    { const id = U[0]; if (!H.skills.includes(id)) H.skills.push(id); await new Promise((r) => setTimeout(r, 900)); p.st = p.stMax; H.gcd = 0; H.cds[id] = 0;
+      const e2 = g.spawnEnemy('hound', p.pos.x + 1.5, p.pos.z + 1, { level: 10, spawnFx: false }); o.ult.id = id; o.ult.cast = g.castSkillId(id); await new Promise((r) => setTimeout(r, 80)); o.ult.noRoll = p.skillNoRoll === true; o.ult.slot3 = H.slots[3]; e2.dead = true; }
+    for (const id of ['CP-044', 'CP-047', 'CP-003', 'CP-021', 'CP-005']) { if (!H.skills.includes(id)) H.skills.push(id); p.st = p.stMax; H.gcd = 0; H.cds[id] = 0; p.skillT = -1; g.castSkillId(id); await new Promise((r) => setTimeout(r, 120)); }
+    const VX = await import('/js/divine/vfx.js'); o.vfx = VX.stats();
     return o;
   });
   console.log(JSON.stringify(A));
@@ -162,6 +169,9 @@ async function camp(q, label) {
   ok('no quest gives a skill in the campaign (RISE aside); q_zeus gives drachmas and relics', !A.questSkills.length && /drachma/.test(A.qZeus) && /relic/.test(A.qZeus), [A.questSkills, A.qZeus]);
   ok('the save record carries the Divine Paths state', A.recOk);
   ok('a CP skill casts out of town, hurts a foe, costs its stamina, starts its cooldown', A.cast.cast && A.cast.dmg > 0 && A.cast.paid === A.cast.sta && A.cast.cd > 6, A.cast);
+  ok('the Divine Paths ultimates are ultimates (and only they); RISE is unchanged on its place', A.ult.n >= 3 && A.ult.flag && A.ult.rise, A.ult);
+  ok('a Divine Paths ultimate cast cannot be cut by a roll (skillNoRoll), RISE keeps place 3', A.ult.cast && A.ult.noRoll && A.ult.slot3 !== A.ult.id && !/^CP-/.test(A.ult.slot3 || ''), A.ult);
+  ok('the skill effects are pooled: pieces made <= the cap (36), none per cast', A.vfx.made > 0 && A.vfx.made <= A.vfx.cap && A.vfx.cap === 36, A.vfx);
   ok('no page errors (campaign, chapter 7)', !errors.length, errors[0]?.slice(0, 300));
   await ctx.close();
 }

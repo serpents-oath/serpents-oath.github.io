@@ -38,6 +38,10 @@ Hooks: `main.js` (install, saveRecord, dodge, K window), `story.js run` (chapter
 - Picker: hard rules + bounded feasibility lookahead (6 adversaries, memoised); throws DesignBug rather than break a hard rule.
 - Legacy saves: Charge + the reward of each completed chapter; missed picks one at a time at the next safe moment.
 - Dev start `?story=chN`: earlier chapters done, their picks auto-made (first card) unless `?dpui=1`.
+- Ultimates (CP-021, CP-052, CP-059): marked `.ult` like the old ultimates, so a roll cannot cut one and no other skill cuts it once
+  its impact began (skills.js skillNoRoll / skillLocked); they still sit in an active place of the loadout; RISE keeps F unchanged.
+- Effects: `js/divine/vfx.js`, pooled (ring 18, fan 4, column 4, streak 10 = at most 36 draws), made once and reused; the sky bolt is
+  4 pieces (was ~40 boxes), a dash trail a ring + 2 speed lines, the after-image a camera-facing ring. No mesh / material per cast.
 
 ## 3. Chapter rewards = the boss's skill (Roy 05.12, second note)
 | Ch | Boss (type) | Signature move (unchanged telegraph/damage) | Reward |
@@ -62,7 +66,7 @@ q_gaia 2500 + 5 · q_void 3000 + 6 relics.
   (runtime.js register), so the card's cooldown and stamina are exactly what the game uses.
 - Passive bonuses apply to CP skill hits (basic blows are not "direct attacks" here); "perfect dodge" = a roll while a foe within 5 m
   is winding up or striking; "left a damage zone" = 2 s without a blow after one.
-- Open for Roy: keep RISE?; CH01-04 reward names; art is the package's prototype icons; VFX are the existing procedural kit.
+- Open for Roy: keep RISE?; CH01-04 reward names; art is the package's prototype icons; VFX are pooled primitives in the existing pixel glow look.
 
 ## 6. Balance (stage 5; `CHECK=1 tests/camp_ttk2.mjs`, HERO, the stated fight model)
 Model: Charge + the rewards of the chapters before the boss + the picks of gates 2..ch (first card, fixed seed); the mobility card and

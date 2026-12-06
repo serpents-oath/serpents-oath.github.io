@@ -95,7 +95,7 @@ const stands = (r) => r.dt === 0 && r.moved === 0 && r.hurt === 0;
 // every window: how to open it, whether it is open, how to close it
 const WINDOWS = [
   { id: 'satchel', open: () => __g.ui.invBtn.click(), is: () => __g.ui.invOpen && !!document.querySelector('#inventory .invbook'), close: () => __g.ui.closeInventory() },
-  { id: 'skills', open: () => __g.ui.toggleSkills(), is: () => __g.ui.skillsOpen && !!document.getElementById('skillwin'), close: () => __g.ui.closeSkills() },
+  { id: 'skills', open: () => __g.ui.toggleSkills(), is: () => (__g.ui.skillsOpen && !!document.getElementById('skillwin')) || !!document.getElementById('dpwin'), close: () => { if (document.getElementById('dpwin')) __g.ui.toggleSkills(); else __g.ui.closeSkills(); } }, // (campaign: K's window is Divine Paths, js/divine/draft.js)
   { id: 'map', open: () => __g.ui.mapBtn.click(), is: () => __g.ui.mapOpen && !!document.getElementById('worldmap'), close: () => __g.ui.closeMap() },
   { id: 'keys', open: () => __g.openKeys(), is: () => !!document.getElementById('keybinds'), close: async () => (await import('/js/keyboard.js')).closeKeyboard() },
   { id: 'shop', open: () => { __g.ui.openShop({ who: 'trader', title: { he: 'חנות', en: 'Shop' }, intro: null, wallet: [], offers: [], sell: null }); }, is: () => !!document.querySelector('#shop.shopov'), close: () => __g.ui.closeShop?.() },

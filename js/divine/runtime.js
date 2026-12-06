@@ -6,8 +6,13 @@
 //              stamina, the cooldown, interrupt rules), their blows go through g.hitEnemy (crit, weapon, the one difficulty factor,
 //              hit numbers: never a second damage system). Coefficients are per full cast per target over one normalized blow
 //              (skillBase), split over the authored ticks (Houndbreaker 40/60); each AoE tick hits up to its cap, nearest first.
-//   STAMINA    each skill its own cost (cpdata.js sta: 6 + 2.2 x coefficient + 0.35 x cooldown; buffs 10 + 0.3 x cooldown; ultimates
-//              40 + cooldown / 20, as campsta.js's ultimates), paid from the pool the roll and the sprint use
+//   STAMINA    each skill its own cost (cpdata.js sta: 3 + 2 x coefficient + 0.3 x cooldown; buffs 8 + 0.3 x cooldown; ultimates
+//              40 + cooldown / 20, as campsta.js's ultimates; + the element's weight), paid from the pool the roll and the sprint use
+//   ULTIMATES  the three ULTIMATE cards are ultimates as the old ones were (record .ult): a roll cannot cut one, nor another skill once
+//              its impact began (skills.js skillNoRoll / skillLocked); they sit in the loadout's active places (rpg.js assign,
+//              main.js bindSkill let a campaign CP ultimate into a regular place); RISE keeps place 3 (F)
+//   EFFECTS    pooled (vfx.js): rings, a cone's fan, columns and streaks made once and reused, at most 36 draws in all; nothing
+//              made or disposed per cast or per frame
 //   MARKS      Scorch/Wet/Fracture/Exposed/Charged (base) and Radiant/Umbral (overlay), 6 s, one base and one overlay per enemy,
 //              applied after the impact; reactions (+12%, a shared 6 s per-target ICD, overlay first, never on the same event)
 //   BONUSES    next-cast, marked-boss, element mantle, field combo, reaction, conditional: the highest of each group, summed, capped
@@ -32,6 +37,7 @@ import * as campSta from '../campsta.js';
 import { BY, SKILLS_CP, isCP, STARTER, BASE, OVERLAY, MARK_OF, MARK_NAME, EL_LOOK, BOSS_MOVE, REWARDS, LAST_CH } from './registry.js';
 import * as ST from './state.js';
 import { DesignBug } from './picker.js';
+import * as VX from './vfx.js';
 
 const L = (he, en) => ({ he, en });
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -138,7 +144,7 @@ function strike(s, e, w, cast, o = {}) {
     cast.landed = (cast.landed || 0) + 1; if (first) cast.targets = (cast.targets || 0) + 1;
     if (fxState.mirror && fxState.mirror.until > now() && first && !o.secondary) { // Mirror Verdict: one secondary hit, 35%, no procs
       fxState.mirror = null; G.skillFx?.after(.15, () => { if (alive(e)) G.hitEnemy(e, s.coef * w * .35, false, G.player.pos, { lines: 1, cp: true, tick2: true, echo: true }); }, null);
-      G.skillFx?.ghost?.(G.player.rig, '#e8eef8', .3);
+      VX.flash(G.player, '#e8eef8', .3);
     }
     onEvent('hit', { s, e, cast, first });
   }
@@ -185,7 +191,7 @@ function castOf(s) {
         if (i === 0 && (s.id === 'CP-053' || s.id === 'CP-060') && on(s.id) && fxState.lastEl && fxState.lastEl !== s.el && BASE.includes(fxState.lastEl) && icdOk(s.id, 8)) cond = .10;
         strike(s, T0, W(i), cast, { heavy: last, cond, stagger: s.id === 'CP-006' && last ? .5 : 0 });
         bossFx(s, T0, tier, i);
-        if (s.id === 'CP-004' && i === 0) { T0._cpVow = { until: now() + 8, n: 3 }; g.skillFx.mark?.(T0); }
+        if (s.id === 'CP-004' && i === 0) { T0._cpVow = { until: now() + 8, n: 3 }; VX.ring(T0.pos, { r0: .3, r1: 1, color: '#ffd27a', life: 1.2, flat: false, opacity: .7, follow: T0.pos }); }
       })));
       return tick;
     }
@@ -227,8 +233,8 @@ function mobility(s, cast, p, tgt, seq, tier) {
   const g = G, legs = s.id === 'CP-016' ? 1 : 1, dist = s.range, w = 2.2;
   let moved = 0; const x0 = p.pos.x, z0 = p.pos.z; const hit = new Set();
   p.inv = Math.max(p.inv || 0, .36);
-  if (s.shape === 'portal' || s.id === 'CP-037' || s.id === 'CP-042' || s.id === 'CP-047' || s.id === 'CP-054') g.skillFx.ghost?.(p.rig, col(s), .35);
-  g.skillFx.windTrail?.(p, .45, { color: col(s), deep: tier >= 2 ? '#ffffff' : col(s) });
+  if (s.shape === 'portal' || s.id === 'CP-037' || s.id === 'CP-042' || s.id === 'CP-047' || s.id === 'CP-054') VX.flash(p, col(s), .35);
+  VX.trail(p, .45, col(s));
   fxState.lastMobT = now();
   seq.push((t, dt) => {
     if (t < .08 || t > .86 || moved >= dist) return;
@@ -237,7 +243,7 @@ function mobility(s, cast, p, tgt, seq, tier) {
     if (hit.size >= s.cap) return;
     for (const e of foesIn(inCircle(p.pos, w / 2), s.cap, { x: x0, z: z0 })) if (!hit.has(e) && hit.size < s.cap) { hit.add(e); strike(s, e, 1 / legs, cast, { knock: .3 }); }
   });
-  seq.push((t) => { if (t >= .9 && !cast.ended) { cast.ended = true; g.skillFx.ring(p.pos, { r0: .3, r1: 1.6 + tier * .3, color: col(s), life: .35 }); onEvent('mobilityDone', { s, cast, hits: hit.size }); } });
+  seq.push((t) => { if (t >= .9 && !cast.ended) { cast.ended = true; VX.ring(p.pos, { r0: .3, r1: 1.6 + tier * .3, color: col(s), life: .35 }); onEvent('mobilityDone', { s, cast, hits: hit.size }); } });
   if (s.id === 'CP-016' && !cast.second) { // Hermes' Relay: a second leg on the next press within 3 s
     const fx = g.skillFx; fx.recasts ||= {};
     fx.recasts[s.id] = { ready: true, fire: () => { delete fx.recasts[s.id]; if (p.dead || p.skillT >= 0 || p.roll >= 0) return false; secondLeg(s, p); return true; } };
@@ -246,7 +252,7 @@ function mobility(s, cast, p, tgt, seq, tier) {
 }
 function secondLeg(s, p) {
   const g = G, cast = { s, hit: new Set(), t0: now(), next: 0, field: 0, second: true };
-  let moved = 0, k = 0; p.inv = Math.max(p.inv || 0, .36); g.skillFx.windTrail?.(p, .4, { color: col(s) });
+  let moved = 0, k = 0; p.inv = Math.max(p.inv || 0, .36); VX.trail(p, .4, col(s));
   g.updaters.push({ fn: (dt) => {
     k += dt; if (p.dead || k > .5) return false;
     const step = Math.min(s.range - moved, s.range / .4 * dt); if (step <= 0) return false;
@@ -258,9 +264,9 @@ function secondLeg(s, p) {
 // self buffs (and the shields): their stats live and die with the effect (bless: H.temp; mantles / shields / DR here)
 function buff(s, cast, p, tier) {
   const g = G, H = g.hero, mx = H.maxHp, c = col(s);
-  g.skillFx.ring(p.pos, { r0: .3, r1: 2.2 + tier * .4, color: c, life: .5 });
-  if (s.shape === 'fountain' || s.id === 'CP-005' || s.id === 'CP-018') g.skillFx.pillar?.(p, s.dur + .3);
-  else g.skillFx.halo?.(p, Math.min(1.2, s.dur));
+  VX.ring(p.pos, { r0: .3, r1: 2.2 + tier * .4, color: c, life: .5 });
+  if (s.shape === 'fountain' || s.id === 'CP-005' || s.id === 'CP-018') VX.beam(p.pos, Math.min(1.5, s.dur + .3), c, { w: 1.1, h: 6, opacity: .35 });
+  else VX.ring(p.pos, { r0: .5, r1: 1.1, color: c, life: Math.min(1.2, s.dur), flat: false, opacity: .5, follow: p.pos });
   const healOver = (frac, T) => { const n = 4, part = mx * frac / n; for (let i = 0; i < n; i++) g.skillFx.after(i * T / (n - 1), () => heal(part), null); };
   const mantle = (el, amt, T, extra) => { const m = { el, amt, until: now() + T, src: s.id, ext: 0 }; fxState.mantle.push(m); if (extra) bless(g, s.id, extra, T, c, null); return m; };
   switch (s.id) {
@@ -287,11 +293,11 @@ function field(s, cast, p, c, tier) {
   const color = col(s), y = g.world?.ground ? g.world.ground(c.x, c.z) : p.pos.y;
   if (s.shape === 'maze') { // a thread along her facing: crossing it costs one hit and a 30% slow
     const a = p.facing, o = { x: p.pos.x, z: p.pos.z }, len = s.range, hitOnce = new Set();
-    for (let i = 0; i <= 4; i++) g.skillFx.ring(V3(o.x + Math.sin(a) * len * i / 4, y, o.z + Math.cos(a) * len * i / 4), { r0: .2, r1: .7, color, life: T });
+    for (let i = 0; i <= 4; i++) VX.ring(V3(o.x + Math.sin(a) * len * i / 4, y, o.z + Math.cos(a) * len * i / 4), { r0: .2, r1: .7, color, life: T });
     let k = 0; g.updaters.push({ fn: (dt) => { k += dt; if (k > T) return false; for (const e of foesIn(inLane(o, a, len, 1.4), s.cap, o)) if (!hitOnce.has(e)) { hitOnce.add(e); e._cpThread = now() + 6; strike(s, e, 1, cast, { slow: .3, slowT: 3 }); } return true; } });
     return;
   }
-  g.skillFx.ring(V3(c.x, y, c.z), { r0: r * .9, r1: r, color, life: T, opacity: .55 });
+  VX.ring(V3(c.x, y, c.z), { r0: r * .9, r1: r, color, life: T, opacity: .55 });
   for (let i = 0; i < n; i++) g.skillFx.after(i * T / Math.max(1, n - 1) * .95, () => {
     const pull = s.shape === 'vortex';
     for (const e of foesIn(inCircle(c, r), s.cap, c)) {
@@ -299,23 +305,23 @@ function field(s, cast, p, c, tier) {
       strike(s, e, 1 / n, cast, { slow: s.shape === 'roots' || s.shape === 'cage' || s.id === 'CP-031' ? .3 : 0, slowT: 1.2, knock: pull ? .4 : 0, from });
     }
     if (s.id === 'CP-051' || s.id === 'CP-058') heal(G.hero.maxHp * .05 / n);
-    g.skillFx.ring(V3(c.x, y, c.z), { r0: .3, r1: r, color, life: .4 });
+    VX.ring(V3(c.x, y, c.z), { r0: .3, r1: r, color, life: .4 });
     if (tier >= 2) g.fx.spawn(V3(c.x, y + .3, c.z), 6 + tier * 2, { colors: [color, '#ffffff'], speed: 2.5, life: .5, gravity: -1, spread: r * .4 });
   }, null);
 }
 function aoeFx(s, i, n, pos, a, pt, list, tier) {
   const g = G, c = col(s), y = g.player.pos.y;
-  if (pt) { g.skillFx.smash?.(V3(pt.x, g.world.ground(pt.x, pt.z), pt.z), 2.2 + tier * .3); g.skillFx.ring(V3(pt.x, y, pt.z), { r0: .4, r1: s.range * .5, color: c, life: .4 }); }
-  else if (s.shape === 'bolt') list.forEach((e, k) => { if (!k) g.skillFx.skyBolt?.(e.pos.clone()); else if (k < 4) g.skillFx.ring(e.pos, { r0: .2, r1: 1.2, color: c, life: .3 }); }); // (one sky bolt a tick, ~40 draws; the others a ring: PERFORMANCE_RULES draw budget)
-  else if (s.role === 'ULTIMATE' || s.shape === 'spiral' || s.shape === 'dome') { g.skillFx.ring(V3(pos.x, y, pos.z), { r0: .5, r1: s.range, color: c, life: .55 }); if (tier >= 3 && i === n - 1) g.skillFx.beam?.(V3(pos.x, y, pos.z), .6, c); }
-  else g.skillFx.cone?.(g.player, s.range, s.shape === 'spikes' ? 1.1 : 2.1, c, .35);
+  if (pt) { const gy = g.world.ground(pt.x, pt.z); VX.ring(V3(pt.x, gy, pt.z), { r0: .4, r1: 2.2 + tier * .3, color: '#c9a36a', life: .45 }); VX.ring(V3(pt.x, y, pt.z), { r0: .4, r1: s.range * .5, color: c, life: .4 }); g.fx.spawn(V3(pt.x, gy + .3, pt.z), 8, { colors: ['#8a6a44', c], speed: 4, life: .5, gravity: 9, spread: 1 }); }
+  else if (s.shape === 'bolt') list.forEach((e, k) => { if (!k) VX.skyBolt(e.pos); else if (k < 4) VX.ring(e.pos, { r0: .2, r1: 1.2, color: c, life: .3 }); }); // (one sky bolt a tick, 4 pooled pieces; the others a ring: PERFORMANCE_RULES draw budget)
+  else if (s.role === 'ULTIMATE' || s.shape === 'spiral' || s.shape === 'dome') { VX.ring(V3(pos.x, y, pos.z), { r0: .5, r1: s.range, color: c, life: .55 }); if (tier >= 3 && i === n - 1) VX.beam(V3(pos.x, y, pos.z), .6, c); }
+  else VX.cone(g.player, s.range, s.shape === 'spikes' ? 1.1 : 2.1, c, .35);
   if (list.length) { sfx(HIT_SND[s.el]); g.shake?.(i === n - 1 ? .2 + tier * .04 : .08); }
 }
 function bossFx(s, e, tier, i) {
   const g = G, c = col(s), at = V3(e.pos.x, e.pos.y, e.pos.z);
-  if (s.el === 'lightning' && i === Math.max(1, s.ticks) - 1) g.skillFx.skyBolt?.(at.clone()); // (the last blow's only: a sky bolt is ~40 draws)
-  g.skillFx.ring(at, { r0: .2, r1: 1.4 + tier * .2, color: c, life: .3 });
-  if (s.shape === 'beam' || s.shape === 'spear' || s.shape === 'sun') g.skillFx.beam?.(at, .35, c);
+  if (s.el === 'lightning' && i === Math.max(1, s.ticks) - 1) VX.skyBolt(at); // (the last blow's only)
+  VX.ring(at, { r0: .2, r1: 1.4 + tier * .2, color: c, life: .3 });
+  if (s.shape === 'beam' || s.shape === 'spear' || s.shape === 'sun') VX.beam(at, .35, c);
   g.fx.spawn(V3(at.x, at.y + 1, at.z), 6 + tier * 3, { colors: [c, '#ffffff'], speed: 4, life: .4, gravity: 6 });
   sfx(HIT_SND[s.el]); if (i === s.ticks - 1) g.hitstop?.(.04);
 }
@@ -426,6 +432,9 @@ function register() {
       id: s.id, name: s.n, desc: L(s.a.he + ' · ' + s.p.he, s.a.en + ' · ' + s.p.en), cd: s.cd, mana: s.sta, dur: DUR[s.role] || .6, anim: ANIM[s.shape] || 'cast',
       color: col(s), aim: Math.max(4, s.range + 1), cp: true, campCP: true, el: s.el, role: s.role, power: s.coef, source: null, carry: s.role === 'MOBILITY',
       onMove: s.role === 'BUFF', mobility: s.role === 'MOBILITY', buff: s.role === 'BUFF', tags: [s.role.toLowerCase(), s.el], noCap: true,
+      // (coordinator for Roy 05.12: an ULTIMATE card is an ultimate as the old ones were: a roll cannot cut it, nor another skill once
+      // its impact began, skills.js skillNoRoll / skillLocked; it still sits in an active slot, syncHero sets the bar from the loadout)
+      ...(s.role === 'ULTIMATE' ? { ult: true } : {}),
     };
     SKILLS[s.id] = rec;
     // the table's proxy wraps cd and mana in the old rules' getters (skillrules.js ruleCd/ruleMana): a CP skill keeps the spec's own
@@ -510,7 +519,7 @@ function bossEcho(boss, move) {
   const k = BOSS_MOVE.get((boss?.type || '') + ':' + move); if (!k || !boss?.pos) return;
   const s = BY.get(k.id), c = col(s), at = V3(boss.pos.x, boss.pos.y, boss.pos.z);
   if (!boss._cpTold) { boss._cpTold = true; G.floatAt?.(boss.pos, t(s.n), 'exp', (boss.T?.height || 3) + 1); }
-  G.skillFx?.ring(at, { r0: .5, r1: 3 + (BY.get(k.id).tier || 1) * .6, color: c, life: .6, opacity: .7 });
+  VX.ring(at, { r0: .5, r1: 3 + (BY.get(k.id).tier || 1) * .6, color: c, life: .6, opacity: .7 });
   G.fx?.spawn(V3(at.x, at.y + 1.2, at.z), 10, { colors: [c, '#ffffff'], speed: 3, life: .6, gravity: -1, spread: 1 });
 }
 
@@ -524,12 +533,12 @@ function frame() {
   if (fxState.shield && fxState.shield.until < t0) { const S = fxState.shield; fxState.shield = null; S.onEnd?.(); }
 }
 // everything timed ends with her death, a map change or a load (spec 5: no residual effects)
-export function clearAll() { fxState.next.length = 0; fxState.mantle.length = 0; fxState.fields.length = 0; fxState.dr.length = 0; fxState.healMul.length = 0; fxState.shield = null; fxState.mirror = null; fxState.sentinel = null; }
+export function clearAll() { fxState.next.length = 0; fxState.mantle.length = 0; fxState.fields.length = 0; fxState.dr.length = 0; fxState.healMul.length = 0; fxState.shield = null; fxState.mirror = null; fxState.sentinel = null; VX.clear(); }
 
 // ---------------------------------------------------------------- install
 export function divineSeed() { return Math.floor(Math.random() * 2 ** 31).toString(36) + Date.now().toString(36); }
 export async function installDivine(g, sv = {}) {
-  G = g;
+  G = g; VX.installVfx(g);
   register();
   // the save's state: its own, else a legacy save's migration (Charge + the completed chapters' rewards; missed picks wait), else new
   D = ST.validate(sv.divine);

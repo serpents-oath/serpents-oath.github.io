@@ -252,7 +252,7 @@ export class Hero {
   // swap the ultimate on F
   setUlt(id) { if (!SKILLS[id]?.ult) return; if (!this.skills.includes(id)) this.skills.push(id); this.ult = id; this.slots[3] = id; }
   assign(slot, id) {
-    if (!isRegSlot(slot) || (id && (!this.skills.includes(id) || SKILLS[id].ult))) return;
+    if (!isRegSlot(slot) || (id && (!this.skills.includes(id) || (SKILLS[id].ult && !SKILLS[id].campCP)))) return; // (a Divine Paths ultimate sits in a regular place)
     while (this.slots.length <= slot) this.slots.push(null);
     const prev = id ? this.slots.indexOf(id) : -1; if (prev >= 0) this.slots[prev] = this.slots[slot]; this.slots[slot] = id;
   }
