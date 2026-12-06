@@ -22,7 +22,7 @@ import { input, initInput, moveVector, consume, clearEdges, buildTouch, held, pr
 import { keys, actionKey, actionKeys, ACTION, skillSlotOf, quickSlotOf, regSkillActions, keyLabel } from './keys.js';
 import { openKeyboard, keyboardOpen, redrawKeyboard, KX } from './keyboard.js';
 import { createBar } from './quickbar.js'; // Roy 09.11: the bar takes skills, draughts, items and default actions by drag and drop (dragdrop.js)
-import { DND } from './dragdrop.js';
+import { DND, DX } from './dragdrop.js';
 import { createUI, sleep } from './ui.js';
 import { installQuestItems } from './questitems.js';
 import { installQuestLog } from './questlog.js'; // Roy 30.10: the quest log (U), the tracker's folds, the "1/20 Harpy Feather" banner
@@ -67,7 +67,7 @@ import { Hero, REG_SLOTS, isRegSlot, swingDamage, skillBase, critRoll, lootFor, 
 import { expBoost } from './pacing.js'; // (Roy 2.11: x1.5 EXP up to level 10)
 import { drawTitleArt } from './titleart.js';
 import { makeItemModel, makeGearModel, makeWeapon, iconFor, RARITY, meetsNeeds, specialText, ULTS, cleaveFor, forgedWeapon, gradeOf, OUTFITS, swingLook, heroicOnly } from './weapons.js';
-import { bestPotion, parseId as parsePotion, heal as potionHeal } from './potions.js';
+import { bestPotion, parseId as parsePotion, heal as potionHeal, iconName as potionIconName } from './potions.js';
 import { bossKind, bossDrops, itemMul } from './drops.js';
 import { TX, L } from './text.js';
 import { checkForUpdate, BUILD_ROUND, BUILD_VERSION } from './update.js';
@@ -1266,13 +1266,14 @@ function syncHud(force) {
   // perf (Roy 2.11): the bar's data is made again only when that changes, and twice a second for the rest (key labels, icons)
   const sk = skillsKey(H);
   if (force || sk !== skKey || now - skAt > 500) { skKey = sk; skAt = now; ui.setSkills(H.slots.map((id, i) => {
+    const th = g.divine?.thingAt(i); if (th) return thingEntry(th, i); // (Roy 06.12, campaign: an item or an action on the bar's cell)
     if (!id) return null; const s = SKILLS[id]; if (!s) return null; const cd = H.cds[id] || 0;
     const lockLv = levelLocked(s, H.level) ? s.lockLvl : 0; // Roy 05.11: owned under the level it opens at now (skillrules.js): grey until then
     const blocked = !meetsNeeds(s, H.W.style, H) || !!lockLv; // round 23: a shield skill needs a worn shield
     const rc = !!g.skillFx?.recasts?.[id]?.ready; // round 31: a double cast's second cast is waiting (free)
     // (Roy 05.11: a skill with no cooldown shows the short wait of its own animation as its ring; cdTotal 0 hides the tooltip's cooldown line)
     return { key: actionKey('skill' + i, true), id, name: s.name, icon: skillIconOf(id), color: s.color, cd: cd > 0 && !rc ? Math.min(1, cd / cdRing(s)) : 0, ready: rc || (cd <= 0 && affordable(s) && !blocked), mana: s.mana, noMana: !rc && !affordable(s), recast: rc, needs: s.needs, wrongWeapon: blocked, lockLvl: lockLv, desc: s.desc, cdTotal: s.cd, cdRing: cdRing(s), power: s.power, ult: !!s.ult };
-  }), barSlots(true)); }
+  }), barSlots(true), g.divine ? g.divine.CELL_PLACE.slice(10) : undefined); }
   if (ui.weaponStyle !== H.W.style) ui.setWeaponStyle?.(H.W.style);
   if (p) { g.campSta && campStaTick(g); ui.setStamina?.(p.st / p.stMax, p.tired, g.campSta ? p.st : undefined, p.stMax); }
 }
@@ -1283,6 +1284,7 @@ g.syncHud = syncHud;
 // place 3 (rpg.js Hero.setUlt, online jobs.js / skillsv4 put it there) and the skill table knows it
 function hasUlt(H) { const id = H?.slots?.[3]; return !!(id && SKILLS[id]); }
 function barSlots(hud = false) { // hud: for the HUD's own bar (syncHud); the skills window's strip and the keys window's bar keep the ULT place
+  if (g.divine) return hud ? g.divine.CELL_PLACE.slice(0, 10) : g.divine.CELL_PLACE.slice(); // Roy 06.12 (campaign): the bar's 20 cells, the HUD's row first (js/divine/runtime.js)
   const H = g.hero, out = [];
   const n = Math.max(H.slots.length, 6);
   for (let i = 0; i < n; i++) if (i !== 3 && keys.keyOf('skill' + i) && (H.slots[i] || i < 6)) out.push(i);
@@ -1291,7 +1293,27 @@ function barSlots(hud = false) { // hud: for the HUD's own bar (syncHud); the sk
 }
 // the skill on a place, cast (the bar's own button, a key, the touch arc). Round 30: a skill marked anyState (the mount's call, which
 // the MOUNTS work adds) is cast from the saddle, the water or the boat too; castSkill and its own cast decide what it does there.
-function castFromSlot(i) { castSkillId(g.hero?.slots[i]); }
+function castFromSlot(i) { const th = g.divine?.thingAt(i); if (th) { useThing(th); return; } castSkillId(g.hero?.slots[i]); }
+// Roy 06.12, later (CAMPAIGN ONLY): the bar's cells hold items and actions too (js/divine/state.js): 'i:<item>' is used as the satchel's
+// Use does, 'a:potion0' / 'a:potion1' drink as the potion keys do (the draught the key chooses), any other 'a:<action>' is pressed once
+function useThing(v) {
+  if (g.state !== 'play' || g.cutscene || g.paused) return false;
+  const id = v.slice(2);
+  if (v[0] === 'i') return useBarItem(id);
+  if (id === 'potion0' || id === 'potion1') { usePotion(id === 'potion1' ? 'mp' : 'hp'); return true; }
+  return pulseAct(id);
+}
+// what a cell holding an item / an action shows (the skill tile's look: its icon, key and how many she carries)
+function thingEntry(v, i) {
+  const H = g.hero, id = v.slice(2), key = actionKey('skill' + i, true);
+  if (v[0] === 'i' || id === 'potion0' || id === 'potion1') {
+    const pid = v[0] === 'i' ? id : keyPotion(id === 'potion1' ? 'mp' : 'hp') || (id === 'potion1' ? 'potion_mp' : 'potion_hp'), it = ITEMS[pid], n = H.count(pid);
+    const pot = parsePotion(pid); // (a draught: the potion slot's own picture, drawn at once; another item: its rendered icon)
+    return { key, id: v, name: it?.name || { en: pid }, icon: pot ? null : itemIconUrl(pid), iconVar: pot ? `var(--pi-${potionIconName(pid)})` : null, pi: pot ? potionIconName(pid) : null, color: it?.color || '#d29a3a', cd: 0, ready: n > 0, noMana: n <= 0, count: n, thing: true, desc: it?.desc };
+  }
+  const A = ACTION[id];
+  return { key, id: v, name: A?.name || { en: id }, iconVar: A?.pi ? `var(--pi-${A.pi})` : 'none', pi: A?.pi || null, short: A?.short, color: '#d29a3a', cd: 0, ready: true, thing: true };
+}
 // round 33: one cast for a skill, wherever it is asked from (the bar, a key, the touch arc, a double-click in the skills window)
 function castSkillId(id) {
   const H = g.hero, p = g.player, s = id && SKILLS[id];
@@ -2704,12 +2726,14 @@ function describeAction(a) {
     const it = ITEMS[e.id]; return { name: it?.name || { en: e.id }, short: '', icon: itemIconUrl(e.id), pi: parsePotion(e.id) ? undefined : 'potion', color: it?.color };
   }
   if (A.group !== 'skill') return A;
+  const th = g.divine?.thingAt(A.slot); // (Roy 06.12, campaign: a cell's item or action)
+  if (th) { if (th[0] === 'a') return describeAction(th.slice(2)); const it = ITEMS[th.slice(2)]; return { name: it?.name || { en: th }, short: '', icon: itemIconUrl(th.slice(2)), pi: 'potion', color: it?.color }; }
   const id = g.hero?.slots[A.slot], s = id && SKILLS[id];
   if (!s) return { name: KX.emptySlot, short: '', pi: null, empty: true };
   return { name: s.name, short: '', icon: skillIconFor(id, weaponCat(g.hero, itemInfo)) || skillIconOf(id) || null, pi: 'bolt', color: s.color };
 }
 // actions the tray can hold: every fixed action, and the skill places that hold a skill (round 30: however many there are)
-const bindable = () => [...Object.keys(ACTION).filter((a) => ACTION[a].group !== 'skill'), ...(g.hero?.slots || []).map((id, i) => (id ? 'skill' + i : null)).filter(Boolean), ...(g.bar?.list() || []).map((e, i) => (e && e.k === 'i' ? 'quick' + i : null)).filter(Boolean)]; // (a quick slot holding an action mirrors that action's own key: it has none of its own to wait for)
+const bindable = () => [...Object.keys(ACTION).filter((a) => ACTION[a].group !== 'skill'), ...(g.hero?.slots || []).map((id, i) => (id || g.divine?.thingAt(i) ? 'skill' + i : null)).filter(Boolean), ...(g.bar?.list() || []).map((e, i) => (e && e.k === 'i' ? 'quick' + i : null)).filter(Boolean)]; // (a quick slot holding an action mirrors that action's own key: it has none of its own to wait for)
 // put a learnt skill on a key (round 30, Roy: unlimited places, any key). The key's own action, if it has one, goes to the tray
 // (keys.place hands it back when it is left with no key); a skill already on that key leaves the bar for this one, and its
 // cooldown stays with it (H.cds is by skill, not by place). An ultimate always goes to place 3, so only one is ever on a key.
@@ -2762,8 +2786,11 @@ function barView() {
   const H = g.hero, out = [];
   for (const i of barSlots()) {
     const id = H.slots[i], s = id && SKILLS[id];
+    const th = g.divine?.thingAt(i), te = th && thingEntry(th, i); // (Roy 06.12, campaign: a cell's item or action)
+    if (te) { out.push({ zone: 'S', i, id: th, empty: false, name: te.name, icon: te.icon, pi: te.pi, short: te.short, key: keys.keyOf('skill' + i), count: te.count, color: te.color }); continue; }
     out.push({ zone: 'S', i, id: id || '', empty: !s, name: s?.name, icon: s ? skillIconFor(id, weaponCat(H, itemInfo)) || skillIconOf(id) || null : null, key: keys.keyOf('skill' + i), color: s?.color });
   }
+  if (g.divine) return out; // (the campaign: no fixed potion part, no quick slots: the cells hold them)
   for (const p of [0, 1]) out.push({ zone: 'P', i: p, id: 'potion' + p, empty: false, name: ACTION['potion' + p].name, pi: p ? 'potion-mp' : 'potion', key: keys.keyOf('potion' + p) });
   for (const q of g.bar.view()) out.push({ zone: 'Q', i: q.i, id: q.id, empty: false, name: q.name, icon: q.icon, pi: q.pi, short: q.short, key: q.key, count: q.count });
   return out;
@@ -2776,6 +2803,45 @@ g.bar = createBar(g, {
   freePlace: (i) => { const H = g.hero; if (H.slots[i]) return; for (const c of keys.keysOf('skill' + i)) keys.clear(c); },
 });
 ui.barApi = g.bar;
+// Roy 06.12, later (CAMPAIGN ONLY): the bar's 20 cells (js/divine/state.js) take a skill, a draught, an item or an action alike: a drop on a
+// cell (zone S, data-bi its place) puts it there through the Divine Paths loadout (moving it, or swapping with what was there); online
+// and every other zone keep quickbar.js as before
+const CELL_UNSAFE = L('אפשר לשנות כישורים רק מחוץ לקרב ובמקום בטוח.', 'Skills can be changed only out of combat, in a safe moment.');
+const cellVal = (p) => { // what a dragged thing puts in a cell: { v, from } or { why }
+  const n = g.bar.norm(p), D = g.divine.state;
+  if (n.t === 'skill') return g.hero?.skills.includes(n.id) ? { v: n.id } : { why: DX.notLearnt };
+  if (n.t === 'S') { const c = g.divine.cellOf(n.i), v = D.load.bar[c]; return v ? { v, from: c } : { why: DX.refuse }; }
+  if (n.t === 'item') return { v: 'i:' + n.id };
+  if (n.t === 'act') return { v: 'a:' + n.id };
+  if (n.t === 'Q') { const e = g.bar.get(n.i); return e ? { v: e.k + ':' + e.id } : { why: DX.refuse }; }
+  return { why: n.why || DX.refuse };
+};
+const cellPut = (v, place) => { const r = g.divine.equip(v, 'bar', g.divine.cellOf(place)); if (r) return { ok: false, why: r === 'unsafe' ? CELL_UNSAFE : DX.wrongSlot }; keysChanged(true); return { ok: true }; };
+const cellsApi = {
+  ...g.bar,
+  accept: (p, zone, i) => { if (!g.divine || zone !== 'S') return g.bar.accept(p, zone, i); const r = cellVal(p); return !r.v ? { ok: false, why: r.why } : r.from === g.divine.cellOf(i) ? { ok: true, noop: true } : { ok: true }; },
+  drop: (p, zone, i) => { if (!g.divine || zone !== 'S') return g.bar.drop(p, zone, i); const a = cellsApi.accept(p, zone, i); return !a.ok || a.noop ? a : cellPut(cellVal(p).v, i); },
+  off: (p) => {
+    if (!g.divine || p?.kind !== 'slot' || p.zone !== 'S') return g.bar.off(p);
+    if (!g.divine.state.load.bar[g.divine.cellOf(p.i)]) return false;
+    const r = cellPut(null, p.i); if (!r.ok) ui.toast?.(t(r.why), 2200); return r.ok;
+  },
+  // onto a key of the keyboard window: a cell's key moves to that key; a skill or an item goes into the cell that key holds
+  dropKey: (p, code) => {
+    if (!g.divine) return g.bar.dropKey(p, code);
+    const n = g.bar.norm(p), held = skillSlotOf(keys.actionOf(code));
+    if (n.t === 'S') return { ok: true, displaced: keys.place('skill' + n.i, code, { from: p.kind === 'key' ? p.code : null, only: p.kind !== 'key' }), action: 'skill' + n.i };
+    if (n.t === 'skill' || n.t === 'item') {
+      const r = cellVal(p); if (!r.v) return { ok: false, why: r.why };
+      const at = g.divine.state.load.bar.indexOf(r.v);
+      if (at >= 0) { const pl = g.divine.CELL_PLACE[at]; return { ok: true, displaced: keys.place('skill' + pl, code, { only: true }), action: 'skill' + pl }; }
+      if (held < 0) return { ok: false, why: DX.wrongSlot };
+      const put = cellPut(r.v, held); return put.ok ? { ok: true, action: 'skill' + held } : put;
+    }
+    return g.bar.dropKey(p, code);
+  },
+};
+if (!isOnline()) ui.barApi = cellsApi; // (online: quickbar.js as before)
 ui.onQuick = (i) => { if (g.state === 'play' && !g.cutscene && !g.paused) g.bar.use(i); };
 function keysChanged(quiet) {
   if (!g.noSave) save({ keys: keys.toJSON() });
@@ -3366,6 +3432,7 @@ async function startGame(sv) {
   if (g.hero.expRefund) { const n = g.hero.expRefund; g.hero.expRefund = 0; setTimeout(() => ui.toast?.(t(L(`שיקויי הניסיון הוסרו מהקמפיין: קיבלת ${n} דרכמות תמורתם.`, `EXP potions are gone from the campaign: you were paid ${n} drachmas for yours.`)), 6000), 9000); } // (coordinator 05.12: no EXP in the campaign, rpg.js EXPP_DRACHMA)
   if (g.hero.manaRefund) { const n = g.hero.manaRefund; g.hero.manaRefund = 0; setTimeout(() => ui.toast?.(t(L(`שיקויי המאנה הוסרו מהמשחק: קיבלת ${n} דרכמות תמורתם.`, `Mana potions are gone from the game: you were paid ${n} drachmas for yours.`)), 6000), 7000); }
   g.stage = sv.stage || 0; g.flags = sv.flags || {};
+  g.divine?.adoptQuick(); // Roy 06.12, later (campaign only): a save's old quick slots move into the bar's free cells (js/divine/runtime.js)
   g.jobs?.attach?.(g.hero, sv.hero || {}); // BETA ONLINE JOBS: the active job's skills, bar and gear sets from the save (jobs.js)
   if (isOnline()) { try { await (await import('./online/jobplaces.js')).installJobPlaces(g, { ui }); } catch (e) { console.warn('jobplaces', e); } if (g.jobPlaces && qs.get('mastervil') !== '0') { try { (await import('./online/mastervil.js')).installMasterVillages(g, qs.get('mastervil') || 'all'); } catch (e) { console.warn('mastervil', e); } } } // (Roy 07.11: the four masters' villages and their own maps are the online game, js/online/mastervil.js; dev: ?mastervil=<job> builds only that one, ?mastervil=0 the old halls) BETA ONLINE JOBS phases 3, 5: Chiron, the four halls, their quests and shops (before the land streams; never in the campaign)
   if (isOnline()) { try { (await import('./online/startisle/index.js')).installStartIsle(g, { ui }); } catch (e) { console.warn('startisle', e); } } // BETA ONLINE (Roy 05.11): Prote, the starting island (before the places are laid out: poi.js lays its village out; js/startisle.js START_ISLE_ON)

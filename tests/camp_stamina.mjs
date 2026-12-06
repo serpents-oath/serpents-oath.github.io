@@ -43,7 +43,7 @@ try {
       const all = Object.values(SKILLS).filter((s) => (s.cp || s.campV4) && s.mana > 0).map((s) => ({ id: s.id, ult: !!s.ult, cost: s.mana }));
       const info = own.map((s) => ({ id: s.id, ult: !!s.ult, cost: s.mana, written: s.manaWritten, cd: s.cd }));
       // a cast: pick a non-ultimate skill that casts on the spot
-      const out = { campSta: !!g.campSta, info, all, stMax: p.stMax, want: CSm.staPool(H.level), hp: H.mp };
+      const out = { campSta: !!g.campSta, info, all, stMax: p.stMax, want: CSm.staPool(H.level), hp: H.mp, chTable: JSON.stringify(CSm.CH_LEVEL) === JSON.stringify(TT.POWER) };
       const pick = own.filter((s) => !s.ult && !s.onMove).sort((a, b) => a.mana - b.mana);
       const tryCast = async (s) => { H.cds = {}; H.gcd = 0; p.st = p.stMax; p.dead = false; const mp0 = H.mp, st0 = p.st; const ok1 = (await import('/js/skills.js')).castSkill(g, s.id); return { id: s.id, ok: ok1, dSt: st0 - p.st, dMp: mp0 - H.mp, cost: s.mana }; };
       out.cast = null; for (const s of pick) { const c = await tryCast(s); if (c.ok) { out.cast = c; break; } }
@@ -133,6 +133,8 @@ try {
     return out;
   });
   console.log('online:', JSON.stringify(on).slice(0, 700));
+  // Roy 06.12: the pool grows with every chapter (campsta.js STA_PER_CH); its chapter table is campttk.js POWER
+  ok('stamina grows after every chapter (a step up with each chapter done, the prologue and chapter 1 120, chapter 20 about 206), campsta.js CH_LEVEL = campttk.js POWER', CS.CH_LEVEL.every((L, c) => c < 2 || CS.staPool(L) > CS.staPool(CS.CH_LEVEL[c - 1])) && CS.staPool(CS.CH_LEVEL[0]) === 120 && CS.staPool(CS.CH_LEVEL[1]) === 120 && Math.abs(CS.staPool(CS.CH_LEVEL[20]) - 206) <= 1 && Object.values(C).every((x) => x.chTable), CS.CH_LEVEL.map((L) => CS.staPool(L)));
   ok('online: no campSta, mana is still spent by a cast (not stamina)', !on.campSta && !on.regen && on.cast && on.cast.dMp > 0 && Math.abs(on.cast.dMp - on.cast.cost) < 1e-6 && Math.abs(on.cast.dSt) < 1e-6, on.cast);
   ok('online: the cost is still the halved written mana (skillrules.manaCost)', on.cast && on.cast.cost === on.cast.rule, on.cast);
   ok('online: an empty mana bar refuses the cast with no stamina flash', on.noMp && !on.noMp.ok && on.noMp.flashes === 0, on.noMp);

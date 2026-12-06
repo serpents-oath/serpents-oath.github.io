@@ -552,3 +552,60 @@ html[dir="ltr"] #ui.hud-o1 #stats::after, #ui.hud-o1 #stats::after { right: 0; }
 #ui.exp-b3.hud-o8:not(:has(#touch)) #skillbar .qslots.has { gap: 6px; margin-inline-start: 7px; } /* (its own spacing, as before) */
 #ui.exp-b3.hud-o8:not(:has(#touch)) #skillbar .slot .cnt { right: -3px; bottom: -3px; }
 #ui.exp-b3.hud-o8:not(:has(#touch)) #skillbar .sep { margin-inline-end: 8px; } /* (3 px to the first potion's key cap) */
+
+/* ---- CAMPAIGN ONLY (Roy 06.12: "make the STAMINA bar like the EXP bar in ONLINE in terms of its position; the health bar just
+   above it, nicely, and then above that the skills across the full width"). ui.setCampSta puts .campsta on #ui in the campaign
+   only (online never calls it), and the campaign has no level and no EXP (ui.setNoLevels), so its plate stands in three bands,
+   top to bottom: the skill row across the plate's whole width, the HP bar across the same width, and the ST bar as online's EXP
+   rail (option 3 above: pinned 3 px from the plate's sides and bottom, 12 px, its ends on the plate's inner curve, the label in
+   its first step, current / max at its right end). The skill slots, the HP bar's look and the ST colours stay as they were;
+   only their places change. One spacing as above: 3 px between the slot band, the HP bar, the rail and the plate's bottom.
+   Desktop only (a touch screen keeps its own HUD, as online). */
+#ui.campsta.exp-b3.hud-o8:not(:has(#touch)) .dock { flex-direction: column-reverse; align-items: stretch; position: relative; }
+#ui.campsta.exp-b3.hud-o8:not(:has(#touch)) #skillbar { justify-content: center; padding: 15px 10px 0; }
+#ui.campsta.exp-b3.hud-o8:not(:has(#touch)) #stats { position: static; display: block; padding: 3px 3px 18px; } /* (Roy 06.12, later: HP runs exactly as far as the ST rail, 3 px from the plate on both sides) */
+#ui.campsta.exp-b3.hud-o8:not(:has(#touch)) #stats::after { display: none; }
+#ui.campsta.exp-b3.hud-o8:not(:has(#touch)) .bars { display: block; width: auto; height: auto; }
+#ui.campsta.exp-b3.hud-o8:not(:has(#touch)) .bar.hp .track { height: 20px; }
+#ui.campsta.exp-b3.hud-o8:not(:has(#touch)) .bar.sp { position: absolute; left: 3px; right: 3px; bottom: 3px; height: 12px; z-index: 0; --xpc: 27px; --xpn: 11; }
+#ui.campsta.exp-b3.hud-o8:not(:has(#touch)) .bar.sp .track { position: absolute; inset: 0; height: auto; border: 0; clip-path: none; border-radius: 0 0 13px 13px / 0 0 12px 12px;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .45); }
+#ui.campsta.exp-b3.hud-o8:not(:has(#touch)) .bar.sp .track::after { content: ""; position: absolute; top: 0; bottom: 0; pointer-events: none;
+  left: calc(2 * var(--xpc)); right: calc((100% - 2 * var(--xpc) - 2px) / var(--xpn));
+  background: linear-gradient(90deg, rgba(20, 11, 18, .4) 0 2px, transparent 2px) no-repeat,
+    repeating-linear-gradient(90deg, transparent 0 calc(100% / (var(--xpn) - 1) - 2px), rgba(20, 11, 18, .4) calc(100% / (var(--xpn) - 1) - 2px) calc(100% / (var(--xpn) - 1))) 2px 0 / calc(100% - 2px) 100% no-repeat; }
+#ui.campsta.exp-b3.hud-o8:not(:has(#touch)) #stats .bar.sp .lab { position: absolute; left: 0; top: 0; bottom: 0; width: calc(2 * var(--xpc)); height: auto; z-index: 2; display: grid; place-items: center;
+  padding: 0; transform: none; background: none; border: 0; border-radius: 0; clip-path: none; line-height: 1; color: #b9ef7a;
+  text-shadow: 1px 0 0 #1c1018, -1px 0 0 #1c1018, 0 1px 0 #1c1018, 0 -1px 0 #1c1018, 1px 1px 0 #1c1018, -1px -1px 0 #1c1018; }
+#ui.campsta.exp-b3.hud-o8:not(:has(#touch)) #stats .bar.sp .num { right: 15px; z-index: 2; }
+/* Roy 06.12, later (CAMPAIGN ONLY: "up to 10 slots, and a small arrow on the right side that opens 10 more ... exactly above the HUD
+   and looking the same, only without the HP and STAMINA part, and without the potions part"). ui.js layoutBar marks the campaign's
+   bar .cells (online never does): 10 cells on the HUD's row, the arrow at its right end, and the second row (.sk2) on a plate of the
+   dock's own look right above the dock while it is open (.cbopen). A potion is a cell like any other: no fixed potion part, no quick group. */
+#skillbar.cells .slot.potion, #skillbar.cells .sep, #skillbar.cells .qslots { display: none; }
+#ui:not(:has(#touch)) #skillbar.cells { position: relative; padding-inline: 26px; }
+#ui:not(:has(#touch)) #skillbar.cells .skslots { flex-wrap: nowrap; }
+#skillbar.cells .skslots.sk2 { display: none; position: absolute; left: 0; right: 0; bottom: calc(100% + 8px); padding: 12px 26px; justify-content: center;
+  max-width: none; background-image: var(--gw-plate-glass); background-size: 100% 100%; border-radius: var(--gw-rad); box-shadow: var(--gw-frame), 0 4px 12px rgba(0, 0, 0, .3); }
+#ui:not(:has(#touch)) #skillbar.cells.cbopen .skslots.sk2 { display: flex; }
+#skillbar.cells .cbarrow { position: absolute; right: 5px; top: calc(50% + 7px); transform: translateY(-50%); width: 16px; height: 34px; padding: 0; z-index: 2;
+  display: grid; place-items: center; cursor: pointer; border: 0; border-radius: 8px; background: rgba(20, 11, 18, .55); box-shadow: inset 0 0 0 1px var(--gw-gold-faint, rgba(226, 173, 72, .35)); }
+#skillbar.cells .cbarrow:hover { background: rgba(60, 34, 30, .7); }
+/* Roy 06.12, later: the arrow is hidden until the pointer is over its spot (still there to click; the keys / pad never used it); while the
+   upper row is open it stays shown so the row can be closed; during the one-time hint it pulses */
+#skillbar.cells .cbarrow { opacity: 0; transition: opacity .15s ease-out; }
+#skillbar.cells .cbarrow:hover, #skillbar.cells .cbarrow:focus-visible, #skillbar.cells.cbopen .cbarrow { opacity: 1; }
+#skillbar.cells.cbhint .cbarrow { opacity: 1; animation: cbpulse 1s ease-in-out infinite; }
+@keyframes cbpulse { 50% { box-shadow: inset 0 0 0 1px var(--gold, #f2cf72), 0 0 12px 2px rgba(246, 214, 122, .75); } }
+#skillbar.cells .cbhintbox { position: absolute; right: -6px; bottom: calc(100% + 14px); z-index: 5; width: 300px; padding: 12px 14px 12px; box-sizing: border-box; pointer-events: auto;
+  background: var(--gw-plate); box-shadow: var(--gw-win); border-radius: var(--gw-rad); color: var(--gw-text); text-align: start; animation: cbin .25s ease-out; }
+#skillbar.cells .cbhintbox::after { content: ""; position: absolute; right: 13px; bottom: -8px; width: 14px; height: 14px; background: #1b1117; transform: rotate(45deg);
+  box-shadow: 2px 2px 0 0 var(--gw-edge, #0c0609), inset -1px -1px 0 0 var(--gw-gold-line, rgba(226, 173, 72, .5)); }
+#skillbar.cells .cbhintbox b { display: block; margin-bottom: 4px; font: 700 15px/1.2 var(--font-px); color: var(--gold, #f2cf72); text-shadow: 0 1px 0 #000; }
+#skillbar.cells .cbhintbox p { margin: 0 0 10px; font-size: 13px; line-height: 1.4; }
+#skillbar.cells .cbhintbox .slab { display: block; margin-inline-start: auto; min-width: 96px; padding: 5px 14px; }
+@keyframes cbin { from { opacity: 0; transform: translateY(6px); } }
+#skillbar.cells .cbarrow span { width: 7px; height: 7px; margin-top: 4px; border: solid var(--gold, #f2cf72); border-width: 2px 2px 0 0; transform: rotate(-45deg); }
+#skillbar.cells.cbopen .cbarrow span { margin-top: -4px; transform: rotate(135deg); }
+#ui.exp-b3.hud-o8:not(:has(#touch)) #skillbar.cells .skslots.sk2 { gap: 3px; }
+#skillbar.cells .slot.thing .mana { display: none; }

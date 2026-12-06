@@ -17,11 +17,17 @@
 //              applied after the impact; reactions (+12%, a shared 6 s per-target ICD, overlay first, never on the same event)
 //   BONUSES    next-cast, marked-boss, element mantle, field combo, reaction, conditional: the highest of each group, summed, capped
 //              at +35% (BONUS_CAP) on one hit; difficulty and crit stay the engine's own single application
-//   PASSIVES   only while the card sits in one of the ten places (state.js enabled)
+//   PASSIVES   only while the card sits on the skill bar (either row) or in the mobility slot (state.js enabled)
+//   BAR        Roy 06.12, later: the skill bar IS the loadout (state.js v2): 20 cells, the HUD's row (cells 0-9) and the row its arrow
+//              opens (10-19); each cell a card, RISE, an item ('i:id') or an action ('a:id', 'a:potion0' the health potion key). Cell c
+//              sits on the hero's place CELL_PLACE[c] (Q E R X Z F, then places 6-19, keys.js CELL_KEYS); main.js casts a place's
+//              skill or uses its thing (thingAt). A save's old quick slots (quickbar.js g.flags.quick) move into free cells (adoptQuick)
 //   ROLL       the mobility slot replaces the roll on the roll's key (main.js dodge hook): the same i-frames (0.36 s), the moves stop
 //              at walls, water and edges (Player.moveBy), never in a cutscene; until the first drafted mobility, the plain roll
 //   CHAPTERS   story.js run: after each chapter, its reward (once), then the next gate's pick before the story goes on (draft.js);
-//              a legacy save's missed picks wait for the next safe moment (no fight, no scene, not dead), oldest first
+//              a legacy save's missed picks wait for the next safe moment (no fight, no scene, not dead), oldest first. Roy 06.12: the
+//              pick is mandatory (the window has no Later; the null paths below stay as guards), and the reward and "joins your
+//              skills" messages are quiet cards in the drops' feed on the right (ui.itemGet), no longer toasts in the middle
 //   OLD SKILLS the v4 campaign skills (campv4.js) are no longer installed in the campaign; a save's old skills are dropped (RISE, the
 //              Delphi quest's ultimate, stays on its F key: not part of this request), story gifts and quest skill rewards turn
 //              into the drachmas / relics / items of GIFT_SWAP and QUEST_SWAP (this page's copy of the quests only)
@@ -35,7 +41,8 @@ import { t } from '../i18n.js';
 import { CP_ICONS } from './icons.js';
 import { QUESTS } from '../quests.js';
 import * as campSta from '../campsta.js';
-import { BY, SKILLS_CP, isCP, STARTER, BASE, OVERLAY, MARK_OF, MARK_NAME, EL_LOOK, BOSS_MOVE, REWARDS, LAST_CH } from './registry.js';
+import { keys } from '../keys.js';
+import { BY, SKILLS_CP, isCP, STARTER, BASE, OVERLAY, MARK_OF, MARK_NAME, EL_LOOK, BOSS_MOVE, LAST_CH } from './registry.js';
 import * as ST from './state.js';
 import { DesignBug } from './picker.js';
 import * as VX from './vfx.js';
@@ -427,7 +434,7 @@ function onEvent(kind, x) {
     if (on('CP-018') && icdOk('CP-018', 12)) fxState.vowReady = true;
   } else if (kind === 'hurt') {
     fxState.hurtT = now();
-    if (on('CP-013') && !fxState.zoneWatch) { fxState.zoneWatch = true; G.skillFx?.after(2, () => { fxState.zoneWatch = false; if (now() - fxState.hurtT >= 1.9 && icdOk('CP-013', 15)) { for (const id of D.load.act) { const k = id && BY.get(id); if (k && (k.role === 'BUFF' || k.role === 'UTILITY') && G.hero.cds[id] > 0) { G.hero.cds[id] = Math.max(0, G.hero.cds[id] - 1); break; } } } }, null); }
+    if (on('CP-013') && !fxState.zoneWatch) { fxState.zoneWatch = true; G.skillFx?.after(2, () => { fxState.zoneWatch = false; if (now() - fxState.hurtT >= 1.9 && icdOk('CP-013', 15)) { for (const id of D.load.bar) { const k = id && BY.get(id); if (k && (k.role === 'BUFF' || k.role === 'UTILITY') && G.hero.cds[id] > 0) { G.hero.cds[id] = Math.max(0, G.hero.cds[id] - 1); break; } } } }, null); }
   }
 }
 
@@ -451,17 +458,35 @@ function register() {
 }
 
 // ---------------------------------------------------------------- the hero's bar from the loadout
-// the 5 active slots sit on the regular places Q E R X Z (slots 0 1 2 4 5); F (slot 3) keeps RISE if she owns it
-export const ACT_PLACES = [0, 1, 2, 4, 5];
+// the bar's cells on the hero's places: cells 0-4 on Q E R X Z (places 0 1 2 4 5), cell 5 on F (place 3), cells 6-19 on places 6-19
+export const CELL_PLACE = [0, 1, 2, 4, 5, 3, ...Array.from({ length: ST.CELLS - 6 }, (_, i) => 6 + i)];
+export const cellOf = (place) => CELL_PLACE.indexOf(place);
+const isThing = (v) => typeof v === 'string' && /^[ia]:/.test(v);
 export function syncHero(g = G) {
   const H = g.hero; if (!H || !D) return;
-  const rise = H.skills.includes('rise') ? 'rise' : null;
+  const rise = H.skills.includes('rise') ? 'rise' : null, bar = D.load.bar;
   H.skills = [...D.owned.filter((id) => SKILLS[id]), ...(rise ? [rise] : [])];
-  const slots = Array.from({ length: 6 }, () => null);
-  D.load.act.forEach((id, i) => { slots[ACT_PLACES[i]] = id; });
-  slots[3] = rise; H.slots = slots; H.ult = rise;
+  // RISE (the Delphi quest's ultimate, not a card): on F (cell 5) when that is free, else the first free cell; a skill she no longer has leaves
+  if (rise && !bar.includes(rise)) { const c = bar[5] == null ? 5 : bar.indexOf(null); if (c >= 0) bar[c] = rise; }
+  for (let c = 0; c < bar.length; c++) if (bar[c] && !isCP(bar[c]) && !isThing(bar[c]) && !H.skills.includes(bar[c])) bar[c] = null;
+  const slots = Array(ST.CELLS).fill(null);
+  bar.forEach((v, c) => { if (v && SKILLS[v] && H.skills.includes(v)) slots[CELL_PLACE[c]] = v; });
+  H.slots = slots; H.ult = rise;
   if (D.load.mob && !H.skills.includes(D.load.mob)) H.skills.push(D.load.mob);
   g.syncHud?.(true);
+  try { g.divine?.onSync?.(); } catch { /* the skills window redraws when opened */ }
+}
+// the item / action on a hero's place (null: a skill or nothing)
+const thingAt = (place) => { const v = D?.load.bar[cellOf(place)]; return isThing(v) ? v : null; };
+// a save's quick slots (the bar's extra slots before Roy 06.12): into the first free cells, in order; their own keys freed for the cells
+function adoptQuick(g = G) {
+  const q = g.flags?.quick; if (!D || !Array.isArray(q) || !q.length) return;
+  q.forEach((v, i) => {
+    if (isThing(v) && !D.load.bar.includes(v)) { const c = D.load.bar.indexOf(null); if (c >= 0) D.load.bar[c] = v; }
+    for (const code of keys.keysOf('quick' + i)) keys.clear(code);
+  });
+  g.flags.quick = []; keys.fillCells?.();
+  syncHero(g);
 }
 
 // ---------------------------------------------------------------- safe moments and the gates
@@ -481,7 +506,8 @@ async function present(gate) {
     if (!pick) return null; // closed: the same three come back
     if (!ST.confirmPick(D, gate, pick)) return null;
     save(); syncHero();
-    G.ui?.toast?.(t(L(`<b>${BY.get(pick).n.he}</b> נוסף לכישורים שלך.`, `<b>${BY.get(pick).n.en}</b> joins your skills.`)), 4500);
+    // (Roy 06.12: a reward message is quiet, on the right, where the drops show: ui.itemGet's feed, not a toast in the middle)
+    try { G.ui?.itemGet?.({ name: BY.get(pick).n, icon: ICON(pick), rarity: 'epic', id: pick, sub: L('נוסף לכישורים שלך', 'Joins your skills'), ms: 4500 }); } catch { /* the skills window shows it */ }
     return pick;
   } finally { presenting = false; }
 }
@@ -497,10 +523,10 @@ function watch() {
 async function chapterDone(n) {
   if (!D || n < 1) return;
   if (ST.grantReward(D, n)) {
-    const id = D.rewards[n], s = BY.get(id), R0 = REWARDS[n];
+    const id = D.rewards[n], s = BY.get(id);
     save(); syncHero();
-    G.ui?.toast?.(t(L(`פרק ${n} הושלם: למדת את <b>${s.n.he}</b> (${R0.from.he}).`, `Chapter ${n} complete: you learnt <b>${s.n.en}</b> (${R0.from.en}).`)), 6500);
-    try { G.ui?.itemGet?.({ name: s.n, icon: ICON(id), rarity: 'legendary', id }); } catch { /* the toast says it */ }
+    // (Roy 06.12: quiet, on the right, where the drops show: one feed card, the chapter on its small line; the giver is in the skills window)
+    try { G.ui?.itemGet?.({ name: s.n, icon: ICON(id), rarity: 'legendary', id, sub: L(`פרס פרק ${n}`, `Chapter ${n} reward`), ms: 6500 }); } catch { /* the skills window shows it */ }
   }
   for (let guard = 0; guard < 40; guard++) {
     const pend = ST.pendingGates(D, n); if (!pend.length) return;
@@ -559,7 +585,13 @@ export async function installDivine(g, sv = {}) {
   g.divine = {
     get state() { return D; }, BY, isCP, safe: () => safe(g), chapterDone, dodge, syncHero: () => syncHero(g), clearAll, bossEcho,
     record: () => JSON.parse(JSON.stringify(D)),
-    equip: (id, kind, i) => { if (!safe(g)) return 'unsafe'; const r = ST.equip(D, id, kind, i); if (!r) { syncHero(g); save(); } return r; },
+    // a card joining or leaving the bar (its passive turning on or off) waits for a safe moment; a move along the bar, an item or an action does not
+    equip: (id, kind, i) => {
+      const cur = kind === 'mob' ? D.load.mob : D.load.bar?.[i], from = id ? ST.placeOf(D, id) : null;
+      if (((isCP(id) && !from) || (isCP(cur) && !from)) && !safe(g)) return 'unsafe';
+      const r = ST.equip(D, id, kind, i); if (!r) { syncHero(g); save(); } return r;
+    },
+    thingAt, cellOf, CELL_PLACE, adoptQuick: () => adoptQuick(g),
     attune: (el) => { if (!safe(g)) return 'unsafe'; const r = ST.attune(D, el); if (!r) save(); return r; },
     enabled: () => ST.enabled(D), pending: () => ST.pendingGates(D, ST.chaptersDone(g.story?.state?.())), present: (gate) => present(gate),
     passiveOf: (id) => PASSIVE[id] || null, fx: fxState,
@@ -574,7 +606,7 @@ export async function installDivine(g, sv = {}) {
     if (isCP(id)) return; // CP skills come only by the rewards and the draft (state.js)
     const sw = GIFT_SWAP[id];
     if (sw) { for (const [it, n] of sw) g.give?.(it, n, quiet); return; }
-    if (id === 'rise') return learn0?.(id, quiet); // (the Delphi quest's RISE: not part of this request, unchanged)
+    if (id === 'rise') { const r = learn0?.(id, quiet); syncHero(g); return r; } // (the Delphi quest's RISE: unchanged; it takes a cell of the bar, F when free)
     // any other old skill id: nothing (the campaign's skills are the Divine Paths now)
   };
   // the quests' rewards on this page: a skill or an ultimate (RISE aside) becomes QUEST_SWAP's drachmas / relics

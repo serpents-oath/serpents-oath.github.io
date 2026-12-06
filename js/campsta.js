@@ -4,7 +4,7 @@
 // Installed by main.js only when the game is not online (installCampSta); ONLINE never calls it, so online keeps mana as it was.
 //
 // THE NUMBERS (one table; tests/camp_stamina.mjs measures them)
-//   pool      stMax = 120 + 5 per level above 10 (L10 120, L20 170, L36 250)      (+ 40% of the gear's old mana bonus)
+//   pool      stMax = 120 + 4.5 per chapter done (Roy 06.12: ch0 120, ch10 165, ch20 210; L36 255)  (+ 40% of the gear's old mana bonus)
 //   cost      a skill's stamina = 2 + 0.20 x the mana it was written with (so it scales with its power, level and tier exactly as
 //             the mana did: Emberbolt 4, Bronze Thrust 6, a typical L20 skill 10, Colossus Sundering 27); an ultimate costs
 //             40 + cooldown/20 (Rain of Helios 42, a 90 s one 45, Brothers of the Phalanx 55); a buff/mobility skill the same rule
@@ -19,7 +19,7 @@
 import { isOnline } from './mode.js';
 import { setStaRule } from './skillrules.js';
 
-export const STA_BASE = 120, STA_PER_LEVEL = 5, STA_BASE_LEVEL = 10;
+export const STA_BASE = 120, STA_BASE_LEVEL = 10;
 export const STA_COST_BASE = 2, STA_COST_K = .2;           // skill stamina = 2 + .2 x written mana
 export const ULT_STA_BASE = 40, ULT_STA_PER_CD = 1 / 20;    // ultimate: 40 + cooldown / 20
 export const STA_REST = .6;                                 // s after a spend before it flows back (a cast; running uses .6-.7)
@@ -29,7 +29,16 @@ export const STA_HIT = 1;                                   // a landed basic bl
 export const STA_GEAR_POOL = .4;                            // share of a piece's old mana bonus that now grows the pool
 export const FIGHT_HOLD = 4;                                // s after a cast that still counts as a fight
 
-export const staPool = (lvl) => STA_BASE + STA_PER_LEVEL * Math.max(0, (lvl || 1) - STA_BASE_LEVEL);
+// Roy 06.12 ("STAMINA must of course grow after CHAPTERS so it is always more fun to play"): the pool grows by STA_PER_CH with every
+// chapter done. Her level in the campaign is her chapter's POWER (campttk.js POWER, copied here: this file is read in node by the tests,
+// where campttk.js cannot load; tests/camp_stamina.mjs checks the two tables agree), so the chapter is read back from the level (POWER[c]:
+// the chapter she is IN, so c - 1 are done); past the last chapter (the tests' L36) one more step a level. The prologue and chapter 1
+// 120 (as before), then +4.5 for each chapter done: in chapter 3 129, chapter 10 160.5, chapter 20 205.5, the story over 210
+// (was 120 flat until chapter 4, then +5 a level: chapter 20 200).
+export const CH_LEVEL = [1, 3, 5, 8, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26];
+export const STA_PER_CH = 4.5;
+export const chapterOfLevel = (lvl) => { const L = lvl || 1, last = CH_LEVEL.length - 1; if (L > CH_LEVEL[last]) return last + (L - CH_LEVEL[last]); let c = 0; while (c < last && CH_LEVEL[c + 1] <= L) c++; return c; };
+export const staPool = (lvl) => Math.round(STA_BASE + STA_PER_CH * Math.max(0, chapterOfLevel(lvl) - 1)); // (chapters done: the one she is in is not)
 export const staFightRate = (lvl) => STA_FIGHT_BASE + STA_FIGHT_PER_LEVEL * Math.max(0, (lvl || 1) - STA_BASE_LEVEL);
 export function staCostOf(written, s) {
   if (!(written > 0)) return written;

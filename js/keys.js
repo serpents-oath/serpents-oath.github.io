@@ -76,6 +76,12 @@ export const ACTION = new Proxy(BASE, {
 // (online: not O, which is the stats window's, nor G and B, the guild's and the friends'; freeKey also never takes a key that holds anything)
 const FREE_KEYS = ['KeyC', 'KeyV', 'KeyG', 'KeyB', 'KeyY', 'KeyU', 'KeyO', 'KeyN', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0', 'KeyH'].filter((c) => !ONLINE || (c !== 'KeyO' && !SOCIAL_KEYS[c]));
 const SKILL_KEYS = ['KeyQ', 'KeyE', 'KeyR', 'KeyF', 'KeyX', 'KeyZ']; // skill0..skill5 (F is the ultimate's place)
+// Roy 06.12, later (CAMPAIGN ONLY): the campaign's skill bar is 20 cells (js/divine/state.js), the potion no longer a fixed slot but a
+// cell like any other (the health potion starts on cell 6, its old key 1). Cells 0-5 keep Q E R X Z F; cells 6-19 sit on places 6-19,
+// each on one of these keys (the HUD's row: 1 2 3 4; the row its arrow opens: 5 6 7 8 9 0 C V G B). The numpad's 1 / 2 keep the
+// potion keys. Online has none of it (its defaults, tables and the potion keys 1 / 2 are as before).
+export const CELL_KEYS = Object.freeze({ Digit1: 'skill6', Digit2: 'skill7', Digit3: 'skill8', Digit4: 'skill9', Digit5: 'skill10', Digit6: 'skill11', Digit7: 'skill12',
+  Digit8: 'skill13', Digit9: 'skill14', Digit0: 'skill15', KeyC: 'skill16', KeyV: 'skill17', KeyG: 'skill18', KeyB: 'skill19' });
 
 // the mouse's buttons (MouseEvent.button 0..4) as binding codes, and what they hold before the player changes anything
 export const MOUSE_CODES = ['Mouse0', 'Mouse1', 'Mouse2', 'Mouse3', 'Mouse4'];
@@ -88,6 +94,7 @@ export const DEFAULTS = Object.freeze({
   KeyK: 'skills', KeyU: 'quests', // (Roy 30.10: U opens the quest log, questlog.js)
   ...Object.fromEntries(SKILL_KEYS.map((k, i) => [k, 'skill' + i])),
   Digit1: 'potion0', Numpad1: 'potion0', Digit2: 'potion1', Numpad2: 'potion1',
+  ...(ONLINE ? {} : CELL_KEYS), // (the campaign: 1 and 2 are cells 6 and 7 of the bar, the health potion on cell 6)
   KeyH: 'whistle', KeyM: 'map', KeyI: 'inventory', Tab: 'inventory', KeyP: 'pause', ControlLeft: 'fast',
   Backquote: 'camcentre', // Roy 02.11: the camera back onto her (prefs.js camLock off); ` is free and under the left hand
   ...(ONLINE ? { KeyO: 'stats', ...SOCIAL_KEYS } : {}), // BETA ONLINE: the stats window; P party (Escape still pauses), G guild, B friends
@@ -140,7 +147,7 @@ export const keys = {
   // the actions in `list` that sit on no key: the tray
   unbound: (list) => list.filter((a) => !keys.keysOf(a).length),
   // what the save keeps: null while nothing changed (an old save and a fresh one read the same), else the whole table
-  toJSON: () => (keys.isDefault() ? null : { v: ONLINE ? 4 : KEYS_V, q: 1, c: 1, mb: 1, map: { ...map } }), // (q: saved since the quest log's key; versions untouched, so online keeps reading campaign tables as before)
+  toJSON: () => (keys.isDefault() ? null : { v: ONLINE ? 4 : KEYS_V, q: 1, c: 1, mb: 1, ...(ONLINE ? {} : { cb: 1 }), map: { ...map } }), // (q: saved since the quest log's key; versions untouched, so online keeps reading campaign tables as before)
   load(d) {
     map = { ...DEFAULTS };
     if (d && d.map && typeof d.map === 'object') {
@@ -152,6 +159,8 @@ export const keys = {
       if (!d.q) map = withQuests(map); // (and the quest log, Roy 30.10)
       if (!d.c) map = withCamCentre(map); // (and the camera's centring key, Roy 02.11)
       if (!d.mb) map = withMouse(map); // (and the mouse's buttons, Roy 06.11: a table saved before had them hard-wired)
+      if (!ONLINE && !d.cb) map = withCells(map); // (the campaign: and the bar's 20 cells, Roy 06.12)
+      if (ONLINE && d.cb) map = withoutCells(map); // (online, starting from a campaign table: the cells' keys back to the potions / nothing)
     }
     changed();
   },
@@ -163,6 +172,8 @@ export const keys = {
     return [...out].sort((a, b) => skillSlotOf(a) - skillSlotOf(b));
   },
   // a key that holds nothing, for a newly learnt skill (the letters near the hand first, then the number row)
+  // (campaign) a cell's default key that holds nothing again takes its cell back (js/divine/runtime.js adoptQuick)
+  fillCells() { if (ONLINE) return; const m = withCells(map, false); if (Object.keys(m).length !== Object.keys(map).length) { map = m; changed(); } },
   freeKey() { return FREE_KEYS.find((c) => !map[c] && !keys.isLocked(c)) || null; },
   get table() { return { ...map }; },
 };
@@ -212,6 +223,20 @@ export function withCamCentre(m) {
 export function withMouse(m) {
   const o = { ...m };
   for (const [c, a] of Object.entries(MOUSE_DEFAULTS)) if (!o[c]) o[c] = a;
+  return o;
+}
+// Roy 06.12 (campaign): a table saved before the bar's 20 cells. Its keys on places 6+ go (the Divine Paths bar had six places, so they
+// held nothing); each cell's key then takes its cell when it holds nothing or a potion key (the potions keep the numpad's 1 / 2)
+export function withCells(m, old = true) {
+  const o = { ...m };
+  if (old) for (const [c, a] of Object.entries(o)) if (skillSlotOf(a) >= 6) delete o[c];
+  for (const [c, a] of Object.entries(CELL_KEYS)) if (!Object.values(o).includes(a) && (!o[c] || (old && (o[c] === 'potion0' || o[c] === 'potion1')))) o[c] = a;
+  return o;
+}
+// online, a campaign table it starts from (save.js player()): the cells' keys back to what online has there by default
+export function withoutCells(m) {
+  const o = { ...m };
+  for (const [c, a] of Object.entries(CELL_KEYS)) if (o[c] === a) { if (DEFAULTS[c]) o[c] = DEFAULTS[c]; else delete o[c]; }
   return o;
 }
 // the mouse's buttons, written out (keyLabel): the long name in the keys window and the help, the short one on the HUD caps
