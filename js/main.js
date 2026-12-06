@@ -37,6 +37,7 @@ import { installSound } from './sound.js'; // round 33: the sound director (musi
 import { display, initDisplay } from './display.js';
 import { setLang, resolveLang, t, UI, LANG } from './i18n.js';
 import { installCampSta, tick as campStaTick, gain as campStaGain, STA_HIT } from './campsta.js'; // Roy 03.12: the campaign's skills cost stamina, no mana (campsta.js)
+import { installCampHit } from './camphit.js'; // Roy 06.12: the campaign's monsters answer every blow (camphit.js; never online)
 import { installCampTtk } from './campttk.js'; // Roy 04.12: the campaign's time to kill and its levels along the story (campttk.js; never online)
 import { makeV, makeStatue, animateRig, box, tcyl, ball, mat, stowWeapons, sweepOf } from './models.js';
 import { save, cloudReady, loadSlots, deleteSlot, setActiveSlot, activeSlot, player, slotThumb, saveThumb, storeLang, chooseDifficulty, difficultyState } from './save.js'; // v31b: three save slots
@@ -236,6 +237,10 @@ function idleWarm() {
 const LEVEL_SLOW = .7; // Roy 19.11: the level-up slow motion: the game at x0.7 for exactly as long as the level-up animation plays (levelupfx.js)
 let stopT = 0; const hitstop = (s) => (stopT = Math.max(stopT, s));
 g.hitstop = hitstop;
+// Roy 06.12 (CAMPAIGN ONLY, camphit.js CHAIN): the combo finisher's slow-motion beat: the world at x k for s seconds of real time.
+// One at a time (the longer wins, never past .2 s), never stacked with a hit-stop, never online, paused or in a scene
+let slowT = 0, slowK = 1;
+g.slowmo = (s, k) => { if (isOnline() || g.paused || g.cutscene || !(s > 0)) return false; slowT = Math.min(.2, Math.max(slowT, s)); slowK = Math.max(.05, Math.min(1, k)); return true; };
 function fade(to, dur = 1) { g.fadeTarget = to; g.fadeSpeed = 1 / Math.max(.01, dur); return S.until(() => Math.abs(g.fadeV - to) < .01); }
 g.fade = fade;
 g.nearestEnemy = (p, r) => { let best = null, bd = r; for (const e of g.enemies) { if (e.dead || e.state === 'spawn' || e.noAim || e.hidden) continue; const d = Math.hypot(e.pos.x - p.x, e.pos.z - p.z); if (d < bd) { bd = d; best = e; } } return best; }; // noAim: a calm colossus is never auto-aimed (knights.js)
@@ -1701,6 +1706,7 @@ function loop() {
   if (g.cutscene && (ui.mapOpen || ui.invOpen)) { if (ui.mapOpen) closeMap(); if (ui.invOpen) closeInv(); } // a scene (or her fall) starting under them puts them away
   { const now = performance.now(); if (g.state === 'play' && g.ptLast) g.playTime = (g.playTime || 0) + Math.min(1, (now - g.ptLast) / 1000); g.ptLast = now; } // v31b: the slot's play time (real time; not while paused)
   if (g.levelUpFx?.active) dt *= LEVEL_SLOW; // the level-up beat (see giveExp): only while her level-up animation plays; the online layer took its real dt above (g.rtFrame)
+  if (slowT > 0 && !(stopT > 0)) { slowT -= dt; dt *= slowK; } // (Roy 06.12, campaign: g.slowmo, the finisher's beat)
   if (stopT > 0) { stopT -= dt; dt *= .16; } // (round 24: a hit-stop is a slow beat, not a dead freeze: .05 read as a stutter)
   combatTick(dt); dt *= g.timeK; // left Ctrl: x1.5 out of a fight
   g.time += dt;
@@ -3415,6 +3421,7 @@ async function startGame(sv) {
   // old ones turn into their successors as she loads (rpg.js setCampRemap). Never online.
   if (!isOnline()) setCampGrowth(true); // Roy 27.11 (item 13, campaign only): more strength with every level (rpg.js CAMP_GROWTH)
   if (!isOnline()) ui.setNoLevels?.(true); // Roy 05.12 (campaign only): no level, EXP bar or level-up shown (ui.js; her power follows the chapter: campttk.js)
+  if (!isOnline()) installCampHit(g); // Roy 06.12 (campaign only): red blink, stagger, knockback by the blow, hit-stop, sparks (camphit.js)
   if (!isOnline()) installCampTtk(g); // Roy 04.12 (campaign only): monsters' HP for 5-7 blows, bosses' for 5-10 / 20 minutes, the chapters' level floor (campttk.js)
   if (!isOnline()) { setCampNoMana(true); await installCampSta(g); ui.setCampSta?.(true); } // Roy 03.12 (campaign only): stamina instead of mana, no mana potions (campsta.js, rpg.js)
   if (!isOnline()) { try { (await import('./campweapons.js')).installCampWeapons(); } catch (e) { console.warn('campweapons', e); } } // Roy 27.11 (item 11, campaign only): the story's weapons, each a step over the last
