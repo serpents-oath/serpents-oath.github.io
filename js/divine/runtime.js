@@ -32,6 +32,7 @@ import { SKILLS, EXTRA_ICONS } from '../weapons.js';
 import { addCast, sfx, castSkill } from '../skills.js';
 import { bless } from '../skillbook.js';
 import { t } from '../i18n.js';
+import { CP_ICONS } from './icons.js';
 import { QUESTS } from '../quests.js';
 import * as campSta from '../campsta.js';
 import { BY, SKILLS_CP, isCP, STARTER, BASE, OVERLAY, MARK_OF, MARK_NAME, EL_LOOK, BOSS_MOVE, REWARDS, LAST_CH } from './registry.js';
@@ -43,7 +44,7 @@ const L = (he, en) => ({ he, en });
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const PI = Math.PI;
 export const MARK_T = 6, REACT_ICD = 6, REACT_BONUS = .12, BONUS_CAP = .35;
-const ICON = (id) => 'assets/skills/divine/' + id.toLowerCase() + '.png';
+const ICON = (id) => CP_ICONS[id.toLowerCase()] || ''; // (the icons travel in the code: the release ships no loose images, tools/divine_icons.py)
 
 // ---------------------------------------------------------------- the old rewards' replacements (campaign only)
 // story gifts of chapters 1-4 (story.js / isle.js learnSkill ids) and the quests that gave a skill or an ultimate
