@@ -3,6 +3,10 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-12-06 — Campaign temple texts say draughts only (Roy 06.12; branch `templetext`; CAMPAIGN ONLY)
+- **Asked (Roy 06.12):** "In the campaign write that it is truly potions. ONLINE stays as it is."
+- **Done:** the door label and prompt, the trade-sign line, the acolyte's line and the shop title say draughts only in the campaign (`isOnline()` picks the old text online). Files: `js/poi.js`, `js/shops.js`.
+
 ## 2026-12-06 — First skill at the start, no temple; K window in the online window's look (Roy 06.12; branch `firstskill`; CAMPAIGN ONLY)
 - **Asked (Roy 06.12):** "No need to go through the temple to buy a skill: the first skill comes before the first chapter, or right from the
   start"; "K should open our skills, and that window should look in the game's design language, very like the ONLINE skills window."
