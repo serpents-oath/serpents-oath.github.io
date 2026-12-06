@@ -191,7 +191,7 @@ async function camp(q, label) {
     // Roy 06.12: the pick is mandatory (no Later button, Esc does not close it); a click marks a card, Confirm stays off until one is marked
     o.noLater = !el.querySelector('.later') && !/Later|אחר כך/.test(el.textContent); o.noGateLine = !/Before chapter|לפני פרק/.test(el.textContent);
     o.goOff = el.querySelector('.go').disabled;
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true })); await new Promise((r) => setTimeout(r, 150));
+    (document.activeElement || document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true })); await new Promise((r) => setTimeout(r, 150)); // (from the focused element, as a real key: one sent to the window itself reaches its listeners in the order they were added)
     o.escStays = !!document.querySelector('#dpdraft') && !document.querySelector('#pause:not(.hidden) .ptab');
     el.querySelectorAll('.dpcard')[0].click(); await new Promise((r) => setTimeout(r, 50));
     o.clickMarks = el.querySelectorAll('.dpcard')[0].classList.contains('on') && !el.querySelector('.go').disabled && !!document.querySelector('#dpdraft') && !D.gates[gate].pick;
