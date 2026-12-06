@@ -3,6 +3,16 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-12-06 — Campaign difficulty picker restyle (Roy 06.12; branch `diffui`; campaign only)
+- `js/home.js` + `style.css` (the `#title.home .d*` block): the four tier cards now use the game's window language (the Divine Paths draft cards:
+  `--gw-plate` plate, gold hairline, gold title, the marked card lit gold with a check, the quiet Back button, the gold Choose button); the tier colour
+  stays on the icon well, name and numbers. One icon per tier: the DEMIGOD Greek-key corner and the TITAN ember dots (`::after` trims) and the
+  coloured edge strip are gone. The per-tier multiplier breakdown is collapsed behind a small chevron (`.dmore`, new text `dMore` "Details";
+  Enter / Space / click; Tab reaches it, arrows still walk the cards).
+- A click on a card only flips `.sel` / `aria-pressed` and the Choose button in place (`pickDiff`): no `render()`, so no rebuild, no flash, no
+  `homedrawer` fade replay (also not on the confirm step), no scroll reset. Texts, tiers, saving and the flow are unchanged; Hebrew lines RTL, layout not mirrored.
+- Checked with headless shots (he), DOM node identity across a pick; `tests/difficulty.mjs`, `tests/pick.mjs master..diffui`.
+
 ## 2026-12-06 — G2 corner smoothing (Roy 06.12; branch `g2corners`; campaign and online)
 - Every existing rounded-rectangle corner in the UI (windows, panels, buttons, cards, tooltips, slots, HUD) gets a gentle continuous-curvature
   profile: one block at the end of `style.css`, `* { corner-shape: superellipse(1.3) }` (Chromium 139+, so also the launcher's Electron 43; an

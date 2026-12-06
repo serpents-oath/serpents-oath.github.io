@@ -55,6 +55,7 @@ const S = {
   // Roy 03.12: the difficulty selector and the save card's tier
   dTitle: ['בחרו את הקושי שלכם', 'Choose your difficulty'],
   dSubNew: ['באיזו רמה תיפתח האגדה? אפשר להחליף כרטיס עד שמאשרים.', 'How hard will the legend be? Switch cards freely until you confirm.'],
+  dMore: ['פרטים', 'Details'],
   dChoose: ['לבחור', 'Choose'], dPick: ['בחרו כרטיס', 'Pick a card'], dRec: ['מומלץ', 'Recommended'], dSel: ['נבחר', 'Selected'],
   dBeginQ: ['להתחיל את המסע ברמת', 'Begin your journey on'], dContQ: ['להמשיך את המסע ברמת', 'Continue your journey on'],
   dCannot: ['אי אפשר לשנות את הקושי לשמירה הזאת.', 'Difficulty cannot be changed for this save.'],
@@ -167,6 +168,7 @@ export const ICONS = {
   flame: ['....#....', '...##....', '...###.#.', '..#####..', '.#######.', '.###.###.', '.##...##.', '.###.###.', '..#####..'],
   chains: ['....###..', '...###...', '..###....', '.######..', '...###...', '..##.....', '.##......', '.#.......', '#........'],
   lock: ['..#####..', '.#.....#.', '.#.....#.', '#########', '#########', '####.####', '####.####', '#########', '#########'],
+  chev: ['.........', '.........', '.##...##.', '..##.##..', '...###...', '....#....', '.........', '.........', '.........'],
   warn: ['....#....', '...###...', '...#.#...', '..##.##..', '..#.#.#..', '.##.#.##.', '.#.....#.', '##..#..##', '#########'],
 };
 export function icon(name, px = 2) {
@@ -295,18 +297,29 @@ export function createHome(root, opts) {
       [tx('dBossRate'), x2(m.rate)], [tx('dBossRec'), x2(m.rec)], [tx('dMech'), mechTx(D)]];
     return `<button type="button" class="dcard${sel === D.id ? ' sel' : ''}" data-a="dpick" data-tier="${D.id}" aria-pressed="${sel === D.id}" style="--ta:${D.accent};--ti:${D.ink};--tt:${D.trim}"
       aria-label="${esc(`${D.name}, ${D.label}. ${t3(D.tag)} ${t3(D.desc)}`)}">
-      <span class="dstrip"></span><span class="dtop"><i class="dmotif">${icon(D.motif, 6)}</i>${D.recommended ? `<span class="drec">${tx('dRec')}</span>` : ''}</span>
+      <span class="dtop"><i class="dmotif">${icon(D.motif, 5)}</i>${D.recommended ? `<span class="drec">${tx('dRec')}</span>` : ''}</span>
       <b class="dname">${D.name}</b><span class="dfam">${D.label}</span><span class="dtag dt">${esc(t3(D.tag))}</span>
       <span class="ddesc dt">${esc(t3(D.desc))}</span>
+      <span class="dmore" role="button" tabindex="0" aria-expanded="false" aria-label="${tx('dMore')}" title="${tx('dMore')}">${icon('chev', 2)}</span>
       <span class="dcmp">${rows.map(([k, v]) => `<span class="dr"><span class="dk dt">${k}</span><span class="dv num">${v}</span></span>`).join('')}</span>
       <span class="dwarn dt">${icon('lock', 1)}${esc(t3(WARNING))}</span></button>`;
   };
+  const goTxt = (D) => (D ? `${tx('dChoose')} <b>${D.name}</b>` : tx('dPick'));
+  // a pick only moves the selection state in place (no render: the window is not rebuilt, nothing flashes, nothing scrolls)
+  function pickDiff(id) {
+    st.dc.sel = id; const D = TIERS[id];
+    for (const c of scene.querySelectorAll('.dcard')) { const on = c.dataset.tier === id; c.classList.toggle('sel', on); c.setAttribute('aria-pressed', on); }
+    const go = scene.querySelector('.dgo'); if (!go) return;
+    go.disabled = false; go.style.setProperty('--ta', D.accent); go.style.setProperty('--ti', D.ink); go.innerHTML = goTxt(D);
+  }
+  function toggleMore(c) { const on = !c.classList.contains('open'); c.classList.toggle('open', on); c.querySelector('.dmore')?.setAttribute('aria-expanded', on); }
   function diffHTML() {
     const d = st.dc, D = d.sel ? TIERS[d.sel] : null, legacy = d.kind === 'legacy';
-    let out = `<div class="dscreen" role="dialog" aria-label="${tx('dTitle')}"><div class="dhead"><h2>${tx('dTitle')}</h2><p class="dt">${esc(legacy ? t3(LEGACY_COPY) : tx('dSubNew'))}</p></div>
+    let out = `<div class="dscreen${d.seen ? ' still' : ''}" role="dialog" aria-label="${tx('dTitle')}"><div class="dhead"><h2>${tx('dTitle')}</h2><p class="dt">${esc(legacy ? t3(LEGACY_COPY) : tx('dSubNew'))}</p></div>
       <div class="dcards">${TIER_IDS.map((id) => diffCard(TIERS[id], d.sel)).join('')}</div>
       <div class="dfoot2"><button type="button" class="bk" data-a="dback">${icon('back')}<kbd>Esc</kbd>${tx('back')}</button>
-        <button type="button" class="dgo"${D ? '' : ' disabled'} data-a="dgo"${D ? ` style="--ta:${D.accent};--ti:${D.ink}"` : ''}>${D ? `${tx('dChoose')} <b>${D.name}</b>` : tx('dPick')}</button></div></div>`;
+        <button type="button" class="dgo"${D ? '' : ' disabled'} data-a="dgo"${D ? ` style="--ta:${D.accent};--ti:${D.ink}"` : ''}>${goTxt(D)}</button></div></div>`;
+    d.seen = true;
     if (st.screen === 'diffok' && D) {
       out += `<div class="dim"></div><div class="modal dmodal" role="alertdialog" aria-modal="true" aria-labelledby="dconf-t" aria-describedby="dconf-d" style="--ta:${D.accent};--ti:${D.ink}">
         <div class="top">${icon('lock')}${tx('dLocked')}</div><div class="bd"><h3 id="dconf-t" class="dt">${tx(legacy ? 'dContQ' : 'dBeginQ')} <span class="dn">${D.name}</span>?</h3>
@@ -488,7 +501,7 @@ export function createHome(root, opts) {
     if (a === 'terms') { opts.sfx?.('ui'); const f = scene.querySelector('form.login.fin'); if (f) st.on.fin = finRead(f); st.on.terms = !st.on.terms; render(); return focusAt(scene.querySelector(st.on.terms ? '.oterms' : '[data-a=terms]')); }
     opts.sfx?.('ui');
     if (a === 'continue') return go('continue', '.row');
-    if (a === 'dpick') { st.dc.sel = b.dataset.tier; render(); return focusAt(scene.querySelector(`.dcard[data-tier=${st.dc.sel}]`)); } // (a preview only: nothing is written)
+    if (a === 'dpick') { pickDiff(b.dataset.tier); return focusAt(b); } // (a preview only: nothing is written)
     if (a === 'dgo') { if (!st.dc.sel) return; st.dc.err = false; return go('diffok', '.mb.keep'); }
     if (a === 'dback') return back();
     if (a === 'dno') return go('diff', `.dcard[data-tier=${st.dc.sel}]`);
@@ -539,7 +552,7 @@ export function createHome(root, opts) {
   function finish(fn) { removeEventListener('keydown', onKey, true); removeEventListener('keyup', onKeyUp, true); removeEventListener('pointerup', holdStop); removeEventListener('resize', fit); el.remove(); fn(); }
   scene.addEventListener('submit', (e) => { e.preventDefault(); submit(); });
   scene.addEventListener('input', (e) => { e.target.closest('.fld')?.classList.remove('bad'); });
-  scene.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b || !scene.contains(b)) return; act(b.dataset.a, b); });
+  scene.addEventListener('click', (e) => { const mo = e.target.closest('.dmore'); if (mo && scene.contains(mo)) { e.preventDefault(); e.stopPropagation(); return toggleMore(mo.closest('.dcard')); } const b = e.target.closest('button'); if (!b || !scene.contains(b)) return; act(b.dataset.a, b); });
 
   function onKey(e) {
     if (!el.isConnected || st.screen === 'loading') return;
@@ -554,6 +567,7 @@ export function createHome(root, opts) {
       else if (k === 'Escape') { e.preventDefault(); e.target.blur(); focusAt(scene.querySelector('[data-a=login]')); }
       return;
     }
+    if ((k === 'Enter' || k === ' ') && document.activeElement?.classList?.contains('dmore')) { e.preventDefault(); e.stopPropagation(); if (!e.repeat) toggleMore(document.activeElement.closest('.dcard')); return; }
     let n = null;
     if (st.screen === 'confirm' || st.screen === 'diffok') { if (k === 'ArrowRight' || k === 'ArrowLeft' || k === 'Tab') n = i < 0 ? 0 : 1 - i; }
     else if (st.screen === 'diff') { if (k === 'ArrowRight' || k === 'ArrowDown') n = i + 1; else if (k === 'ArrowLeft' || k === 'ArrowUp') n = i - 1; } // (the four cards, then Choose, then Back)
