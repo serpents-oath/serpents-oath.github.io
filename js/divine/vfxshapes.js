@@ -50,7 +50,8 @@ function motes(el, kind, x, y, z, n, spread) {
 }
 // the weapon trail's look per element (fx.js trail: the band on her blade's real path)
 const LOOK = {}; for (const k in EL) LOOK[k] = { wide: EL[k].c, edge: EL[k].hot, scale: 1, life: 1.5 };
-export function swing(p, s, combo = 0) { try { VX.game()?.cfx?.trail?.(_v.set(p.pos.x, p.pos.y, p.pos.z), combo, LOOK[s.el] || LOOK.neutral, null); } catch { /* cosmetic */ } }
+const TRAIL = !(typeof location !== 'undefined' && /[?&]cptrail=0\b/.test(location.search)); // (?cptrail=0: no blade trail on a cast, to compare draws)
+export function swing(p, s, combo = 0) { if (!TRAIL) return; try { VX.game()?.cfx?.trail?.(_v.set(p.pos.x, p.pos.y, p.pos.z), combo, LOOK[s.el] || LOOK.neutral, null); } catch { /* cosmetic */ } }
 
 // ---------------------------------------------------------------- shared building blocks
 // a shock on the ground: a wide band in the element's colour, its bright leading rim, a quick pale flash under it
