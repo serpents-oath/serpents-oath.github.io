@@ -25,6 +25,7 @@ import { BY, EL_NAME, EL_LOOK, ROLE_NAME, MARK_NAME, BASE, OVERLAY, OVERLAY_CH, 
 import * as ST from './state.js';
 import { CP_ICONS } from './icons.js';
 import { CP_ART } from './art.js';
+import { cpArtSvg } from './art_svg.js';
 import { cardSfx } from './cardsfx.js';
 import { cardCss, ultOf, defsHtml, frontSvg, backHtml, fanHtml, sparkHtml } from './cards.js';
 
@@ -166,7 +167,7 @@ function cardHtml(D, gate, offer, s, i) {
   const E = EL_LOOK[s.el], debug = /[?&]cpid=1/.test(location.search), seen = (D.exp[s.id] || 0) > 1, w = worksWith(D, s), ult = ultOf(s);
   const stat = (k, v) => `<span><span dir="auto">${tx(TXT[k])}</span><b dir="ltr">${esc(v)}</b></span>`; // (label over value)
   const lit = (o) => tx(o).replace(/\+?\d+(?:[.,]\d+)?%?/g, '<b class="dpnum">$&</b>'); // (the numbers of a text, lit in the element's colour)
-  const sec = t(TXT.sec), m = t(TXT.m), art = CP_ART[s.id.toLowerCase()] || '';
+  const sec = t(TXT.sec), m = t(TXT.m), art = cpArtSvg(s.id) || CP_ART[s.id.toLowerCase()] || ''; // (Roy 06.12: the hand-drawn emblem first, art_svg.js)
   let lock = '';
   if (gate >= OVERLAY_CH && !D.aff && OVERLAY.includes(s.el)) { const other = OVERLAY.find((x) => x !== s.el); lock = `<p class="dpwarn" dir="auto">${esc(fmt(TXT.lock, { a: t(EL_NAME[s.el]), b: t(EL_NAME[other]) }))}</p>`; }
   // (Roy 06.12, the reference's card; cards.js draws it, the texts sit over the drawing) from the top: the round window (the skill's
