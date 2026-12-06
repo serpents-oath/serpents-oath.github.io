@@ -3,6 +3,17 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-12-06 — Difficulty picker, second pass: free-standing tiers, Choose inside the tier (Roy 06.12; branch `diffui2`; CAMPAIGN ONLY)
+- **Asked (Roy):** the difficulty window "needs to be designed better"; the confirm button INSIDE the window, shown only after a pick, more designed and
+  flowy; no frames, floating like the skills selection over a nice blur.
+- **Done (`js/home.js` diffCard/pickDiff/diffHTML, `style.css` `.dscreen`..`.dgo`):** plates, borders and the check badge removed; the four tiers float over
+  the home scene dimmed (rgba(16,8,20,.5)) and blurred (backdrop-filter 5px, the Divine Paths draft's pattern); tier colour gives the soft light pool behind
+  a tier, the big bare icon and its glow; hover lifts, the pick lifts + glows and dims the other three; staggered rise-in once; details still behind the small
+  arrow. The Choose button (`.dgo`, same class and `data-a`) no longer sits in the footer: it does not exist until a pick, then one `.dgo` is moved into the
+  picked tier's `.dact` room (reserved, so no jump) with a rise-in, tier-coloured pill. Back (Esc) is a quiet text button. Each tier is now `.dslot` holding
+  the `.dcard` button and the `.dact`. No re-render on a pick. Texts and Hebrew RTL lines unchanged; layout not mirrored.
+- **Verification:** headless screenshots (he) nothing / picked / details; tests/difficulty.mjs, v31b_home, loadfade, save_ambiguous (see commit).
+
 ## 2026-12-06 — First skill at the start, no temple; K window in the online window's look (Roy 06.12; branch `firstskill`; CAMPAIGN ONLY)
 - **Asked (Roy 06.12):** "No need to go through the temple to buy a skill: the first skill comes before the first chapter, or right from the
   start"; "K should open our skills, and that window should look in the game's design language, very like the ONLINE skills window."

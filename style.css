@@ -1520,53 +1520,73 @@ html[lang="he"] #title.home .modal .top { letter-spacing: 0; font: 700 18px/1 va
 #title.home [data-screen="diff"] .rail, #title.home [data-screen="diffok"] .rail { opacity: 0; transform: translateX(-30px); pointer-events: none; }
 #title.home [data-screen="diff"] .head, #title.home [data-screen="diffok"] .head { opacity: 0; }
 html[lang="he"] #title.home .dt { direction: rtl; text-align: right; } /* text lines only: the layout is never mirrored */
-#title.home .dscreen { position: absolute; inset: 0; display: grid; grid-template-rows: auto 1fr auto; gap: 14px; padding: 22px 56px 20px; direction: ltr; animation: homedrawer .28s ease-out;
-  background: linear-gradient(180deg, rgba(5, 6, 18, .93), rgba(8, 11, 30, .97)); }
+/* Roy 06.12 (second pass): no plates or frames; the four tiers float over the home scene, dimmed and lightly blurred (the Divine Paths draft's look:
+   rgba(16,8,20,.4) + blur(3px)); the tier colour gives a soft light, the icon and the glow; the Choose button rises inside the picked tier */
+#title.home .dscreen { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 22px; padding: 24px 56px 20px; direction: ltr; overflow-y: auto;
+  animation: dfade .35s ease-out; background: rgba(16, 8, 20, .5); -webkit-backdrop-filter: blur(5px); backdrop-filter: blur(5px); }
 #title.home .dscreen.still { animation: none; }
+@keyframes dfade { from { opacity: 0; } }
+@keyframes dsrise { from { opacity: 0; transform: translateY(18px); } }
+@keyframes dgorise { from { opacity: 0; transform: translateY(14px) scale(.94); } }
 #title.home .dhead { display: block; text-align: center; }
-#title.home .dhead h2 { margin: 0 0 8px; font: var(--gw-title); font-size: 36px; color: var(--gw-title-c); letter-spacing: .05em; text-shadow: var(--gw-title-sh); }
+#title.home .dhead h2 { margin: 0 0 8px; font: var(--gw-title); font-size: 36px; color: var(--gw-title-c); letter-spacing: .05em; text-shadow: var(--outline), 0 3px 0 #000; }
 html[lang="he"] #title.home .dhead h2 { letter-spacing: 0; }
 html[lang="he"] #title.home .dhead p, html[lang="he"] #title.home .dcard .dt { text-align: center; }
-#title.home .dhead p { margin: 0; font: 600 16px/1.3 var(--font-body); color: var(--gw-text-2); }
-#title.home .dcards { display: grid; grid-template-columns: repeat(4, 1fr); grid-template-rows: minmax(0, 1fr); gap: 18px; min-height: 0; }
-/* the game's window language (the Divine Paths draft cards): a dark plum plate with its gold hairline; the marked card lights up gold */
-#title.home .dcard { position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 0; padding: 20px 16px 14px; border: 0; border-radius: var(--gw-rad); text-align: center; color: var(--gw-text);
-  overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; background: var(--gw-plate); box-shadow: var(--gw-win); cursor: var(--cur-hand, pointer); transition: box-shadow .14s, background .14s; }
-#title.home .dcard:hover { box-shadow: 0 0 0 2px var(--gw-edge), inset 0 0 0 1px var(--gw-gold-soft), var(--gw-lit), var(--gw-drop); }
-#title.home .dcard.sel { background: linear-gradient(180deg, #3a2a22, #1f1419); box-shadow: 0 0 0 2px var(--gw-edge), inset 0 0 0 2px var(--gold), 0 0 26px rgba(246, 214, 122, .35), var(--gw-drop); }
-#title.home .dcard.sel::after { content: "\2714"; position: absolute; top: 10px; inset-inline-start: 10px; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 50%; font: 700 13px/1 var(--font-body); color: #1a0f17; background: var(--gw-gold-bg); box-shadow: var(--gw-gold-ring); }
-#title.home .dcard.focus { box-shadow: var(--gw-frame), var(--gw-drop), 0 0 0 4px var(--gw-gold-soft); }
-#title.home .dcard.sel.focus { box-shadow: 0 0 0 2px var(--gw-edge), inset 0 0 0 2px var(--gold), 0 0 0 4px var(--gw-gold-soft), var(--gw-drop); }
+#title.home .dhead p { margin: 0; font: 600 16px/1.3 var(--font-body); color: var(--gw-text-hi); text-shadow: var(--outline); }
+#title.home .dcards { display: grid; grid-template-columns: repeat(4, minmax(0, 270px)); gap: 34px; align-items: stretch; justify-content: center; }
+#title.home .dslot { display: flex; flex-direction: column; align-items: stretch; min-width: 0; }
+#title.home .dscreen:not(.still) .dslot { animation: dsrise .6s cubic-bezier(.2, .7, .2, 1) backwards; }
+#title.home .dscreen:not(.still) .dslot:nth-child(2) { animation-delay: .09s; } #title.home .dscreen:not(.still) .dslot:nth-child(3) { animation-delay: .18s; } #title.home .dscreen:not(.still) .dslot:nth-child(4) { animation-delay: .27s; }
+/* a free-standing tier: no plate, no border; a soft pool of the tier's light behind it that swells on hover and when picked */
+#title.home .dcard { position: relative; isolation: isolate; display: flex; flex-direction: column; align-items: center; flex: 1; gap: 8px; min-width: 0; padding: 22px 14px 10px; border: 0; border-radius: 28px; text-align: center; color: var(--gw-text);
+  background: none; box-shadow: none; cursor: var(--cur-hand, pointer); transition: transform .35s cubic-bezier(.2, .7, .2, 1), opacity .35s; }
+#title.home .dcard::before { content: ""; position: absolute; inset: -40px -40px -20px; z-index: -1; opacity: 0; transition: opacity .4s;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--ta) 26%, transparent), transparent); }
+#title.home .dcard:hover::before, #title.home .dcard.focus::before { opacity: .55; }
+#title.home .dcard.sel::before { opacity: 1; }
+#title.home .dcard:hover { transform: translateY(-3px); }
+#title.home .dcard.sel { transform: translateY(-8px); }
+#title.home .dscreen.has .dcard:not(.sel):not(:hover):not(.focus) { opacity: .62; }
+#title.home .dcard:focus { outline: none; }
 #title.home .dtop { position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; }
-#title.home .dmotif { display: grid; place-items: center; width: 84px; height: 84px; border-radius: var(--gw-rad-md); color: var(--ta); line-height: 0; background: var(--gw-well);
-  box-shadow: inset 0 0 0 2px var(--ta), 0 0 0 1px var(--gw-edge), 0 0 16px color-mix(in srgb, var(--ta) 30%, transparent); }
-#title.home .dcard.sel .dmotif { box-shadow: inset 0 0 0 2px var(--ta), 0 0 0 1px var(--gw-edge), 0 0 24px var(--ta); }
-#title.home .dmotif .ic { width: 45px; height: 45px; }
-#title.home .drec { padding: 4px 8px 3px; border-radius: var(--gw-rad-chip); font: 700 11px/1 "Silkscreen", monospace; letter-spacing: .08em; text-transform: uppercase; color: var(--gold); background: var(--gw-quiet); box-shadow: var(--gw-quiet-ring); }
+#title.home .dmotif { display: grid; place-items: center; width: 96px; height: 96px; color: var(--ta); line-height: 0; transition: filter .4s, transform .4s cubic-bezier(.2, .7, .2, 1);
+  filter: drop-shadow(0 0 10px color-mix(in srgb, var(--ta) 45%, transparent)) drop-shadow(0 3px 0 rgba(10, 6, 14, .7)); }
+#title.home .dcard:hover .dmotif { transform: scale(1.06); }
+#title.home .dcard.sel .dmotif { transform: scale(1.12); filter: drop-shadow(0 0 22px var(--ta)) drop-shadow(0 0 6px var(--ta)) drop-shadow(0 3px 0 rgba(10, 6, 14, .7)); }
+#title.home .dmotif .ic { width: 62px; height: 62px; }
+#title.home .drec { padding: 4px 10px 3px; border-radius: 999px; font: 700 11px/1 "Silkscreen", monospace; letter-spacing: .08em; text-transform: uppercase; color: var(--gold); background: rgba(16, 8, 20, .55); box-shadow: inset 0 0 0 1px var(--gw-gold-soft); }
 html[lang="he"] #title.home .drec { font: 700 12px/1 var(--font-body); letter-spacing: 0; }
-#title.home .dname { display: block; font: 700 26px/1 var(--font-title); letter-spacing: .03em; color: var(--ti); text-shadow: 0 3px 0 rgba(10, 6, 14, .7); }
-#title.home .dfam { display: block; font: 700 12px/1 "Silkscreen", monospace; letter-spacing: .16em; color: var(--gw-text-3); }
-#title.home .dtag { display: block; margin-top: 2px; font: 600 15px/1.25 var(--font-body); color: var(--gw-text-hi); }
-#title.home .ddesc { display: block; min-height: 0; font: 500 12.5px/1.4 var(--font-body); color: var(--gw-text-2); }
-#title.home .dmore { display: grid; place-items: center; width: 30px; height: 22px; margin-top: auto; border-radius: var(--gw-rad-chip); color: var(--gw-text-3); opacity: .7; cursor: var(--cur-hand, pointer); transition: opacity .14s; }
+#title.home .dname { display: block; font: 700 28px/1 var(--font-title); letter-spacing: .04em; color: var(--ti); text-shadow: var(--outline), 0 3px 0 rgba(10, 6, 14, .7); }
+#title.home .dfam { display: block; font: 700 12px/1 "Silkscreen", monospace; letter-spacing: .16em; color: var(--gw-text-2); text-shadow: var(--outline); }
+#title.home .dtag { display: block; margin-top: 6px; font: 600 15px/1.25 var(--font-body); color: var(--gw-text-hi); text-shadow: var(--outline); }
+#title.home .ddesc { display: block; min-height: 0; font: 500 12.5px/1.45 var(--font-body); color: var(--gw-text); text-shadow: var(--outline); }
+#title.home .dmore { display: grid; place-items: center; width: 34px; height: 24px; margin-top: auto; border-radius: 999px; color: var(--gw-text-2); opacity: .75; cursor: var(--cur-hand, pointer); transition: opacity .2s, color .2s; }
 #title.home .dmore:hover, #title.home .dmore:focus-visible { opacity: 1; color: var(--gold); outline: none; }
-#title.home .dmore .ic { width: 14px; height: 14px; transition: transform .16s; }
+#title.home .dmore .ic { width: 14px; height: 14px; transition: transform .3s; }
 #title.home .dcard.open .dmore .ic { transform: rotate(180deg); }
 #title.home .dcmp { display: none; align-self: stretch; gap: 3px; padding-top: 8px; border-top: 1px solid var(--gw-gold-faint); }
-#title.home .dcard.open .dcmp { display: grid; }
-#title.home .dr { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font: 500 12px/1.25 var(--font-body); color: var(--gw-text-3); }
+#title.home .dcard.open .dcmp { display: grid; animation: dsrise .3s ease-out; }
+#title.home .dr { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font: 500 12px/1.25 var(--font-body); color: var(--gw-text-2); text-shadow: var(--outline); }
 #title.home .dv { font-weight: 700; color: var(--gw-text-hi); text-align: right; white-space: nowrap; }
 #title.home .dr:last-child { align-items: flex-start; }
 #title.home .dr:last-child .dv { white-space: normal; direction: ltr; }
-#title.home .dwarn { display: flex; align-items: flex-start; gap: 6px; align-self: stretch; padding-top: 6px; font: 500 11px/1.25 var(--font-body); color: var(--gw-text-3); opacity: .8; }
+#title.home .dwarn { display: flex; align-items: flex-start; gap: 6px; align-self: stretch; padding-top: 6px; font: 500 11px/1.25 var(--font-body); color: var(--gw-text-2); opacity: .75; text-shadow: var(--outline); }
 #title.home .dwarn .ic { flex: none; width: 9px; height: 9px; margin-top: 2px; }
-#title.home .dfoot2 { display: flex; align-items: center; justify-content: space-between; }
-#title.home .dfoot2 .bk { display: inline-flex; align-items: center; gap: 10px; padding: 12px 18px; border-radius: var(--gw-rad-btn); font: 600 17px/1 var(--font-body); color: var(--gw-text-2); background: var(--gw-quiet); box-shadow: var(--gw-quiet-ring); }
+/* the Choose button's room (kept even while empty, so nothing jumps when a tier is picked) */
+#title.home .dact { display: flex; align-items: flex-start; justify-content: center; align-self: stretch; min-height: 74px; padding-top: 12px; }
+#title.home .dgo { position: relative; max-width: 100%; height: 54px; padding: 0 30px; border: 0; border-radius: 999px; font: 700 20px/1 var(--font-title); white-space: nowrap; color: var(--ti); cursor: var(--cur-hand, pointer);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--ta) 48%, #120a14), color-mix(in srgb, var(--ta) 22%, #120a14)); text-shadow: 0 2px 0 rgba(10, 6, 14, .7);
+  box-shadow: inset 0 0 0 2px var(--ta), 0 0 26px color-mix(in srgb, var(--ta) 55%, transparent), 0 8px 18px rgba(0, 0, 0, .45); animation: dgorise .45s cubic-bezier(.2, .8, .25, 1.1) backwards; transition: transform .2s, box-shadow .25s; }
+#title.home .dgo b { font-weight: 700; letter-spacing: .04em; color: #fff; }
+#title.home .dgo:hover, #title.home .dgo.focus { transform: translateY(-2px) scale(1.03); box-shadow: inset 0 0 0 2px var(--ta), 0 0 38px var(--ta), 0 10px 20px rgba(0, 0, 0, .5); }
+#title.home .dgo.focus { outline: 2px solid var(--gw-gold-soft); outline-offset: 4px; }
+/* Back: a quiet text button */
+#title.home .dfoot2 { display: flex; align-items: center; justify-content: center; }
+#title.home .dfoot2 .bk { display: inline-flex; align-items: center; gap: 10px; padding: 8px 16px; border: 0; border-radius: 999px; font: 600 16px/1 var(--font-body); color: var(--gw-text-2); background: none; box-shadow: none; text-shadow: var(--outline); transition: color .2s, opacity .2s; opacity: .8; }
+#title.home .dfoot2 .bk:hover, #title.home .dfoot2 .bk.focus { color: var(--gw-text-hi); opacity: 1; }
+#title.home .dfoot2 .bk.focus { box-shadow: 0 0 0 2px var(--gw-gold-soft); }
+#title.home .dfoot2 .bk kbd { opacity: .7; }
 html[dir="ltr"] #title.home .dfoot2 .bk .ic { transform: scaleX(-1); }
-#title.home .dgo { height: 58px; padding: 0 32px; border-radius: var(--gw-rad-btn); font: 700 22px/1 var(--font-title); color: #1a0f17; background: var(--gw-gold-bg); box-shadow: var(--gw-gold-ring); }
-#title.home .dgo b { font-weight: 700; letter-spacing: .04em; }
-#title.home .dgo[disabled] { color: var(--gw-text-3); background: var(--gw-quiet); box-shadow: var(--gw-quiet-ring); cursor: default; }
-#title.home .dgo.focus { box-shadow: var(--gw-gold-ring), 0 0 0 4px var(--gw-gold-soft); }
 #title.home .dmodal .top { background: var(--ta); color: #0a0d1f; }
 #title.home .dmodal h3 .dn { color: var(--ti); }
 #title.home .dmodal .mb.yes { color: #0a0d1f; background: var(--ta); box-shadow: 0 0 0 3px #05061a; }
@@ -1588,7 +1608,7 @@ html[lang="he"] #title.home .dtier .dnm { font-family: var(--font-body); letter-
 #title.home .dtier.bad .dcrest, #title.home .dtier.bad .dnm { color: #f0907a; }
 #title.home .cont .dtier { margin-top: 6px; }
 #title.home .cont .dtier .dlk { display: none !important; }
-@media (prefers-reduced-motion: reduce) { #title.home .logo, #title.home .logo.art::after, #title.home .drawer, #title.home .dscreen { animation: none; } #title.home .rail, #title.home .head { transition: none; } }
+@media (prefers-reduced-motion: reduce) { #title.home .logo, #title.home .logo.art::after, #title.home .drawer, #title.home .dscreen, #title.home .dslot, #title.home .dgo { animation: none !important; } #title.home .rail, #title.home .head { transition: none; } }
 /* the settings window over the home screen (main.js togglePause, mode 'home') */
 #pause.homeset { background: rgba(8, 4, 10, .7); align-items: center; justify-content: center; padding: calc(12px + var(--saT)) 12px calc(12px + var(--saB)); } /* centred on the screen (Roy 26.10) */
 #pause.homeset .pfoot { grid-template-columns: 1fr; }
