@@ -8,6 +8,7 @@
 // saying it cannot be undone, and the delete button must be held for two seconds. Saves carry no letters (Roy).
 // Keys: arrows move, Enter / Space choose (hold to delete), Esc goes back; the mouse and touch work on everything.
 // ?hour=0..24 forces the hour (tests, screenshots).
+// Roy 06.12 (second pass): the tiers float free over a blurred, dimmed scene (no plates); the Choose button (.dgo) appears inside the picked tier only after a pick.
 // Roy 03.12 (campaign difficulty, campdiff.js): New Game and a save with no tier yet open the selector (four cards, then a confirm: BACK /
 // CONFIRM & BEGIN) before anything starts; every save card shows its tier (colour strip, crest, name, familiar label, a lock). The choice is
 // written by opts.chooseDifficulty (save.js) and only then does the game start. Online never shows any of it.
@@ -292,33 +293,38 @@ export function createHome(root, opts) {
   const isDiff = (s) => s === 'diff' || s === 'diffok';
   const mechTx = (D) => tx({ forgiving: 'mForgiving', core: 'mCore', advanced: 'mAdvanced', extreme: 'mExtreme' }[D.profile]);
   const x2 = (v) => '\u00d7' + (Math.round(v * 100) / 100).toFixed(2);
+  const goBtn = (D) => `<button type="button" class="dgo" data-a="dgo" style="--ta:${D.accent};--ti:${D.ink}">${goTxt(D)}</button>`;
   const diffCard = (D, sel) => {
     const m = D.mult, rows = [[tx('dEnemy'), x2(m.regIn)], [tx('dYours'), x2(m.out)], [tx('dBossHp'), x2(m.bossHp)], [tx('dBossDmg'), x2(m.bossIn)],
       [tx('dBossRate'), x2(m.rate)], [tx('dBossRec'), x2(m.rec)], [tx('dMech'), mechTx(D)]];
-    return `<button type="button" class="dcard${sel === D.id ? ' sel' : ''}" data-a="dpick" data-tier="${D.id}" aria-pressed="${sel === D.id}" style="--ta:${D.accent};--ti:${D.ink};--tt:${D.trim}"
+    return `<div class="dslot" data-tier="${D.id}"><button type="button" class="dcard${sel === D.id ? ' sel' : ''}" data-a="dpick" data-tier="${D.id}" aria-pressed="${sel === D.id}" style="--ta:${D.accent};--ti:${D.ink};--tt:${D.trim}"
       aria-label="${esc(`${D.name}, ${D.label}. ${t3(D.tag)} ${t3(D.desc)}`)}">
       <span class="dtop"><i class="dmotif">${icon(D.motif, 5)}</i>${D.recommended ? `<span class="drec">${tx('dRec')}</span>` : ''}</span>
       <b class="dname">${D.name}</b><span class="dfam">${D.label}</span><span class="dtag dt">${esc(t3(D.tag))}</span>
       <span class="ddesc dt">${esc(t3(D.desc))}</span>
       <span class="dmore" role="button" tabindex="0" aria-expanded="false" aria-label="${tx('dMore')}" title="${tx('dMore')}">${icon('chev', 2)}</span>
       <span class="dcmp">${rows.map(([k, v]) => `<span class="dr"><span class="dk dt">${k}</span><span class="dv num">${v}</span></span>`).join('')}</span>
-      <span class="dwarn dt">${icon('lock', 1)}${esc(t3(WARNING))}</span></button>`;
+      <span class="dwarn dt">${icon('lock', 1)}${esc(t3(WARNING))}</span></button>
+      <div class="dact">${sel === D.id ? goBtn(D) : ''}</div></div>`;
   };
-  const goTxt = (D) => (D ? `${tx('dChoose')} <b>${D.name}</b>` : tx('dPick'));
+  const goTxt = (D) => `${tx('dChoose')} <b>${D.name}</b>`;
   // a pick only moves the selection state in place (no render: the window is not rebuilt, nothing flashes, nothing scrolls)
   function pickDiff(id) {
     st.dc.sel = id; const D = TIERS[id];
+    scene.querySelector('.dscreen')?.classList.add('has');
     for (const c of scene.querySelectorAll('.dcard')) { const on = c.dataset.tier === id; c.classList.toggle('sel', on); c.setAttribute('aria-pressed', on); }
-    const go = scene.querySelector('.dgo'); if (!go) return;
-    go.disabled = false; go.style.setProperty('--ta', D.accent); go.style.setProperty('--ti', D.ink); go.innerHTML = goTxt(D);
+    // Roy 06.12: the Choose button lives INSIDE the picked tier's area (one .dgo, moved to the tier's slot, with a small rise-in)
+    const slot = scene.querySelector(`.dslot[data-tier="${id}"] .dact`); if (!slot) return;
+    let go = scene.querySelector('.dgo');
+    if (go && slot.contains(go)) { go.innerHTML = goTxt(D); return; }
+    go?.remove(); slot.innerHTML = goBtn(D);
   }
   function toggleMore(c) { const on = !c.classList.contains('open'); c.classList.toggle('open', on); c.querySelector('.dmore')?.setAttribute('aria-expanded', on); }
   function diffHTML() {
     const d = st.dc, D = d.sel ? TIERS[d.sel] : null, legacy = d.kind === 'legacy';
-    let out = `<div class="dscreen${d.seen ? ' still' : ''}" role="dialog" aria-label="${tx('dTitle')}"><div class="dhead"><h2>${tx('dTitle')}</h2><p class="dt">${esc(legacy ? t3(LEGACY_COPY) : tx('dSubNew'))}</p></div>
+    let out = `<div class="dscreen${d.seen ? ' still' : ''}${D ? ' has' : ''}" role="dialog" aria-label="${tx('dTitle')}"><div class="dhead"><h2>${tx('dTitle')}</h2><p class="dt">${esc(legacy ? t3(LEGACY_COPY) : tx('dSubNew'))}</p></div>
       <div class="dcards">${TIER_IDS.map((id) => diffCard(TIERS[id], d.sel)).join('')}</div>
-      <div class="dfoot2"><button type="button" class="bk" data-a="dback">${icon('back')}<kbd>Esc</kbd>${tx('back')}</button>
-        <button type="button" class="dgo"${D ? '' : ' disabled'} data-a="dgo"${D ? ` style="--ta:${D.accent};--ti:${D.ink}"` : ''}>${goTxt(D)}</button></div></div>`;
+      <div class="dfoot2"><button type="button" class="bk" data-a="dback">${icon('back')}<kbd>Esc</kbd>${tx('back')}</button></div></div>`;
     d.seen = true;
     if (st.screen === 'diffok' && D) {
       out += `<div class="dim"></div><div class="modal dmodal" role="alertdialog" aria-modal="true" aria-labelledby="dconf-t" aria-describedby="dconf-d" style="--ta:${D.accent};--ti:${D.ink}">
