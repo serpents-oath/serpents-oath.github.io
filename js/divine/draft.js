@@ -39,6 +39,7 @@ function style() {
   const s = document.createElement('style'); s.id = 'dpstyle';
   s.textContent = `
 #dpdraft{position:fixed;inset:0;z-index:90;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(16,8,20,.72);direction:ltr;pointer-events:auto;font-family:var(--font-body)}
+body:has(#dpdraft) #toast{top:auto;bottom:6%}/* (Roy 06.12: a toast never covers the draft's title: it drops under the cards) */
 #dpdraft h2{margin:0 0 4px;color:var(--gold);font-family:var(--font-title);text-shadow:var(--outline);font-size:26px}
 #dpdraft .dpsub{color:var(--parch);margin-bottom:12px;text-shadow:var(--outline)}
 #dpdraft .dprow{display:flex;gap:14px;align-items:stretch;justify-content:center;max-width:calc(100vw - 24px)}
