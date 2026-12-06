@@ -20,7 +20,7 @@
 // moving, drinking); basic blows = charsheet.js heroSheet dps (crits in) x weaponEdge x the tier's out; skills = the campaign
 // skills she has at her level (campv4data.js ROSTER, damaging ones), damage per cast = budget (BEU) x skillBase x power x k x
 // skillrules.js dmgMul x crits, cast at most once per cooldown while the uptime lasts, paid in stamina (campsta.js): the full pool
-// once, the fight regen, +1 a landed blow, minus one roll (attackfeel.js 22) every 6 s; the cheapest damage a stamina first.
+// once, the fight regen, +1 a landed blow, minus one roll (attackfeel.js rollCost: 22, the campaign 11 since Roy 06.12) every 6 s; the cheapest damage a stamina first.
 // Survival: the boss's blow (Enemy.dmg x the attacks' mean weight x the tier's bossIn x (1 - her guard), no set worn) lands for
 // LAND (.2) of its attacks, one attack every (mean wind-up + recovery) s; potions of her tier (potions.js) fill the rest.
 import os from 'node:os';
@@ -46,7 +46,8 @@ const R = await page.evaluate(async () => {
   const DV = await Promise.all([import('/js/divine/state.js'), import('/js/divine/registry.js')]).then(([ST, R]) => ({ ST, R })).catch(() => null); // (Roy 05.12: Divine Paths; the master baseline has none: the v4 model)
   const TT = await import('/js/campttk.js').catch(() => null); // (this branch)
   const CG = g.campGear, out = { reg: [], boss: [], place: [], after: !!TT };
-  const UPTIME = .5, LAND = .2, ROLL_EVERY = 6, ROLL = 22;
+  const AF = await import('/js/attackfeel.js'); // (Roy 06.12: the campaign roll costs half, 11; master's rollCost ignores the flag: 22)
+  const UPTIME = .5, LAND = .2, ROLL_EVERY = 6, ROLL = AF.rollCost(null, true);
   const meanW = (W) => { const pace = C.paceOf(W); return C.styleRate(W.style, pace) / C.hitsPerSec(W.style, pace); };
   const outK = g.camp?.mult?.out ?? g.camp?.out ?? 1;
   const kill = (e) => { try { e.dispose(); } catch { e.dead = true; } g.enemies = g.enemies.filter((x) => x !== e); };

@@ -81,11 +81,16 @@ export const lockLvlText = (s) => { const n = s?.lockLvl || SKILL_MIN_LEVEL; con
 
 // the record's cooldown and damage, read through the rules. cdMul: the older rule (non-ultimate cooldowns x .8, Roy 30.10).
 // The numbers stay as written (a job's tier, a mastery, the online refresh set them as before); only reading applies the rule.
+// Roy 06.12 (campsta.js campCd, CAMPAIGN ONLY): the campaign sets CD_RULE (cooldowns x .7, rounded) on top; a system skill (Call Mount,
+// Switch Main) keeps its own. Never set online.
+let CD_RULE = null;
+export const setCdRule = (fn) => { CD_RULE = fn; };
+const cdRule = (v, s) => (CD_RULE && v > 0 && skillClass(s) !== 'system' ? CD_RULE(v) : v);
 export function ruleCd(s, cdMul = 1) {
   if (!s || typeof s !== 'object') return s;
   if (!Object.getOwnPropertyDescriptor(s, 'cd')?.get) {
     let base = s.cd;
-    Object.defineProperty(s, 'cd', { get() { if (base == null || this.ult) return base; return keepsCd(skillClass(this)) ? base * cdMul : 0; }, set(v) { base = v; }, enumerable: true, configurable: true });
+    Object.defineProperty(s, 'cd', { get() { if (base == null || this.ult) return cdRule(base, this); return keepsCd(skillClass(this)) ? cdRule(base * cdMul, this) : 0; }, set(v) { base = v; }, enumerable: true, configurable: true });
     Object.defineProperty(s, 'cdWritten', { get() { return base; }, enumerable: false, configurable: true });
   }
   return s;

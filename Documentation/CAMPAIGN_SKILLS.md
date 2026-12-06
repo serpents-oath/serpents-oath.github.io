@@ -93,3 +93,83 @@ Regular monsters unchanged (5.7-6.7 blows, HERO). Online hash = master. `CHECK=1
 - **Texts:** every `a` text (he + en) says what the sword does (thrust, cut, chop, plant, raise, spin); numbers, marks, targets and durations are as the spec. Passive texts (`p`) name no weapon: unchanged.
 - **Renamed** (they named another weapon; he / en): CP-029 צלצל הנראידה / Nereid's Harpoon -> דקירת הנראידה / Nereid's Thrust; CP-034 פטיש אטלס / Atlas Hammer -> מכת אטלס / Atlas Strike;
   CP-039 חץ האנמוי / Arrow of the Anemoi -> מתקפת האנמוי / Anemoi's Lunge; CP-056 מחט תנאטוס / Thanatos' Needle -> חוד תנאטוס / Thanatos' Point. Other names kept (Helios Needle, Obsidian Rake, Keraunos Pin are not weapons).
+
+## 8. Faster, cheaper skills; half-price roll; the guard on the right button (Roy 06.12, CAMPAIGN ONLY)
+- **Cooldowns x .7** ("reduce the CD on skills by 30%, round to a comfortable time"): rounded to the nearest .5 s when the result is under 20 s,
+  to the whole second from 20 s (`campsta.js campCd`). Written into `cpdata.js cd` by hand; RISE (the Delphi quest's ultimate, not a card) is
+  read through the same rule in the campaign (`skillrules.js setCdRule`): 90 -> 63 s. Order kept, no two old values merge.
+- **Stamina x .7** ("SKILLS should cost 30% less STAMINA"), rounded to the whole number: `cpdata.js sta` (5-15, ultimates 31; 10 distinct amounts,
+  was 15) and `campsta.js staCostOf` for any other skill (STA_SKILL_MUL). Pool and regen unchanged (120 + 4.5 a chapter; 3.5-5.3 / s in a fight).
+  `tests/camp_stamina.mjs`: from a full bar a typical card (7) gives 19 casts (L10) / 25 (L20) / 35 (L36), 11-21 s of casting, then ~one every 2 s.
+- **The roll** costs half: 11 (mastery 14), `attackfeel.js rollCost(stance, camp)`.
+- **No charged blow** (the held strike): `main.js g.chargeGate = () => false` in the campaign (as online for anyone but the archer); a held
+  press strikes on, blow after blow. The guard stays where it was: right mouse button / its key (L) / LT; in the campaign she cannot step while it is up (she turns).
+- **A blow ends the run**: she walks through a blow (as before) and for .7 s after it (`entities.js CAMP_ATK_WALK`), then the run comes back.
+- **Dialogue**: in a scene where someone speaks the weapon is on her back even in a fight, until the scene ends (`main.js sceneTalk`).
+- **Balance**: `CHECK=1 tests/camp_ttk2.mjs` (the model reads the new cd / sta and the roll's 11): the CP skills' share of a boss fight goes from
+  17-32% to 34-56% and every HERO fight is ~30% shorter (Kampe 4.0, Echo 3.68, ch5-13 3.9-4.95, ch19 6.4, Zeus 13.9 min): 15 checks fail. NOT
+  re-fitted: lowering the model's cast frequency alone cannot bring them back (at half the casts Kampe 4.79, Echo 4.68 min); the fix is boss HP
+  (`campttk.js BOSS_K`, the test's kFor: about x1.4-1.75), left for Roy / the coordinator.
+
+| id | name | role | cd s (old -> new) | sta (old -> new) |
+|---|---|---|---|---|
+| CP-001 | Charge | MOBILITY | 6 -> 4 | 7 -> 5 |
+| CP-002 | Hearthguard | BUFF | 20 -> 14 | 15 -> 11 |
+| CP-003 | Pilgrim's Cleave | AOE | 9 -> 6.5 | 12 -> 8 |
+| CP-004 | Kampe's Sting | BOSS | 16 -> 11 | 10 -> 7 |
+| CP-005 | Echo's Refrain | BUFF | 28 -> 19.5 | 16 -> 11 |
+| CP-006 | Houndbreaker | BOSS | 12 -> 8.5 | 13 -> 9 |
+| CP-007 | Tide Reversal | AOE | 12 -> 8.5 | 12 -> 8 |
+| CP-008 | Mirror Verdict | UTILITY | 20 -> 14 | 15 -> 11 |
+| CP-009 | Labyrinth Thread | UTILITY | 15 -> 10.5 | 13 -> 9 |
+| CP-010 | Styx Passage | MOBILITY | 9 -> 6.5 | 9 -> 6 |
+| CP-011 | Threefold Roar | AOE | 18 -> 12.5 | 16 -> 11 |
+| CP-012 | Oath of the Furies | BOSS | 17 -> 12 | 14 -> 10 |
+| CP-013 | King's Boundary | BUFF | 26 -> 18 | 16 -> 11 |
+| CP-014 | Floodborn Mercy | AOE | 18 -> 12.5 | 16 -> 11 |
+| CP-015 | Sentinel's Lesson | BUFF | 24 -> 17 | 18 -> 13 |
+| CP-016 | Hermes' Relay | MOBILITY | 12 -> 8.5 | 10 -> 7 |
+| CP-017 | Forge of Unmaking | AOE | 20 -> 14 | 18 -> 13 |
+| CP-018 | Unbroken Vow | BUFF | 32 -> 22 | 19 -> 13 |
+| CP-019 | War Without Witness | AOE | 22 -> 15.5 | 21 -> 15 |
+| CP-020 | Broken Chain | BOSS | 18 -> 12.5 | 17 -> 12 |
+| CP-021 | The Last Fire | ULTIMATE | 75 -> 53 | 45 -> 31 |
+| CP-022 | Emberstride | MOBILITY | 8 -> 5.5 | 9 -> 6 |
+| CP-023 | Cinder Fan | AOE | 12 -> 8.5 | 13 -> 9 |
+| CP-024 | Helios Needle | BOSS | 12 -> 8.5 | 15 -> 11 |
+| CP-025 | Hestia's Mantle | BUFF | 25 -> 17.5 | 17 -> 12 |
+| CP-026 | Ashen Vortex | UTILITY | 19 -> 13.5 | 15 -> 11 |
+| CP-027 | Riptide Step | MOBILITY | 8 -> 5.5 | 8 -> 6 |
+| CP-028 | Aegean Breaker | AOE | 12 -> 8.5 | 12 -> 8 |
+| CP-029 | Nereid's Thrust | BOSS | 12 -> 8.5 | 14 -> 10 |
+| CP-030 | Spring of Asclepius | BUFF | 25 -> 17.5 | 16 -> 11 |
+| CP-031 | Undertow Well | UTILITY | 19 -> 13.5 | 14 -> 10 |
+| CP-032 | Faultstep | MOBILITY | 8 -> 5.5 | 11 -> 8 |
+| CP-033 | Titan's Quarry | AOE | 12 -> 8.5 | 15 -> 11 |
+| CP-034 | Atlas Strike | BOSS | 12 -> 8.5 | 17 -> 12 |
+| CP-035 | Gaia's Bastion | BUFF | 25 -> 17.5 | 19 -> 13 |
+| CP-036 | Root of Olympus | UTILITY | 19 -> 13.5 | 17 -> 12 |
+| CP-037 | Zephyr Blink | MOBILITY | 8 -> 5.5 | 7 -> 5 |
+| CP-038 | Boreas Crescent | AOE | 12 -> 8.5 | 11 -> 8 |
+| CP-039 | Anemoi's Lunge | BOSS | 12 -> 8.5 | 13 -> 9 |
+| CP-040 | Aeolus' Breath | BUFF | 25 -> 17.5 | 15 -> 11 |
+| CP-041 | Cyclone of the Isles | UTILITY | 19 -> 13.5 | 13 -> 9 |
+| CP-042 | Thunderstep | MOBILITY | 8 -> 5.5 | 10 -> 7 |
+| CP-043 | Forked Sky | AOE | 12 -> 8.5 | 14 -> 10 |
+| CP-044 | Keraunos Pin | BOSS | 12 -> 8.5 | 16 -> 11 |
+| CP-045 | Stormheart | BUFF | 25 -> 17.5 | 18 -> 13 |
+| CP-046 | Ionian Storm Cage | UTILITY | 19 -> 13.5 | 16 -> 11 |
+| CP-047 | Dawnstep | MOBILITY | 9 -> 6.5 | 10 -> 7 |
+| CP-048 | Apollo's Prism | AOE | 13 -> 9 | 14 -> 10 |
+| CP-049 | Solar Judgment | BOSS | 13 -> 9 | 15 -> 11 |
+| CP-050 | Aegis of Dawn | BUFF | 25 -> 17.5 | 17 -> 12 |
+| CP-051 | Elysian Chorus | UTILITY | 19 -> 13.5 | 15 -> 11 |
+| CP-052 | Crown of Daybreak | ULTIMATE | 60 -> 42 | 44 -> 31 |
+| CP-053 | Votive Echo | BOSS | 16 -> 11 | 17 -> 12 |
+| CP-054 | Nyxstep | MOBILITY | 9 -> 6.5 | 11 -> 8 |
+| CP-055 | Obsidian Rake | AOE | 13 -> 9 | 15 -> 11 |
+| CP-056 | Thanatos' Point | BOSS | 13 -> 9 | 16 -> 11 |
+| CP-057 | Night's Aegis | BUFF | 25 -> 17.5 | 18 -> 13 |
+| CP-058 | Lethe Pool | UTILITY | 19 -> 13.5 | 16 -> 11 |
+| CP-059 | Eclipse Dominion | ULTIMATE | 60 -> 42 | 45 -> 31 |
+| CP-060 | Shade of the Unseen | BOSS | 16 -> 11 | 18 -> 13 |

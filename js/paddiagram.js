@@ -75,7 +75,7 @@ function callouts(t) {
     const held = M.hold[B[b]] && a !== 'attack';
     return held ? `${nm(a)} (${t(PAD_TEXT.hold)})` : nm(a);
   };
-  const sub = (b) => (M.hold[B[b]] === 'attack' ? [t(PAD_TEXT.charged)] : []);
+  const sub = (b) => (M.hold[B[b]] === 'attack' && isOnline() ? [t(PAD_TEXT.charged)] : []); // (Roy 06.12: the campaign has no charged blow)
   const shifts = Object.entries(M.view.shift).map(([i, a]) => t(PAD_TEXT.withView).replace('{b}', gl(Object.keys(B).find((k) => B[k] === +i))) + nm(a));
   const bank2 = Object.entries(M.bank2 || {}).map(([i, a]) => t(PAD_TEXT.bank2).replace('{b}', gl(Object.keys(B).find((k) => B[k] === +i))).replace('{n}', +a.slice(5) + 1));
   const dir = (k, g) => (M.press[B[k]] ? `${g} ${nm(M.press[B[k]])}` : null);

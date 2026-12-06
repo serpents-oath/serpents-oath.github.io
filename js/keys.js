@@ -27,8 +27,9 @@ export const ACTIONS = [
   // Roy 27.11 (item 9): the campaign has no sprint on foot either now (she always runs outside towns), so it reads as the online boost too
   { id: 'sprint', group: 'move', name: { he: 'האצה ברכוב / בסירה (בהחזקה)', en: 'Mount / boat boost (hold)', es: 'Impulso de montura / barco (mantener)' }, short: { he: 'האצה', en: 'BOOST', es: 'IMPULSO' }, pi: 'chevrons' },
   { id: 'dodge', group: 'fight', name: { he: 'גלגול', en: 'Roll' }, short: { he: 'גלגול', en: 'ROLL' }, pi: 'chevrons' },
-  // charge65 (Roy 10.11): online the held, charged blow is the archer's only (the Kneeling Shot, js/online/kneelshot.js)
-  { id: 'attack', group: 'fight', name: ONLINE ? { he: 'מכה (קשתים עם קשת, בהחזקה: הירייה המכריעה)', en: 'Strike (archers with a bow, hold: Kneeling Shot)', es: 'Golpe (arqueros con arco, mantener: disparo de rodilla)' } : { he: 'מכה (בהחזקה: מכה טעונה)', en: 'Strike (hold: charged blow)' }, short: { he: 'מכה', en: 'ATK' }, pi: 'sword' },
+  // charge65 (Roy 10.11): online the held, charged blow is the archer's only (the Kneeling Shot, js/online/kneelshot.js). Roy 06.12: the
+  // campaign has no charged blow any more (main.js g.chargeGate): a plain strike
+  { id: 'attack', group: 'fight', name: ONLINE ? { he: 'מכה (קשתים עם קשת, בהחזקה: הירייה המכריעה)', en: 'Strike (archers with a bow, hold: Kneeling Shot)', es: 'Golpe (arqueros con arco, mantener: disparo de rodilla)' } : { he: 'מכה', en: 'Strike' }, short: { he: 'מכה', en: 'ATK' }, pi: 'sword' },
   { id: 'block', group: 'fight', name: { he: 'מגן (בהחזקה)', en: 'Shield (hold)' }, short: { he: 'מגן', en: 'BLOCK' }, pi: 'shield' },
   { id: 'interact', group: 'world', name: { he: 'לדבר, להרים, לרכוב, לעלות לסירה', en: 'Talk, pick up, ride, board' }, short: { he: 'פעולה', en: 'USE' }, pi: 'scroll' },
   { id: 'skill0', group: 'skill', slot: 0 }, { id: 'skill1', group: 'skill', slot: 1 }, { id: 'skill2', group: 'skill', slot: 2 },

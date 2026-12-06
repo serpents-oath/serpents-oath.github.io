@@ -11,13 +11,15 @@
 //   regen     OUT of a fight the old rate (34 / s, 22 while she is "tired"), so a rest between fights fills it in seconds.
 //             IN a fight (g.inCombat(), or a skill cast in the last 4 s): 3.5 + 0.07 per level above 10 a second (L10 3.5, L20 4.2, L36 5.3),
 //             and only after STA_REST seconds without spending (a cast, a roll or a sprint each restart it)
+//             Roy 06.12: x .7 on all of it ("SKILLS should cost 30% less STAMINA"), rounded (STA_SKILL_MUL); the Divine Paths cards carry their
+//             own sta (cpdata.js, x .7 too: 5-15, ultimates 31); cooldowns x .7 likewise (campCd); the roll 11 (attackfeel.js rollCost, was 22)
 //   hits      each landed basic blow gives back 1 stamina (the mana's "+2 a blow"), a skill's own blows none (as for mana)
 //   shared    rolls (attackfeel.js rollCost) and the fight sprint (14-15 / s) draw on the same pool: an empty bar stops all three,
 //             a refused skill flashes the ST bar like a refused roll (g.onNoStamina), and sprinting empties it for skills too
 // Why this reads as "realistic for a while, never for an hour": a burst empties the pool in about 10-25 s of casting, then she gets one
 // typical cast every ~2.3 s (regen / cost, plus the rest delay) instead of one every ~0.5 s; it never refills while she keeps casting.
 import { isOnline } from './mode.js';
-import { setStaRule } from './skillrules.js';
+import { setStaRule, setCdRule } from './skillrules.js';
 
 export const STA_BASE = 120, STA_BASE_LEVEL = 10;
 export const STA_COST_BASE = 2, STA_COST_K = .2;           // skill stamina = 2 + .2 x written mana
@@ -40,11 +42,19 @@ export const STA_PER_CH = 4.5;
 export const chapterOfLevel = (lvl) => { const L = lvl || 1, last = CH_LEVEL.length - 1; if (L > CH_LEVEL[last]) return last + (L - CH_LEVEL[last]); let c = 0; while (c < last && CH_LEVEL[c + 1] <= L) c++; return c; };
 export const staPool = (lvl) => Math.round(STA_BASE + STA_PER_CH * Math.max(0, chapterOfLevel(lvl) - 1)); // (chapters done: the one she is in is not)
 export const staFightRate = (lvl) => STA_FIGHT_BASE + STA_FIGHT_PER_LEVEL * Math.max(0, (lvl || 1) - STA_BASE_LEVEL);
+// Roy 06.12 ("SKILLS should cost 30% less STAMINA. It should be a game where you can spam but not too much"): every skill's stamina x
+// STA_SKILL_MUL, rounded to the whole number (the Divine Paths cards carry it in their own sta, cpdata.js; this is the rule for any other)
+export const STA_SKILL_MUL = .7;
 export function staCostOf(written, s) {
   if (!(written > 0)) return written;
-  if (s && s.ult) return Math.round(ULT_STA_BASE + (+s.cd || 0) * ULT_STA_PER_CD);
-  return Math.round(STA_COST_BASE + STA_COST_K * written);
+  if (s && s.ult) return Math.round((ULT_STA_BASE + (+(s.cdWritten ?? s.cd) || 0) * ULT_STA_PER_CD) * STA_SKILL_MUL);
+  return Math.round((STA_COST_BASE + STA_COST_K * written) * STA_SKILL_MUL);
 }
+// Roy 06.12 ("reduce the CD on skills by 30%. Round to a comfortable time"): a campaign skill's cooldown x CD_SKILL_MUL, to the nearest
+// .5 s under 20 s and to the whole second from 20 s (6 -> 4, 9 -> 6.5, 25 -> 17.5, 60 -> 42, 90 -> 63). The Divine Paths cards carry it
+// in their own cd (cpdata.js); skillrules.js ruleCd reads every other skill (the Delphi quest's RISE) through it in the campaign.
+export const CD_SKILL_MUL = .7;
+export const campCd = (cd) => { if (!(cd > 0)) return cd; const r = cd * CD_SKILL_MUL; return r < 20 ? Math.round(r * 2) / 2 : Math.round(r); };
 
 export const campSta = () => !isOnline();
 let G = null, lastCast = -99, lastFlash = -99, extraPool = 0, extraRegen = 0;
@@ -85,6 +95,7 @@ export async function installCampSta(g) {
   if (!campSta()) return;
   G = g;
   setStaRule(staCostOf);
+  setCdRule(campCd);
   g.campSta = true;
   g.staRegen = regenRate;
   const { setTextSwap } = await import('./i18n.js'); setTextSwap(swapText);
