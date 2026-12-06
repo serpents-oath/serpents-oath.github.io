@@ -4452,3 +4452,61 @@ html[lang="he"] #skillwin .whead .ribbon > span { font-size: 17px; }
    piece added later is hidden too, and while a window is open nothing else returns. The pieces outside #ui are listed. */
 html.hideui #ui > :not(.overlay):not(.win):not(.kbov):not(.dndghost):not([role="dialog"]):not([role="alertdialog"]):not(#dialog):not(#narr):not(#catcher):not(#card):not(#itemtip):not(#sktip):not(#maptip):not(#sr):not(#touch) { display: none !important; }
 html.hideui #partyframe, html.hideui .hercules-badge, html.hideui #hercules-badge, html.hideui .padhints, html.hideui #tthud { display: none !important; }
+
+/* Roy 06.12 (G2 corner smoothing): every rounded-rectangle corner in the UI (campaign and online, every window, panel, button, card,
+   tooltip, slot and HUD piece) gets a gentle continuous-curvature profile instead of the plain circular arc: `corner-shape:
+   superellipse(K)` (Chromium 139+; the launcher's Electron 43 has it; elsewhere it is ignored and the corners stay as they were).
+   It changes only the curve inside the existing border-radius box: no size, colour, border, shadow, layout or hitbox changes; borders,
+   backgrounds, box-shadows, outlines and overflow clips follow the contour natively. K=1 is the plain arc, 2 is the full squircle;
+   1.3 (exponent 2^1.3) is about 60% of the iOS smoothing, kept subtle on purpose. DOM styling only: no JS, nothing per frame.
+   The second rule puts back the plain arc where smoothing would change the shape: circles (50%), pills (999px) and boxes whose radius
+   is half their size. List below: every selector in style.css / js/**/*.css / js style strings that declares such a radius, plus
+   inline style="border-radius:50%|999px". A NEW circle or pill needs its selector here (or `corner-shape: round` in its own rule).
+   Not covered: pseudo-elements (::before/::after), canvas drawn shapes (ctx.roundRect etc.) and SVG. */
+* { corner-shape: superellipse(1.3); }
+:is(#minimap canvas,
+  .levelup .rays,
+  .mk.next .ring,
+  .nextptr,
+  .mk.t-player .pulse,
+  .seal,
+  #touch .stick,
+  #touch .knob,
+  #touch .tb,
+  #touch .tb .cd,
+  #title.sanct .splace.empty .splus,
+  #title.sanct .chip.swo,
+  #title.sanct .chip.swo .sw,
+  #title.sanct .cturn .tb,
+  #inventory .ibagrow .ibuy,
+  #inventory .bcell .new,
+  #inventory .invfoot .isort,
+  #inventory .invfoot .itidy,
+  #skillwin .skload .allkeys,
+  button.rt-chan,
+  #inventory .invhead .purse,
+  #inventory .invhead .purse .pdrop,
+  #questlog .qlh span,
+  .ctlrow .ctltile .ti,
+  .ctlrow .ctltile .tick,
+  .mk.beacon .hdisc,
+  .mk.beacon .ring.hb,
+  .mk.beacon .hpin,
+  .legend li.lg-hall .pi,
+  .mapworld .marea,
+  #inventory .invfoot .ibind,
+  #tracker .tk-steps li:not(.ok) > i,
+  #questlog .qlsteps li:not(.ok) > i,
+  #ui.hud-o4 .lvl,
+  #ui:is(.exp-b1, .exp-b2, .exp-b3).hud-o8:not(:has(#touch)) .bar.exp .track,
+  .dot,
+  .sorow .rk,
+  .trg-job,
+  .trd-coin,
+  .gmwin .gmbang,
+  #worldmap .pm-mk .pm-ring,
+  #si-demo .dots i,
+  #statswin .dbtn,
+  #worldmap .wp-mk .wp-ring,
+  [style*="border-radius:50%"], [style*="border-radius: 50%"], [style*="border-radius:999"], [style*="border-radius: 999"],
+  [style*="border-radius:100%"], [style*="border-radius: 100%"]) { corner-shape: round; }
