@@ -15,12 +15,15 @@
 //   the cost gem    a hexagonal plate over the window's lower right: the element's symbol and the STAMINA cost;
 //   the plate       dark marble: the name (the game's title face), a hairline with diamonds, the ribbon between two sprigs (the role and
 //                   the element), the texts with diamond bullets and lit numbers, the numbers' row, the notes;
+//   under it        the confirm, once a card is marked (Roy 06.12, later; the cards about 10% smaller for it);
 //   round it        two more cards fanned behind, a glow and wisps in the element's colour, sparkles.
 // In the game's design language: its plum night and plate (--night, --gw-plate), its bronze and gold (--bronze-dk .. --gold), its hard
 // dark outline, its Greek key, its fonts (--font-title for the name, --font-body for the texts, the pixel caps for the ribbon).
 // An ULTIMATE is the bright one: radiant gold, rays behind the window, a white marble plate, a stronger glow.
 // Everything is SVG and CSS made here (no image files: the release ships none). Motion is only transform / opacity on HTML elements
 // (the deal, the flip, the light's turn, the halo's breath, the sparkles); it all goes when the window closes (draft.js removes it).
+
+import { CP_EMBLEM } from './art.js';
 
 const W = 440, H = 730, CX = 220, CY = 225, RR = 139, RP = 127; // the card's drawing units; the art window's centre, rim and picture radius
 export const CARD = { W, H, CX, CY, RP };
@@ -55,8 +58,6 @@ const HELM = `<path d="M9 41C-1 18 14 1 35 2C48 3 56 12 57 23C51 14 43 10 33 10C
 <path d="M15 52C11 41 11 22 27 15C39 10 51 16 52 29L52 42L48 42L48 33L41 33C38 33 37 35 37 38L38 52C34 55 29 55 27 52L26 45C23 47 21 50 21 52Z" stroke="#2a1608" stroke-width="1"/>
 <path d="M17 31C25 26 41 25 52 29" fill="none" stroke="#3a1d0b" stroke-width="1.4"/><path d="M19 27C27 20 41 18 50 23" fill="none" stroke="#fff6d0" stroke-opacity=".7" stroke-width="1.6" stroke-linecap="round"/>`;
 const TEMPLE = `<path d="M0 12L22 0L44 12Z" stroke="#2a1608" stroke-width="1"/><path d="M8 9.5L22 2.5L36 9.5Z" fill="#2a1608" fill-opacity=".45"/><path d="M1 13H43V17H1ZM4 34H40V37H4ZM0 37H44V41H0Z" stroke="#2a1608" stroke-width=".8"/><path d="M6 18h6v15H6zM19 18h6v15h-6zM32 18h6v15h-6z" stroke="#2a1608" stroke-width=".8"/><path d="M7.5 18v15M20.5 18v15M33.5 18v15" stroke="#fff6d0" stroke-opacity=".6" stroke-width="1.4"/>`;
-// a serpent coiled as an S (the back's device: the game's own sign)
-const SERPENT = (c, eye) => `<path d="M58 92C30 96 24 74 40 66S78 54 70 36 44 24 40 30" fill="none" stroke="#2a1608" stroke-width="12" stroke-linecap="round"/><path d="M58 92C30 96 24 74 40 66S78 54 70 36 44 24 40 30" fill="none" stroke="${c}" stroke-width="9" stroke-linecap="round"/><path d="M58 92C30 96 24 74 40 66S78 54 70 36 44 24 40 30" fill="none" stroke="#fff6d0" stroke-opacity=".55" stroke-width="2" stroke-linecap="round" stroke-dasharray="3 5"/><path d="M58 92C68 91 74 88 78 82" fill="none" stroke="${c}" stroke-width="5" stroke-linecap="round"/><ellipse cx="38" cy="29" rx="8" ry="5.5" fill="${c}" stroke="#2a1608" stroke-width="1" transform="rotate(-40 38 29)"/><circle cx="36.5" cy="27.5" r="1.4" fill="${eye}"/><path d="M33 33l-5 6m5-6l-1 7" stroke="#e8604f" stroke-width="1.2" stroke-linecap="round" fill="none"/>`;
 const KEY = 'M0 10.6H12M10.6 10.6V1.4H2.4V7.6H7.6V4.4', KEYV = 'M10.6 0V12M10.6 10.6H1.4V2.4H7.6V7.6H4.4';
 const star4 = (x, y, r, c = '#fff', o = 1) => `<path d="M${x} ${f1(y - r)}Q${x} ${y} ${f1(x + r)} ${y}Q${x} ${y} ${x} ${f1(y + r)}Q${x} ${y} ${f1(x - r)} ${y}Q${x} ${y} ${x} ${f1(y - r)}Z" fill="${c}" fill-opacity="${o}"/>`;
 const diamond = (x, y, r, fill, extra = '') => `<path d="M${x} ${y - r}L${x + r * .72} ${y}L${x} ${y + r}L${x - r * .72} ${y}Z" fill="${fill}" ${extra}/>`;
@@ -78,7 +79,7 @@ function veins(c, a, seed = 11) {
 }
 export const defsHtml = () => `<svg class="dpdefs" width="0" height="0" aria-hidden="true" focusable="false"><defs>
 <path id="dpS" d="${S}"/><clipPath id="dpSc"><use href="#dpS"/></clipPath><clipPath id="dpPc"><path d="${PLATE}"/></clipPath>
-<clipPath id="dpWc"><circle cx="${CX}" cy="${CY}" r="${RP}"/></clipPath><clipPath id="dpDc"><circle cx="220" cy="62" r="37"/></clipPath>
+<clipPath id="dpEc"><circle cx="${CX}" cy="${CY}" r="${RP - 24}"/></clipPath><clipPath id="dpWc"><circle cx="${CX}" cy="${CY}" r="${RP}"/></clipPath><clipPath id="dpDc"><circle cx="220" cy="62" r="37"/></clipPath>
 <linearGradient id="dpG" gradientUnits="userSpaceOnUse" x1="40" y1="0" x2="400" y2="${H}">${GOLD}</linearGradient>
 <linearGradient id="dpGu" gradientUnits="userSpaceOnUse" x1="40" y1="0" x2="400" y2="${H}">${GOLDU}</linearGradient>
 <linearGradient id="dpG2" gradientUnits="userSpaceOnUse" x1="400" y1="0" x2="40" y2="${H}">${GOLD}</linearGradient>
@@ -170,15 +171,16 @@ ${crest(g, c)}
 <g filter="url(#dpDs)"><path d="M292 340L305 318H367L380 340L367 362H305Z" fill="#0d070b" stroke="#0d070b" stroke-width="5"/><path d="M292 340L305 318H367L380 340L367 362H305Z" fill="${mix('#1a0f17', c, .3)}" stroke="url(#${g})" stroke-width="3.4"/><path d="M298 340L308 323H364L374 340L364 357H308Z" fill="none" stroke="${lite}" stroke-opacity=".7" stroke-width="1"/></g>
 </svg>`;
 }
-// the back: the same slab and frame; a round shield with the serpent in a wreath between two bands of keys
+// the back: the same slab and frame; a round shield with the game's own sign (the Medusa head of the game's icon, art.js CP_EMBLEM:
+// Roy 06.12, later: "put the game's icon inside, or Medusa only, out of the icon") in a wreath between two bands of keys
 export function backSvg(ult) {
   const g = ult ? 'dpGu' : 'dpG', c = ult ? '#ffe9a0' : '#e2ad48', by = 150;
   return `${svgOpen('dpsvg')}${slab(g, c, ult)}${foot(g, c)}
 ${both(`<path d="M48 150V590M54 150V590" stroke="url(#${g})" stroke-width="1.1" fill="none"/>`)}
 <g fill="url(#dpK${ult ? 'u' : ''})"><rect x="64" y="${by + 6}" width="312" height="12"/><rect x="64" y="${by + 422}" width="312" height="12"/></g><path d="M58 ${by + 3}H382M58 ${by + 21}H382M58 ${by + 419}H382M58 ${by + 437}H382" stroke="url(#${g})" stroke-width="1.1"/>
-<g transform="translate(0 ${by})"><circle cx="${CX}" cy="${CY}" r="${RP}" fill="${ult ? '#3a2616' : '#1a0f17'}"/><circle cx="${CX}" cy="${CY}" r="${RP - 14}" fill="none" stroke="url(#${g})" stroke-width="1.2"/><circle cx="${CX}" cy="${CY}" r="${RP - 26}" fill="${ult ? '#5a3a1c' : '#2a1b22'}" stroke="url(#${g})" stroke-width="2"/>
+<g transform="translate(0 ${by})"><circle cx="${CX}" cy="${CY}" r="${RP}" fill="${ult ? '#3a2616' : '#1a0f17'}"/><circle cx="${CX}" cy="${CY}" r="${RP - 14}" fill="none" stroke="url(#${g})" stroke-width="1.2"/><circle cx="${CX}" cy="${CY}" r="${RP - 24}" fill="${ult ? '#5a3a1c' : '#2a1b22'}"/>
 ${Array.from({ length: 24 }, (_, k) => diamond(f1(CX + (RP - 7) * Math.cos(k * 15 * Math.PI / 180)), f1(CY + (RP - 7) * Math.sin(k * 15 * Math.PI / 180)), 3, `url(#${g})`)).join('')}
-<g transform="translate(${CX - 75} ${CY - 90}) scale(1.5)" filter="url(#dpDs)">${SERPENT(`url(#${g})`, '#1a0f17')}</g>${rim(g, c)}
+<image href="${CP_EMBLEM}" x="${CX - RP + 24}" y="${CY - RP + 24}" width="${(RP - 24) * 2}" height="${(RP - 24) * 2}" preserveAspectRatio="xMidYMid slice" clip-path="url(#dpEc)"/><circle cx="${CX}" cy="${CY}" r="${RP - 24}" fill="url(#dpSh)"/><circle cx="${CX}" cy="${CY}" r="${RP - 24}" fill="none" stroke="url(#${g})" stroke-width="2.4"/>${rim(g, c)}
 <g filter="url(#dpDs)" fill="url(#${g})"><use href="#dpLau"/>${mirror('<use href="#dpLau"/>')}</g></g>
 ${frame(g)}${crest(g, c)}</svg>`;
 }
@@ -193,7 +195,7 @@ const MASK_ALL = uri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} 
 const MASK_RIM = uri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><clipPath id="c"><path d="${S}"/></clipPath><path d="${S}" fill="none" stroke="#000" stroke-width="30" clip-path="url(#c)"/></svg>`);
 const U = (n) => `calc(var(--u)*${n})`;
 const CSS = `
-#dpdraft{--ch:min(calc(100vh - 170px),860px,calc((100vw - 40px)/2.224));--cw:calc(var(--ch)*${(W / H).toFixed(5)});--u:calc(var(--cw)/${W});--ik:4;
+#dpdraft{--ch:min(calc(100vh - 236px),770px,calc((100vw - 40px)/2.224));--gh:max(32px,calc(var(--u)*44));--cw:calc(var(--ch)*${(W / H).toFixed(5)});--u:calc(var(--cw)/${W});--ik:3;
   position:fixed;inset:0;z-index:90;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:10px;overflow:hidden;direction:ltr;pointer-events:auto;font-family:var(--font-body);
   background:rgba(16,8,20,.5);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);animation:dpfade .3s ease-out both}
 body:has(#dpdraft) #toast{top:auto;bottom:6%}/* (Roy 06.12: a toast never covers the draft's title: it drops under the cards) */
@@ -203,7 +205,7 @@ body:has(#dpdraft) #toast{top:auto;bottom:6%}/* (Roy 06.12: a toast never covers
 html[lang="he"] #dpdraft h2{font-size:30px;letter-spacing:0}
 #dpdraft .dpsub{margin:0;font:600 15px/1.2 var(--font-body);color:var(--gw-text-hi);text-shadow:var(--outline)}
 #dpdraft:focus{outline:none}
-#dpdraft .dprow{display:flex;gap:${U(96)};align-items:stretch;justify-content:center;padding:4px 6px 6px}
+#dpdraft .dprow{display:flex;gap:${U(96)};align-items:stretch;justify-content:center;padding:4px 6px calc(var(--gh) + 14px)}/* (the room under the cards is the confirm's) */
 #dpdraft .dpslot{--num:color-mix(in srgb,var(--el) 62%,#fff);--ink:var(--parch);--ink-hi:var(--parch-hi);--ink-2:var(--parch-2);--ink-3:var(--parch-3);--cap:var(--gold);--ok:var(--ally-hi);
   position:relative;flex:none;width:var(--cw);height:var(--ch);perspective:1700px;animation:dpdeal .46s cubic-bezier(.2,.85,.25,1) calc(var(--i) * 110ms) both}
 #dpdraft .dpslot.ult{--num:color-mix(in srgb,var(--el) 45%,#5a2c0a);--ink:#33202a;--ink-hi:#2b1820;--ink-2:#4b302c;--ink-3:#5b3f35;--cap:#8a4e12;--ok:#2f6a1c}
@@ -272,7 +274,7 @@ html[lang="he"] #dpdraft .dptags{font:700 ${U(12.5)}/1 var(--font-body);letter-s
 #dpdraft .dptag.el::before{content:"";width:${U(4)};height:${U(4)};margin-inline-end:${U(3)};background:var(--gold);transform:rotate(45deg)}
 #dpdraft .dpg{font-weight:700;font-family:var(--font-body);letter-spacing:0}
 /* the texts on the plate */
-#dpdraft .dpbody{position:absolute;z-index:2;left:${U(68)};right:${U(68)};top:${U(444)};bottom:${U(119)};display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:${U(3)};font-size:max(11px,${U(12.4)});line-height:1.3}
+#dpdraft .dpbody{position:absolute;z-index:2;left:${U(68)};right:${U(68)};top:${U(444)};bottom:${U(129)};display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:${U(3)};font-size:max(11px,${U(12.4)});line-height:1.3}
 /* (a long pair of texts is set a touch smaller, so the plate holds every card's lines) */
 #dpdraft .dpbody.dense{font-size:max(10.5px,${U(11.4)})}
 #dpdraft .dptxt{display:flex;flex-direction:column;gap:${U(5)};align-self:stretch}
@@ -290,9 +292,9 @@ html[lang="he"] #dpdraft .dptags{font:700 ${U(12.5)}/1 var(--font-body);letter-s
 #dpdraft .dpwarn{flex-basis:100%;color:#ff8a7a!important;font-weight:700;font-size:inherit!important}
 #dpdraft .dpslot.ult .dpwarn{color:#b02a1a!important}
 #dpdraft .dpid{position:absolute;z-index:2;left:0;right:0;top:${U(120)};font-size:10px;color:var(--parch-3);font-family:var(--font-num)}
-/* the confirm, inside the chosen card at its foot (over the temple, between the laurel sprays) */
+/* the confirm, under the chosen card (Roy 06.12, later: "the selection confirm needs to be under the card") */
 #dpdraft .go[hidden]{display:none}
-#dpdraft .dpslot>.go{position:absolute;z-index:7;left:50%;top:${U(662)};min-width:${U(190)};height:max(32px,${U(42)});padding:0 ${U(18)};border:0;border-radius:var(--gw-rad-btn);cursor:var(--cur-hand,pointer);white-space:nowrap;
+#dpdraft .dpslot>.go{position:absolute;z-index:7;left:50%;top:calc(100% + 8px + var(--gh)/2);min-width:${U(210)};height:var(--gh);padding:0 ${U(18)};border:0;border-radius:var(--gw-rad-btn);cursor:var(--cur-hand,pointer);white-space:nowrap;
   font:700 max(14px,${U(16)})/1 var(--font-body);letter-spacing:.02em;color:#1a0f17;background:var(--gw-gold-bg);box-shadow:var(--gw-gold-ring),var(--gw-glow),0 4px 10px rgba(0,0,0,.6);transform:translate(-50%,-50%);animation:dpgo .34s cubic-bezier(.2,1.2,.4,1) both}
 #dpdraft .dpslot>.go:hover{filter:brightness(1.08)}
 #dpdraft .dpslot>.go:focus-visible{outline:none;box-shadow:var(--gw-gold-ring),var(--gw-focus)}
@@ -305,9 +307,9 @@ html[lang="he"] #dpdraft .dptags{font:700 ${U(12.5)}/1 var(--font-body);letter-s
 @keyframes dptwinkle{0%,100%{opacity:0;transform:scale(.4)}50%{opacity:1;transform:scale(1)}}
 @keyframes dppop{from{opacity:0;transform:scale(.4)}}
 @keyframes dpgo{from{opacity:0;transform:translate(-50%,calc(-50% + 12px)) scale(.9)}}
-@media (max-height:900px){#dpdraft{--ik:3;--ch:min(calc(100vh - 104px),calc((100vw - 40px)/2.01));gap:4px;padding:6px}#dpdraft h2{font-size:24px}html[lang="he"] #dpdraft h2{font-size:25px}#dpdraft .dpsub{font-size:13.5px}#dpdraft .dphead{gap:3px}
-  #dpdraft .dpbody{line-height:1.24}#dpdraft .dpfan{display:none}#dpdraft .dprow{gap:${U(62)}}#dpdraft .dpslot.on{transform:translateY(-4px)}}
-@media (min-height:1300px){#dpdraft{--ik:5;--ch:min(calc(100vh - 180px),1180px,calc((100vw - 40px)/2.224))}}
+@media (max-height:900px){#dpdraft{--ik:2;--ch:min(calc(100vh - 126px),calc((100vw - 40px)/2.01));gap:4px;padding:6px}#dpdraft h2{font-size:24px}html[lang="he"] #dpdraft h2{font-size:25px}#dpdraft .dpsub{font-size:13.5px}#dpdraft .dphead{gap:3px}
+  #dpdraft .dpbody{bottom:${U(124)};gap:${U(1)};font-size:max(10.5px,${U(12.4)});line-height:1.2}#dpdraft .dptxt{gap:${U(2)}}#dpdraft .dpst{padding-top:${U(3)}}#dpdraft .dpst>span{gap:${U(2)}}#dpdraft .dpbody.dense{font-size:max(10px,${U(11.4)})}#dpdraft .dpfan{display:none}#dpdraft .dprow{gap:${U(62)}}#dpdraft .dpslot.on{transform:translateY(-4px)}}
+@media (min-height:1300px){#dpdraft{--ik:4;--ch:min(calc(100vh - 250px),1060px,calc((100vw - 40px)/2.224))}}
 @media (prefers-reduced-motion: reduce){#dpdraft,#dpdraft .dpslot,#dpdraft .dpflip,#dpdraft .dpslot>.go,#dpdraft .dpslot.on::after,#dpdraft .dpslot.on .dphalo{animation:none!important}
   #dpdraft .dpslot.up .dprun::before{animation:none}#dpdraft .dpslot.up .dpsks i{animation:none;opacity:.8}#dpdraft .dpslot,#dpdraft .dpslot.up,#dpdraft .dpfan,#dpdraft .dphalo,#dpdraft .dplit,#dpdraft .dpdim{transition:none}#dpdraft .dpslot.on,#dpdraft .dpslot.up:hover{transform:none}}
 `;

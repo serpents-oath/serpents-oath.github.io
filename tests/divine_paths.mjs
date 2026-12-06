@@ -243,7 +243,7 @@ async function camp(q, label) {
     // Roy 06.12: the pick is mandatory (no Later button, Esc does not close it); a click marks a card, Confirm stays off until one is marked
     o.noLater = !el.querySelector('.later') && !/Later|אחר כך/.test(el.textContent); o.noGateLine = !/Before chapter|לפני פרק/.test(el.textContent);
     o.goOff = el.querySelector('.go').disabled;
-    // Roy 06.12 (the Greek cards): the cards come face down and flip; a click before a card is face up is ignored; the confirm then sits inside the marked card
+    // Roy 06.12 (the Greek cards): the cards come face down and flip; a click before a card is face up is ignored; the confirm then sits under the marked card, in its slot (Roy 06.12, later)
     el.querySelectorAll('.dpcard')[0].click(); o.earlyIgnored = !el.querySelector('.dpslot.on') && el.querySelector('.go').disabled;
     for (let i = 0; i < 80 && !el.classList.contains('ready'); i++) await new Promise((r) => setTimeout(r, 50)); o.flipped = el.classList.contains('ready') && el.querySelectorAll('.dpslot.up').length === 3;
     o.noPassiveNote = !el.querySelector('.dpnote') && !/passive works only|הפסיבי של קלף פועל רק/.test(el.textContent);
@@ -265,7 +265,7 @@ async function camp(q, label) {
   ok('draft: Hebrew page, the layout is not mirrored (cards left to right in offer order)', B.dir === 'ltr' && B.rowFlex === 'row' && B.ltrOrder, B);
   ok('draft: the game pauses while it is open', B.paused);
   ok('draft (Roy 06.12): no Later, no "Before chapter" line; Esc leaves it open; a click marks a card and only lights Confirm', B.noLater && B.noGateLine && B.goOff && B.escStays && B.clickMarks, B);
-  ok('draft (Roy 06.12, the Greek cards): face down first, a click before the flip is ignored, all three flip; the confirm sits inside the marked card; no passive note', B.earlyIgnored && B.flipped && B.goInCard && B.noPassiveNote, B);
+  ok('draft (Roy 06.12, the Greek cards): face down first, a click before the flip is ignored, all three flip; the confirm sits under the marked card (in its slot); no passive note', B.earlyIgnored && B.flipped && B.goInCard && B.noPassiveNote, B);
   ok('draft: picked by keys (2, Enter, Enter): the second card is hers; the next missed gate follows', B.picked === B.cards?.[1] && B.owns && B.pending1 !== B.pending0 && !!B.next, B);
   ok('no page errors (draft)', !errors.length, errors[0]?.slice(0, 300));
   await ctx.close();

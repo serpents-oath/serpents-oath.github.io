@@ -3,6 +3,16 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-12-06 — Skill-pick cards: confirm under the card, notes line lifted, Medusa on the back (Roy 06.12; branch `cards`; CAMPAIGN ONLY)
+- **Asked (Roy 06.12):** "lift the 'New - works with ...' text a bit, it is too close to the bottom part"; "the selection confirm needs to be under
+  the card, no problem shrinking the cards by 10%"; "the serpent logo on the back looks really bad; put the game's icon inside, or Medusa only".
+- **Done (`js/divine/cards.js`):** the texts' box ends 10 units higher (the mark / New / Works with / lock line has air over the plate's edge;
+  5 units at 900 px of height and below, where the texts are also set half a pixel smaller so the longest pairs still fit); the confirm sits
+  under the marked card (still a child of the marked slot, same gold button), the row keeps room for it and the cards are about 9% smaller
+  (1080p: 846 -> 770 px tall; 720p: 616 -> 594); the icon's whole-number scale follows (2 / 3 / 4). The back's shield shows the Medusa head
+  of the game's own icon (`launcher/app/icon.png`, cropped square, 176 px WebP data URL `CP_EMBLEM` in `js/divine/art.js`, written by
+  `tools/divine_art.py`), clipped round; the drawn serpent is gone.
+- **Not changed:** keys, the mandatory pick, the flow, the card's content.
 ## 2026-12-06 — Skill-pick cards: the reference's card anatomy in the game's colours, one look (Roy 06.12; branch `cards`; CAMPAIGN ONLY)
 - **Asked (Roy 06.12):** of the three looks he chose B, then: "improve it, really improve it ... make it look more similar in form to the
   reference", "make the card look EXACTLY like the reference, simply in the colours / font of our game's design language", and "I love the big
