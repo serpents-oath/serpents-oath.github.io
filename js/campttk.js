@@ -107,9 +107,12 @@ export const BOSS_K = { // (x its HP as the game makes it; tests/camp_ttk2.mjs p
   // deal a smaller share of a boss fight than the v4 skills did; every boss re-fitted to the same lengths; was kampe 7.29,
   // isleEcho 9.47, c5 8.58, c6 7.83, c7 8.37, c8 8.06, c9 9.74, c10 9.72, c11 9.64, c12 11, c13 11.23, c14 10.31, c15 19.47,
   // c16 16.39, c17 19.26, c18 16.02, c19 16.19, c20 24.28
-  kampe: 5.62, isleEcho: 7.08,
-  c5_hound: 6.41, c6_warden: 5.82, c7_oracle: 6.19, c8_asterion: 5.95, c9_charon: 7.1, c10_cerberus: 7.04, c11_erinyes: 6.96, c12_hades: 6.67,
-  c13_deucalion: 6.73, c14_sentinel: 6.12, c15_hermes: 11.45, c16_colossus: 9.63, c17_hera: 11.12, c18_ares: 9.16, c19_eagle: 9.18, c20_zeus: 14.51,
+  // Roy 06.12 (CAMPAIGN ONLY): skills 30% cheaper and faster (2eb588e4) shortened every boss fight by ~30%; HP raised to the old lengths (the test's
+  // kFor); was kampe 5.62, isleEcho 7.08, c5 6.41, c6 5.82, c7 6.19, c8 5.95, c9 7.1, c10 7.04, c11 6.96, c12 6.67, c13 6.73, c14 6.12,
+  // c15 11.45, c16 9.63, c17 11.12, c18 9.16, c19 9.18, c20 14.51
+  kampe: 7.89, isleEcho: 10.71,
+  c5_hound: 9.74, c6_warden: 9.06, c7_oracle: 9.87, c8_asterion: 9.34, c9_charon: 11.22, c10_cerberus: 11.14, c11_erinyes: 10.9, c12_hades: 10.78,
+  c13_deucalion: 10.84, c14_sentinel: 9.53, c15_hermes: 17.66, c16_colossus: 14.31, c17_hera: 16.55, c18_ares: 13.45, c19_eagle: 13.3, c20_zeus: 21.08,
 };
 // the HP factor of a monster as it spawns (entities.js): type, its level, whether it is a boss of any kind
 export const hpK = (type, L, bossy) => (bossy ? (BOSS_K[type] ? BOSS_K[type] * (TIER_BOSS[G?.camp?.id] ?? 1) : 1) : regK(L));
