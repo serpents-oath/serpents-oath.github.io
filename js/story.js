@@ -6,7 +6,7 @@ import * as THREE from './three.module.min.js';
 import * as T from './terrain.js';
 import { L } from './text.js';
 import { NAMES, t } from './i18n.js';
-import { makeRain, makePhilon, makePriestess, makeRider, makeHorse, makeRaven, makeStatue, box, tcyl, ball, cone, mat, animateRig, setOutfit, poseProud, poseReach, poseWave } from './models.js';
+import { makeRain, makePhilon, makePriestess, makeRider, makeHorse, makeRaven, makeStatue, box, tcyl, ball, cone, mat, animateRig, setOutfit, poseProud, poseReach, poseWave, setBrows } from './models.js';
 import { makeCharon, makeHades, makeFerryBoat, charonWork, torus, wreath, sash, cape } from './cast.js';
 import { ETYPES } from './entities.js';
 import { chapterFoe } from './pacing.js';
@@ -1434,11 +1434,12 @@ export class Story {
       if (dn.sk > .01 || dn.gk > .01) { // round 30 (Roy): driven back by the blow, on her feet, one foot behind the other.
         // Roy 27.11 (4): low and ready rather than upright: from the moment her guard comes up she sinks into a fighter's
         // crouch (knees bent, hips down, the weight forward over the front foot); the blow rocks her back only a little
+        // Roy 05.12: driven back she curls a little more behind her guard (was rocked upright: .16 - .26 kb), chin down, glaring
         const k = Math.max(dn.sk, dn.gk), kb = dn.sk;
-        r.torso.rotation.x = mixTo(r.torso.rotation.x, .16 - .26 * kb, k); r.head.rotation.x = mixTo(r.head.rotation.x, -.06 + .16 * kb, k);
+        r.torso.rotation.x = mixTo(r.torso.rotation.x, .16 + .12 * kb, k); r.head.rotation.x = mixTo(r.head.rotation.x, -.06 + .1 * kb, k);
         r.legL.rotation.x = mixTo(r.legL.rotation.x, -.62, k); r.legR.rotation.x = mixTo(r.legR.rotation.x, .3, k);
         if (r.kneeL) { r.kneeL.rotation.x = mixTo(r.kneeL.rotation.x, .82, k); r.kneeR.rotation.x = mixTo(r.kneeR.rotation.x, .62, k); }
-        r.hip.position.y = mixTo(r.hip.position.y, r.hip.position.y - .17, k);
+        r.hip.position.y = mixTo(r.hip.position.y, r.hip.position.y - .17 - .05 * kb, k);
       }
       if (dn.gk > .01) { // round 30 (Roy): she sees it coming and gets her forearms up in front of her face (27.11: fists at the
         // chin, the lead one a little further out, as a fighter holds them)
@@ -1567,7 +1568,13 @@ export class Story {
     }
     await S.say('V', L('Roye!', 'Roye!'));
     // then he turns on her: he draws his hand back and drives it into her, hard; she gets her guard up and is driven back, on her feet (round 30)
-    await S.walk(kn, off(g.player.pos, angOf(g.player.pos, kn.pos), .9), 2.5);
+    // Roy 05.12 ("the push of Val a little faster ... she is driven back guarding herself really well, crouching a little and
+    // getting really angry; in the same moment she flies back she already starts after the knight, but he takes Roye too fast"):
+    // he closes on her at 3.4 m/s (was 2.5), the blow comes .06 + .12 + .08 s after he stops (was .12 + .18 + .1), she is driven
+    // back in .45 s (was .55) hunched behind her guard with a scowl (models.js setBrows), and .4 s after the blow she is running
+    // after him (CHASE) where she used to stand still for a second; he goes for Roye as soon as the blow is through (4.2 m/s,
+    // was 2.2), takes him with no pause and drags him to the car at DRAG_V (was 1.5 m/s), her "No!" said on the way
+    await S.walk(kn, off(g.player.pos, angOf(g.player.pos, kn.pos), .9), 3.4);
     kn.rig.glareW = 0; g.__beat = 'shove';
     S.face(kn, g.player.pos); H.wind = 1;
     { // round 30: on her, three-quarters from the front past his shoulder, so her guard reads, and she is driven back across the frame
@@ -1575,55 +1582,71 @@ export class Story {
       const vp = g.player.pos, a = angOf(vp, kn.pos), c = off(vp, a + .78, 7.6), m = { x: (vp.x * 2 + kn.pos.x) / 3, z: (vp.z * 2 + kn.pos.z) / 3 };
       S.camTo(V3(c.x, cy + 2.4, c.z), V3(m.x, cy + .8, m.z), 2.5); g.cam.pos.copy(g.cam.tPos); g.cam.look.copy(g.cam.tLook); g.camCut = true;
     }
+    await S.wait(.06);
+    dn.guard = 1; setBrows(vr, .34, 1); // round 30 (Roy): she sees it coming and gets her guard up; Roy 05.12: and she is angry
     await S.wait(.12);
-    dn.guard = 1; // round 30 (Roy): she sees it coming and gets her guard up
-    await S.wait(.18);
     H.wind = 0; H.push = 1; S.sfx('heavy_swing');
-    await S.wait(.1);
+    await S.wait(.08);
     S.sfx('hit_bash'); S.sfx('v_hurt'); S.shake(.7); S.flash(.2, '#ffffff');
     dn.stag = 1;
-    {
-      const p = g.player.pos, s0 = { x: p.x, z: p.z }, a = angOf(kn.pos, p), s1 = off(s0, a, 2.1), k0 = { x: kn.pos.x, z: kn.pos.z }, k1 = off(k0, a, .5);
-      const m = { x: (fling.x + s1.x) / 2, z: (fling.z + s1.z) / 2 }, c = off(m, toCart + Math.PI / 2, 11.5); // then wide enough for her and Roye on the ground
-      S.wait(1.1).then(() => S.camTo(V3(c.x, cy + 3.2, c.z), V3(m.x, cy + .45, m.z), 1.6));
-      let t = 0;
-      let dust = 0;
-      S.every((dt) => { // driven back across the stones on her feet, skidding; he follows the blow through with a half step
-        t += dt; const e = 1 - Math.pow(1 - Math.min(1, t / .55), 2.2), u = Math.min(1, t / .2);
-        p.x = s0.x + (s1.x - s0.x) * e; p.z = s0.z + (s1.z - s0.z) * e; p.y = W.ground(p.x, p.z);
-        kn.pos.x = k0.x + (k1.x - k0.x) * u; kn.pos.z = k0.z + (k1.z - k0.z) * u; kn.pos.y = W.ground(kn.pos.x, kn.pos.z);
-        if ((dust -= dt) < 0 && t < .45) { dust = .07; S.fx(V3(p.x, p.y + .08, p.z), 4, { colors: ['#6a5a4a', '#8a7a64', '#a89874'], speed: 1.4, life: .5, gravity: 4, spread: .25 }); }
-        return t < .55;
-      });
-      S.sfx('step', { heavy: true });
-      await S.wait(.16); H.push = 0;
-      await S.wait(.3); S.sfx('step'); dn.stag = 0;
-      await S.wait(.5); dn.guard = 0; // her guard comes down slowly: she is still standing
-    }
-    dn.reach = 1; dn.at = () => wp(rain.rig.torso, .2);
     // he walks to where Rain lies, stands over his head with his back to him, reaches down and takes him by the hair
     // Roy 27.11 (5): Rain used to be held straight behind the knight, where his cape hangs, and went through it all the way
     // to the car. Now the fist is out at his right side and a little behind (DRAG.side, DRAG.back), so Rain is dragged along
     // beside the cape's edge, not inside it. rs: which way his right hand is (+1: the rig's +x)
-    const DRAG = { side: .58, back: .25 }, rs = kn.rig.root.worldToLocal(wp(kn.rig.armR)).x >= 0 ? 1 : -1;
+    const DRAG = { side: .58, back: .25 }, DRAG_V = 3.4, rs = kn.rig.root.worldToLocal(wp(kn.rig.armR)).x >= 0 ? 1 : -1;
     const phiUp = Math.asin(Math.min(.9, 1.0 / Lb)), grabAt = off(off(fling, fdir, Lb * Math.cos(phiUp) + DRAG.back), fdir - rs * Math.PI / 2, DRAG.side);
-    await S.walk(kn, grabAt, 2.2);
+    const chase = { on: false, vs: 0 }; let knTo = null;
+    {
+      const p = g.player.pos, s0 = { x: p.x, z: p.z }, a = angOf(kn.pos, p), s1 = off(s0, a, 2.1), k0 = { x: kn.pos.x, z: kn.pos.z }, k1 = off(k0, a, .5);
+      const m = { x: (fling.x + s1.x) / 2, z: (fling.z + s1.z) / 2 }, c = off(m, toCart + Math.PI / 2, 11.5); // then wide enough for her and Roye on the ground
+      S.wait(.5).then(() => S.camTo(V3(c.x, cy + 3.2, c.z), V3(m.x, cy + .45, m.z), 1.6)); // (Roy 05.12: out wide sooner, was 1.1 s)
+      let t = 0, kDone = false;
+      let dust = 0;
+      S.every((dt) => { // driven back across the stones on her feet, skidding; he follows the blow through with a half step
+        if (chase.on) return false; // (Roy 05.12: from here on she runs after him, see CHASE)
+        t += dt; const e = 1 - Math.pow(1 - Math.min(1, t / .45), 2.2), u = Math.min(1, t / .2);
+        p.x = s0.x + (s1.x - s0.x) * e; p.z = s0.z + (s1.z - s0.z) * e; p.y = W.ground(p.x, p.z);
+        if (!kDone) { kn.pos.x = k0.x + (k1.x - k0.x) * u; kn.pos.z = k0.z + (k1.z - k0.z) * u; kn.pos.y = W.ground(kn.pos.x, kn.pos.z); kDone = u >= 1; } // (then he is free to walk on)
+        if ((dust -= dt) < 0 && t < .4) { dust = .07; S.fx(V3(p.x, p.y + .08, p.z), 4, { colors: ['#6a5a4a', '#8a7a64', '#a89874'], speed: 1.4, life: .5, gravity: 4, spread: .25 }); }
+        return t < .45;
+      });
+      S.sfx('step', { heavy: true });
+      await S.wait(.2); H.push = 0;
+      knTo = S.walk(kn, grabAt, 4.2); // the blow through, he turns straight for Roye
+      await S.wait(.2); S.sfx('step'); dn.stag = 0; dn.guard = 0; chase.on = true; // and she is already after him, her guard coming down as she goes
+    }
+    dn.reach = 1; dn.at = () => wp(rain.rig.torso, .2);
+    { // CHASE (Roy 05.12): she runs after the knight, never quite reaching him (she keeps ~3 m behind) and stopping 4.2 m
+      // short of the car's mark (vLim, the chase after the car's own limit; that chase stops at 3 m, so it still has a few strides to run)
+      const vLim = off(land, toCart + Math.PI, 1.4), kw = V3();
+      S.every((dt) => {
+        if (!chase.on || !live) return false;
+        const pv = g.player.pos, kp2 = rr.parent === g.scene ? kn.pos : rr.getWorldPosition(kw);
+        const gap = Math.hypot(kp2.x - pv.x, kp2.z - pv.z), left = (vLim.x - pv.x) * Math.sin(toCart) + (vLim.z - pv.z) * Math.cos(toCart);
+        const want = Math.max(0, Math.min(5.2, (gap - 3) * 2.4, (left - 4.2) * 2.4));
+        chase.vs = want > chase.vs ? Math.min(want, chase.vs + dt * 10) : Math.max(want, chase.vs - dt * 12);
+        const f = g.player.facing, da = angOf(pv, kp2) - f; g.player.facing = f + Math.atan2(Math.sin(da), Math.cos(da)) * Math.min(1, dt * 8);
+        pv.x += Math.sin(g.player.facing) * chase.vs * dt; pv.z += Math.cos(g.player.facing) * chase.vs * dt; pv.y = W.ground(pv.x, pv.z);
+        const an = g.player.anim; an.moving = chase.vs > .3; an.run = chase.vs > 2.5; an.speed = Math.max(.5, chase.vs / 4.2);
+        return true;
+      });
+    }
+    await knTo;
     S.face(kn, dragTo); H.hair = 1;
-    await S.wait(.25);
+    await S.wait(.1); // (was .25)
     S.sfx('crack'); S.shake(.4); S.sfx('v_hurt', { pitch: .7 });
     {
       let t = 0; // his head comes up off the stones in the fist
-      await S.until(() => { t = Math.min(.35, t + 1 / 60); roye.phi = .06 + (phiUp - .06) * t / .35; return t >= .35; });
+      await S.until(() => { t = Math.min(.2, t + 1 / 60); roye.phi = .06 + (phiUp - .06) * t / .2; return t >= .2; }); // (was .35 s)
     }
-    await S.say('V', L('לא!', 'No!'));
     // the drag: he walks back to the car, Rain behind him on his back, feet scraping, both hands at the fist, twisting
     H.drag = 1; kn.dragging = true; kn.rig.glareW = 0; g.__beat = 'drag'; // round 30 (Roy): head up, looking ahead as he goes
     S.every((dt) => {
       if (!kn.dragging) return false;
-      const d = Math.hypot(dragTo.x - kn.pos.x, dragTo.z - kn.pos.z), st = Math.min(d, 1.5 * dt), a = angOf(kn.pos, dragTo);
+      const d = Math.hypot(dragTo.x - kn.pos.x, dragTo.z - kn.pos.z), st = Math.min(d, DRAG_V * dt), a = angOf(kn.pos, dragTo);
       if (d < .12) { kn.dragging = false; kn.anim.moving = false; return false; }
       kn.pos.x += Math.sin(a) * st; kn.pos.z += Math.cos(a) * st; kn.pos.y = W.ground(kn.pos.x, kn.pos.z);
-      kn.facing = kn.rig.root.rotation.y = a; kn.anim.moving = true; kn.anim.speed = .45;
+      kn.facing = kn.rig.root.rotation.y = a; kn.anim.moving = true; kn.anim.speed = .3 * DRAG_V; // (the same stride for the speed as the old .45 at 1.5 m/s)
       const hand = off(off(kn.pos, a + Math.PI, DRAG.back), a + rs * Math.PI / 2, DRAG.side), c = Lb * Math.cos(roye.phi);
       roye.dir = a; roye.at.x = hand.x - Math.sin(a) * c + Math.sin(ct * 6) * .05; roye.at.z = hand.z - Math.cos(a) * c;
       if (Math.random() < dt * 6) S.fx(V3(roye.at.x, W.ground(roye.at.x, roye.at.z) + .1, roye.at.z), 2, { colors: ['#6a5a4a', '#8a7a64'], speed: 1, life: .5, gravity: 4 });
@@ -1632,6 +1655,11 @@ export class Story {
       g.cam.tLook.set(mx, cy + .8, mz); g.cam.tPos.set(cc.x, cy + 4.6, cc.z); g.cam.locked = false;
       return true;
     });
+    { // (Roy 05.12: said on the way now; neither of them turns to her for it, as the talk would turn them)
+      const nt = [kn.rig.noTurn, rain.rig.noTurn]; kn.rig.noTurn = rain.rig.noTurn = true;
+      await S.say('V', L('לא!', 'No!'));
+      [kn.rig.noTurn, rain.rig.noTurn] = nt;
+    }
     await S.until(() => !kn.dragging);
     roye.on = false; H.drag = 0; H.lie = 0; hw.lie = 0; H.hair = 0; hw.hair = 0; rain.anim.moving = false;
     rain.rig.root.rotation.order = 'XYZ';
@@ -1651,10 +1679,11 @@ export class Story {
     // the team wheels round in a tight half circle (horses first, never backwards), then gallops and climbs away
     // into the dark; something small falls from the car as it comes about. V runs after it: she gains
     // on it while it turns, then it pulls away and lifts off, and she stumbles to a stop, her arm still out after him
+    chase.on = false; // (Roy 05.12: her run after the knight ends here; the chase after the car below takes over)
     S.sfx('rumble'); S.shake(.7); gallop = 1;
     // v31 (Roy: "an unclear yellow circle; only the ring should be seen"): his ring as the item itself (weapons.js: the gold
     // band, its bezel and the teal stone), standing on its edge with its hole to the camera, instead of a flat unlit torus
-    const ring = makeItemModel('rain_ring'); ring.scale.setScalar(.4); // (v31b, Roy: 70% smaller than before, a real ring's size beside her)
+    const ring = makeItemModel('rain_ring'); ring.scale.setScalar(.28); // (v31b, Roy: 70% smaller than before, a real ring's size beside her; Roy 05.12: 30% smaller again, .4 -> .28)
     ring.traverse((o) => { if (o.isMesh && o.material?.emissive && !o.userData.outline) { o.material = o.material.clone(); o.material.emissive.set('#6a4c10'); } }); // a warm glint in the night street
     ring.visible = false; g.scene.add(ring);
     const ringAt = { x: land.x, z: land.z };
@@ -1706,7 +1735,7 @@ export class Story {
     live = false; g.scene.remove(ch.root); delete g.speakers.rider; delete g.npcs.rider;
     rain.rig.tick = rt0; H.kn = 0; dn.reach = 0; dn.trip = 0;
     // she drops to her knees, hands over her face, and cries
-    H.sob = 1;
+    H.sob = 1; setBrows(vr); // (the scowl gone: she cries)
     // a hard cut to a low close-up in front of her (the look was still far up the sky with the chariot)
     // (the camera's near plane is 4m out, so a "close-up" stands 8m off, in front of her and a little to the side)
     const vp = g.player.pos, vy = g.player.pos.y; S.face(g.player, off(vp, toCart, 5));

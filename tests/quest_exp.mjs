@@ -87,7 +87,7 @@ if (want('game')) {
         const QS = g.quests, H0 = g.hero.level, gate = (id, lv) => { g.hero.level = lv; const r = [QS.canTake(id), QS.offerLevel(Q.QUESTS.find((q) => q.id === id))]; return r; };
         const take = { boars1: gate('q_boars', 1), smith5: gate('q_smith', 5), smith4: gate('q_smith', 4), sun36: gate('q_sun', 36), sun33: gate('q_sun', 33), boarsAt: Q.QUESTS.find((q) => q.id === 'q_boars').takeLvl ?? null, giants: Q.QUESTS.find((q) => q.id === 'q_giants').takeLvl ?? null, jobs: Q.QUESTS.filter((q) => q.jobs && q.takeLvl != null).length, s3: gate('q_smith', 3), s2: gate('q_smith', 2) };
         g.hero.level = H0;
-        const bad = Q.QUESTS.filter((q) => q.reward.exp !== Math.round(Pc.questExp(q.lvl, q.expMul || .45) * mul)).map((q) => [q.id, q.lvl, q.reward.exp]);
+        const bad = Q.QUESTS.filter((q) => q.reward.exp !== (q.noExp ? 0 : Math.round(Pc.questExp(q.lvl, q.expMul || .45) * mul))).map((q) => [q.id, q.lvl, q.reward.exp]); // (q.noExp: the campaign's story side quests give none, Roy 05.12, sidequests.js)
         const rows = Q.QUESTS.map((q) => [q.id, q.lvl, q.reward.exp, q.jobs || /^q_(job|ult)_/.test(q.id) ? 1 : 0, q.lvlCampaign ?? null]);
         const H = g.hero, pot = g.expMult; g.expMult = () => 1; const se = H.stats.exp; H.stats.exp = 0;
         const gain = (lv) => { H.level = lv; H.exp = 0; g.giveExp(1000, null); return H.level === lv ? H.exp : -1; };

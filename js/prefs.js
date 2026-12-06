@@ -15,6 +15,8 @@
 //   dmgNums     the numbers over the heads (damage dealt and taken, blocked); EXP, healing and level-ups still show
 //   fx2d        the hand-drawn 2D effects over the skills (fx2d.js, Roy 06.11; ?fx2d=0/1 overrides it for one page)
 //   aimHint     the small aim mark on the ground at the cursor while a skill key or a bow / staff is held (mouseaim.js)
+//   hideUI      Roy 05.12: Settings > Display > Hide all UI: every HUD piece off (default off), only windows the player opens, dialogues,
+//               subtitles, death screens and the Settings / pause menu show (hideui.js)
 //   fpsCap      at most this many frames a second (0: Unlimited); the main loop skips frames over it. Roy 05.11: any whole
 //               number from FPS_RANGE (30-360) the player sets (Settings > Display, fpsopts.js), not only the old 30/60/120
 //   fpsCustom   the player's own limit, kept while the limit is switched to Unlimited (so switching back restores it)
@@ -39,7 +41,7 @@
 const KEY = 'so_prefs';
 export const DEFAULT_CONTROL_MODE = 'wasd'; // <- flip to 'mouse' to make right-click-to-move the default for everyone without a stored choice
 export const CONTROL_MODES = ['wasd']; // Roy 10.11: mouse movement retired; a stored 'mouse' (saved with any pref since v40) reads as 'wasd'
-export const PREF_DEFAULTS = Object.freeze({ camLock: true, camSpeed: 1, zoomInvert: false, shake: true, cameraStyle: 'hades', camLook: 1, dmgNums: true, fx2d: true, fpsCap: 0, fpsCustom: 60, aimHint: true,
+export const PREF_DEFAULTS = Object.freeze({ camLock: true, camSpeed: 1, zoomInvert: false, shake: true, cameraStyle: 'hades', camLook: 1, dmgNums: true, fx2d: true, fpsCap: 0, fpsCustom: 60, aimHint: true, hideUI: false,
   padSens: 1, padInvY: false, padRumble: true, padLayout: 'standard', aimAssist: 'std',
   worldVisualUpgrade: true, movementV2: true, monsterKnockback: true, cityLevels: true, controlMode: DEFAULT_CONTROL_MODE, combatJuice: 'full', vsync: null }); // Roy 06.11 world upgrade brief: the feature flag (js/wvu/flag.js; ?wvu=0 overrides), on by default since Roy 07.11
 export const PAD_LAYOUTS = ['standard', 'triggers'];
@@ -120,6 +122,8 @@ export const PREF_TEXT = {
   capNone: { he: 'ללא', en: 'None', es: 'Sin límite' },
   aimOn: { he: 'סימן כוונה על הקרקע: מופעל', en: 'Aim mark on the ground: On', es: 'Marca de puntería en el suelo: sí' },
   aimOff: { he: 'סימן כוונה על הקרקע: כבוי', en: 'Aim mark on the ground: Off', es: 'Marca de puntería en el suelo: no' },
+  hideOn: { he: 'הסתר את כל הממשק: מופעל', en: 'Hide all UI: On', es: 'Ocultar toda la interfaz: sí' },
+  hideOff: { he: 'הסתר את כל הממשק: כבוי', en: 'Hide all UI: Off', es: 'Ocultar toda la interfaz: no' },
   centre: { he: 'מרכוז המצלמה', en: 'Centre camera', es: 'Centrar cámara' },
   // Roy 05.11: Settings > Controls > Controller
   pad: { he: 'שלט', en: 'Controller', es: 'Mando' },

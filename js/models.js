@@ -536,6 +536,18 @@ export function setFace(r, o = {}) {
   if (o.old !== undefined && h.eo.st) { if (o.old) h.eo.old = 1; else delete h.eo.old; h.reLids(); }
   return r;
 }
+// setBrows(r, tilt) (Roy 05.12, the black knight's shove: "she gets really angry"): a pixel face's brows drawn at another
+// browTilt for a while (+ = stern, the inner ends low: .34 is the steepest the brow sprite draws), and lowered by `drop`
+// texels toward the eyes; setBrows(r) puts back its own. Swaps the brow sprite's material only (cached, as the lids do).
+export function setBrows(r, tilt, drop = 0) {
+  for (const b of r?.hd?.brows || []) {
+    const u = b.m.userData.brow; if (!u) continue;
+    const t = tilt ?? u.tilt; u.y0 ??= b.m.position.y;
+    b.m.material = once('mpb' + u.col + u.fem + t + u.bw + u.fine, () => decal(pxBrowTex(u.fem && u.bw <= 1.2, t, !u.fem && u.bw > 1.2, u.fine), u.col));
+    b.m.position.y = u.y0 - (tilt == null ? 0 : drop * PT);
+  }
+  return r;
+}
 function pxFace(head, skull, s, eyes) {
   const fem = s.fem ?? !!s.liner, stone = !!s.white && s.white === s.skin, geo = skull.geometry, T = frontTris(geo), Z = (x, y) => surf(T, x, y)[0];
   const fx = (m, ro = -1) => { m.castShadow = false; m.renderOrder = ro; m.userData.fx = m.userData.outline = m.userData.hd = true; return m; };
@@ -556,6 +568,7 @@ function pxFace(head, skull, s, eyes) {
     const op = add(e, E.g, em(eo, 0), -2), sh = add(e, E.g, em(eo, 1), -2); sh.visible = false;
     eyeMeshes.push(op); lids.push([op, sh, e]);
     const BJ = big ? 26 : 25, B = grid(3, BJ, 12, 6, sx, .0026), bm = add(head, B.g, once('mpb' + col + fem + tilt + bw + fine, () => decal(pxBrowTex(fem && bw <= 1.2, tilt, !fem && bw > 1.2, fine), col))); bm.position.set(...B.o);
+    bm.userData.brow = { col, fem, bw, fine, tilt }; // (setBrows: the same brow drawn sterner for a moment)
     brows.push({ m: bm, fit: (front) => { // a band or veil over the brows: drawn on the skin just under it (up to 3 texels lower), else left out
       for (let k = 0; k <= 3; k++) if ([4.5, 8, 11.5].every((i) => [BJ + 1.5, BJ + 3.5].every((j) => { const x = sx * i * PT, y = (j - k) * PT; return front(x, y) < Z(x, y) + .001; }))) {
         if (k) { const D = grid(3, BJ - k, 12, 6, sx, .0026); bm.geometry = D.g; bm.position.set(...D.o); } return;

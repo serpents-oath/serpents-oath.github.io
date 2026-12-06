@@ -1014,7 +1014,7 @@ export class Vehicles {
     if (H.t >= 1) { this.hopOff = null; r.position.copy(_o); r.rotation.set(0, p.facing, 0); sfx('dismount', .8); }
   }
   // round 33: a mount above her level stays in the satchel, locked, until she reaches it (not one she had before round 33)
-  isLocked(id) { const M = MOUNTS[id]; return !!M && !this.legacy.has(id) && (this.g.hero?.level || 1) < M.requiredLevel; }
+  isLocked(id) { const M = MOUNTS[id], H = this.g.hero; return !!M && !this.legacy.has(id) && ((isOnline() ? H?.level : H?.gateLevel ?? H?.level) || 1) < M.requiredLevel; } // (Roy 05.12, campaign only: her gate, rpg.js gateLevel, so the side quests' mounts ride once chapter 20 is done; online her level, as before)
   vanish(hs, quiet) {
     if (!hs) return;
     if (this.g.player?.mounted === hs) { this.g.player.mounted = null; const A = this.g.player.anim; A.ride = false; this.g.player.rig.root.quaternion.identity(); }

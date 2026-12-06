@@ -7,6 +7,7 @@ import { createRenderer, LOOK, pxRig, GFX, GFX_LEVELS, setGfx } from './render.j
 import { rigProbes } from './rigbatch.js'; // (opt2811: warmWorld)
 import { seeThruFrame, seeThruCount, seeThruGhosts, seeThruSettle } from './seethru.js'; // Roy 03.11: nothing may hide her or a cave sign
 import { fpsOn, setFps, markFrame } from './fpsmeter.js';
+import { syncHideUi } from './hideui.js'; // Roy 05.12: Settings > Display > Hide all UI (one class on <html>, style.css)
 import { pref, setPref, PREF_TEXT, SPEED_RANGE, frameDue, SENS_RANGE, PAD_LAYOUTS, AIM_ASSIST } from './prefs.js'; // Roy 02.11: the general settings (camera lock, speeds, shake, numbers, frame cap)
 import { padDiagram } from './paddiagram.js'; // Roy 02.11: the controller, drawn, in Settings > Controls
 import { padOn, setPad, pollPad, padArmed, onPadAuto, rumble } from './gamepad.js';
@@ -2005,15 +2006,19 @@ function dialogPartner(p) {
 }
 function endDialogCam() { if (DC.on) { DC.on = false; DC.endT = g.time; DC.spk = null; } return null; }
 const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const TALK_OFF = .5; // (Roy 05.12: radians, ~29 degrees: the least a talk shot stands off the line through the two)
 function frameTalk(p, other) { // where the camera stands for this conversation (decided once)
   other.root.getWorldPosition(dcB); dcA.set(p.pos.x, p.pos.y, p.pos.z);
   const d = Math.max(.6, Math.hypot(dcB.x - dcA.x, dcB.z - dcA.z)), ux = (dcB.x - dcA.x) / d, uz = (dcB.z - dcA.z) / d;
   const mx = (dcA.x + dcB.x) / 2, mz = (dcA.z + dcB.z) / 2, my = Math.max(dcA.y, dcB.y);
   DC.mid.set(mx, my, mz);
-  // square-on to the pair, on the camera's side; then turned back toward where the camera is by up to 35 degrees past that
-  const cp = R.camera.position, a0 = Math.atan2(cp.x - mx, cp.z - mz);
-  let aP = Math.atan2(-uz, ux); if (Math.cos(wrapA(a0 - aP)) < 0) aP += Math.PI;
-  const lim = .61, aT = aP + Math.max(-lim, Math.min(lim, wrapA(a0 - aP)));
+  // Roy 05.12 ("the camera jumps from one side to the other to set itself; take the dialogue from the side the character comes
+  // from, so it only has to centre them"): the shot keeps the bearing the camera already has on the pair, turned only as far as
+  // keeps the one nearer the camera from covering the other (TALK_OFF off the line through them). It used to come square-on to
+  // the pair and turn back toward the camera by at most 35 degrees: walking straight up to someone, a swing of 55 degrees round them
+  const cp = R.camera.position, a0 = Math.atan2(cp.x - mx, cp.z - mz), aX = Math.atan2(ux, uz), rel = wrapA(a0 - aX), side = Math.abs(rel) < Math.PI / 2;
+  const offL = side ? Math.abs(rel) : Math.PI - Math.abs(rel), sg = rel < 0 ? -1 : 1;
+  const aT = offL >= TALK_OFF ? a0 : aX + sg * (side ? TALK_OFF : Math.PI - TALK_OFF);
   const back = 7 + d * .55, hgt = 4.6 + d * .2, dist = Math.hypot(back, hgt - .95), e0 = Math.atan2(hgt - .95, back);
   // clear of anything solid between them and the camera (a roof, an awning, a wall): the nearest turn that sees both, then
   // the same from higher up (looking down over it), then further round, then in closer; never from under a roof (Corinth's
@@ -2855,7 +2860,8 @@ function togglePause(tab, mode) {
       <button class="slab ghost" data-a="juice">${t(PREF_TEXT['juice_' + pref('combatJuice')] || PREF_TEXT.juice_full)}</button>
       <button class="slab ghost" data-a="dmgnums" aria-pressed="${pref('dmgNums')}">${t(pref('dmgNums') ? PREF_TEXT.dmgOn : PREF_TEXT.dmgOff)}</button>
       <button class="slab ghost" data-a="fx2d" aria-pressed="${pref('fx2d')}">${t(pref('fx2d') ? PREF_TEXT.fx2dOn : PREF_TEXT.fx2dOff)}</button>
-      <button class="slab ghost" data-a="aimhint" aria-pressed="${pref('aimHint')}">${t(pref('aimHint') ? PREF_TEXT.aimOn : PREF_TEXT.aimOff)}</button>`)}
+      <button class="slab ghost" data-a="aimhint" aria-pressed="${pref('aimHint')}">${t(pref('aimHint') ? PREF_TEXT.aimOn : PREF_TEXT.aimOff)}</button>
+      <button class="slab ghost" data-a="hideui" aria-pressed="${pref('hideUI')}">${t(pref('hideUI') ? PREF_TEXT.hideOn : PREF_TEXT.hideOff)}</button>`)}
     ${pane('camera', `<fieldset class="volbox cambox"><legend>${t(PREF_TEXT.camera)}</legend>
       <button class="slab ghost" data-a="camlock" aria-pressed="${pref('camLock')}">${t(pref('camLock') ? PREF_TEXT.lockOn : PREF_TEXT.lockOff)}</button>
       <small class="sethelp camhelp">${t(PREF_TEXT.lockHelp).replace('{k}', `<kbd class="gw-kbd">${actionKey('camcentre')}</kbd>`)}</small>
@@ -2884,6 +2890,7 @@ function togglePause(tab, mode) {
   flip('dmgnums', 'dmgNums', PREF_TEXT.dmgOn, PREF_TEXT.dmgOff);
   flip('fx2d', 'fx2d', PREF_TEXT.fx2dOn, PREF_TEXT.fx2dOff); // Roy 06.11: the 2D effects over the skills (fx2d.js)
   flip('aimhint', 'aimHint', PREF_TEXT.aimOn, PREF_TEXT.aimOff);
+  flip('hideui', 'hideUI', PREF_TEXT.hideOn, PREF_TEXT.hideOff); // Roy 05.12: hideui.js
   if (!input.touch) wirePadSet(o, drawPad); // Roy 05.11: Settings > Controls > Controller
   wireFps(o, () => audio.sfxPlay('ui')); // Roy 05.11: Unlimited, or a limit of her own (fpsopts.js)
   wireVsync(o, () => audio.sfxPlay('ui'));
@@ -3069,7 +3076,7 @@ function titleUpdate(dt) {
 // slot, or (three saves) which one to delete and a second "cannot be undone"; Settings is the game's own settings window.
 // The language is not chosen here (the launcher's, v31b-lang); no "press any button" step (audio.js wakes on the first gesture).
 function showTitle() {
-  g.state = 'title'; buildTitle(); g.camp = null; // (Roy 03.12: no tier carries over from a campaign start)
+  g.state = 'title'; syncHideUi(false); buildTitle(); g.camp = null; // (Roy 03.12: no tier carries over from a campaign start)
   audio.init(); audio.play('home', { fade: 2.5 });
   ui.pauseBtn.setAttribute('aria-label', t(isOnline() ? UI.settings : UI.paused)); // nopause: online the button opens settings that don't pause
   const pl = player(); // the player's music / sound choices (an old save's are moved here by loadSlots)
@@ -3291,7 +3298,7 @@ async function startGame(sv) {
     if (sv.vehicles) { if (sv.vehicles.horse) { sv.vehicles.horse.x *= k; sv.vehicles.horse.z *= k; } sv.vehicles.boats = []; sv.vehicles.aboard = null; }
     if (sv.quests) sv.quests.spots = {};
   }
-  g.state = 'loading';
+  g.state = 'loading'; syncHideUi(false);
   musicAhead(true); // Roy 19.11: the music plays on through the load (audio.js setAhead)
   const ld = loadingScreen();
   ld.set(.03, TX.ldLand); await frame();
@@ -3346,6 +3353,7 @@ async function startGame(sv) {
   if (!isOnline()) { setCampNoMana(true); await installCampSta(g); ui.setCampSta?.(true); } // Roy 03.12 (campaign only): stamina instead of mana, no mana potions (campsta.js, rpg.js)
   if (!isOnline()) { try { (await import('./campweapons.js')).installCampWeapons(); } catch (e) { console.warn('campweapons', e); } } // Roy 27.11 (item 11, campaign only): the story's weapons, each a step over the last
   if (!isOnline()) { try { (await import('./campgear.js')).installCampGear(g); } catch (e) { console.warn('campgear', e); } } // Roy 03.12 (campaign only): the campaign's own 60 weapons and 60 sets (campgear.js)
+  if (!isOnline()) { try { (await import('./sidequests.js')).installSideQuests(g, ui); } catch (e) { console.warn('sidequests', e); } } // Roy 05.12 (campaign only): the side quests between the chapters and after chapter 20, keepsakes, titles (sidequests.js; before the quests are made)
   // Roy 05.12 (CAMPAIGN ONLY): DIVINE PATHS, the campaign's new skill system (js/divine/: 60 CP skills, chapter rewards, draft gates),
   // in place of the v4 campaign skills (campv4.js is no longer installed in the campaign; online never loaded it)
   if (!isOnline()) { try { await (await import('./divine/runtime.js')).installDivine(g, sv); } catch (e) { console.warn('divine', e); } }
@@ -3440,7 +3448,7 @@ async function startGame(sv) {
   snapCam();
   await warmWorld(); // Roy 19.11: the first world frame is ready (black) before the veil lifts
   ld.done();
-  g.state = 'play'; g.paused = false; g.musicAuto = true; idleWarm();
+  g.state = 'play'; syncHideUi(true); g.paused = false; g.musicAuto = true; idleWarm();
   musicAhead(false); // (a few seconds on: the first frames in the world still compile and warm)
   ui.showHud(true); ui.showMinimap(true); syncHud(true); ui.setClock(W.sky.hour);
   herculesUiReady({ round: BUILD_ROUND, mode: isOnline() ? 'online' : 'campaign' }); // the HUD is up: the HERCULES badge, once per launch (js/hercules.js)
@@ -3459,7 +3467,7 @@ setLang(resolveLang(qs.get('lang')));
 storeLang(LANG);
 if (!qs.get('play')) showTitle();
 if (qs.get('play')) {
-  g.state = 'title'; buildTitle(); audio.init();
+  g.state = 'title'; syncHideUi(false); buildTitle(); audio.init();
   if (qs.get('touch')) touchUI = buildTouch(document.getElementById('ui'), TX.touchLabels());
   if (qs.get('god')) g.godmode = true;
   if (qs.get('droprate')) g.dropRate = +qs.get('droprate');

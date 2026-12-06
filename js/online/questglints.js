@@ -2,6 +2,7 @@
 // disc and a crossed shaft, additive), fading in from GLINT.far to GLINT.near metres and breathing. jobquests.js feeds it the
 // spots every frame (set) and ticks it (update); state() is for the tests.
 import * as THREE from '../three.module.min.js';
+import { HIDE } from '../hideui.js'; // Roy 05.12: Hide all UI
 
 const GLINT = { near: 30, far: 55, disc: .95, shaft: 2.6, hue: '#ffe9a8' };
 let discGeo = null, shaftGeo = null;
@@ -40,6 +41,8 @@ export class QuestGlints {
   update(t) {
     const p = this.g.player?.pos;
     if (!p || !this.root?.parent) return;
+    if (HIDE.on) { if (this.root.visible) this.root.visible = false; return; } // (Roy 05.12: Hide all UI, hideui.js)
+    if (!this.root.visible) this.root.visible = true;
     for (const it of this.items) {
       if (!it.on) continue;
       const d = Math.hypot(it.x - p.x, it.z - p.z), k = Math.max(0, Math.min(1, (GLINT.far - d) / (GLINT.far - GLINT.near)));
