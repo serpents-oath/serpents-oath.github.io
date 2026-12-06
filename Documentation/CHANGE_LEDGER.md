@@ -3,6 +3,28 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-12-06 — Skill-pick cards: the reference's card anatomy in the game's colours, one look (Roy 06.12; branch `cards`; CAMPAIGN ONLY)
+- **Asked (Roy 06.12):** of the three looks he chose B, then: "improve it, really improve it ... make it look more similar in form to the
+  reference", "make the card look EXACTLY like the reference, simply in the colours / font of our game's design language", and "I love the big
+  picture at the top: make the skill's icon bigger and without margins, so it flows; prepare a new illustration for each skill".
+- **Done:** `js/divine/cards.js` rewritten as ONE look (looks a and c, `CARD_STYLE` and the `?cardstyle=` switch removed; the parameter is
+  simply not read). The card is inline SVG + CSS: shaped silhouette (helmet dome in a laurel half-wreath, notched shoulders, waisted sides,
+  shield foot with a temple, sprays and scrolls), thick bevelled gold band, Greek keys (top corners, lower sides), a large round art window in
+  a rim between two laurel branches, a hexagonal cost gem (element symbol + stamina), the dark marble plate (name, hairline with diamonds,
+  ribbon with role and element, texts with diamond bullets and lit numbers, the numbers' row, the notes), two cards fanned behind, halo,
+  wisps and sparkles in the element's colour. Game palette and fonts. ULTIMATE: bright gold, rays, white marble plate, strong halo. The back
+  matches (serpent shield in laurels). `js/divine/draft.js cardHtml`: the same content on the new card (the texts' numbers wrapped in
+  `.dpnum`; the element symbol moved from the element tag to the cost gem; Active / Passive captions inline). New `js/divine/art.js`
+  (`CP_ART`, empty) + `tools/divine_art.py` (folder of `cp-NNN.png` -> WebP data URLs): a skill with an illustration shows it in the window,
+  the others their icon at a whole-number scale melted into a drawn sky.
+- **Not changed:** the flow (deal, flip, mark, in-card confirm, mandatory pick, keys and pad), the texts, the card's content and order, the K
+  window, the pick rules.
+- **Performance:** static SVG painted once; only transform / opacity animate, on HTML layers (deal, flip, the edge light, the halo, eight
+  sparkles); no per-frame JS; everything is removed with the window. Not measured on Roy's PC.
+- **Verification:** by eye against the two references over five build / screenshot / compare rounds (headless Chromium, 1920x1080 and
+  1280x720, he + en; shots `shots-0612/cards/b3-*.png`, `b3-vs-ref.png`); every card's texts fit their plate at both sizes (measured on the
+  longest pairs, CP-008 / CP-001 / CP-009); `tests/divine_paths.mjs` 59 passed / 0 failed, `tests/hideui.mjs` 32 / 0. Not tested: real
+  illustrations in the window (only a stand-in picture), frame rate on Roy's PC, the launcher's Electron build, a gamepad.
 ## 2026-12-06 — Campaign temple texts say draughts only (Roy 06.12; branch `templetext`; CAMPAIGN ONLY)
 - **Asked (Roy 06.12):** "In the campaign write that it is truly potions. ONLINE stays as it is."
 - **Done:** the door label and prompt, the trade-sign line, the acolyte's line and the shop title say draughts only in the campaign (`isOnline()` picks the old text online). Files: `js/poi.js`, `js/shops.js`.
