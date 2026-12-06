@@ -1,7 +1,11 @@
 // Roy 05.12 (CAMPAIGN ONLY, DIVINE PATHS): the draft gate's offer picker (spec 3). Pure and deterministic (seed per save), no DOM.
 // HARD rules (never relaxed): three distinct ids; every one a draft card whose earliest chapter <= the gate, not owned, shown fewer
-// than MAX_EXPOSE (3) times before, not of the alignment opposite to a locked affinity; the first gate offers three base mobility
-// cards of three different elements; and the offer must leave every later gate able to offer three (feasibility, below).
+// than MAX_EXPOSE (3) times before, not of the alignment opposite to a locked affinity; the start gate (1, Roy 06.12: the first skill at
+// the start, no temple) offers three base AOE cards of three different elements (no mobility; AOE cards are chapter-3 cards, the start
+// pick is the one exception to "nothing before its chapter"); gate 2 is an ordinary pick whose reach is chapter 3 (so it is not
+// mobility-only: chapter 2's cards are the five mobility ones, Charge itself comes with chapter 2's reward); and the offer must leave
+// every later gate able to offer three (feasibility, below). The start pick's three are not counted as exposures (a 20th pick from the
+// same 39 cards would otherwise leave the last gates short of three eligible cards).
 // SOFT preferences, in order (relaxed one by one only when the hard rules demand it): at the first overlay gate (15) one light and
 // one dark card while unaligned (after the lock: one of the locked alignment); the attuned element's missing role (AOE, BOSS, BUFF,
 // UTILITY); unseen cards, not the previous offer's, not a third exposure (cap 2 preferred); different elements and roles; seeded
@@ -12,7 +16,7 @@
 // built by this same picker (one level of lookahead per simulated gate, memoised by state). This is a bounded search, not an
 // exhaustive proof; tests/divine_paths.mjs runs it over thousands of seeds and every adversary. If no candidate is feasible the
 // picker throws DesignBug (the save is kept; never a two-card offer, never a fourth exposure).
-import { DRAFT, BASE, OVERLAY, OVERLAY_CH, LAST_CH, MAX_EXPOSE, SOFT_EXPOSE } from './registry.js';
+import { DRAFT, BASE, OVERLAY, OVERLAY_CH, LAST_CH, MAX_EXPOSE, SOFT_EXPOSE, START_GATE } from './registry.js';
 
 export class DesignBug extends Error {}
 const ROLE_ORDER = ['AOE', 'BOSS', 'BUFF', 'UTILITY'];
@@ -22,9 +26,12 @@ export function hashStr(s) { let h = 2166136261 >>> 0; for (let i = 0; i < s.len
 export function rng(seedStr) { let a = hashStr(String(seedStr)) || 1; return () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
 // the picker's view of a save: { owned: [ids], exp: {id: n}, last: [ids], aff: null|'light'|'dark', att: element|null }
+// the latest chapter of a card a gate may offer (Roy 06.12: the start pick and gate 2 reach chapter 3, see the header)
+export const reach = (gate) => (gate <= 2 ? 3 : gate);
 export function eligible(gate, st) {
   const own = new Set(st.owned);
-  return DRAFT.filter((s) => s.ch <= gate && !own.has(s.id) && (st.exp[s.id] || 0) < MAX_EXPOSE && !(OVERLAY.includes(s.el) && st.aff && s.el !== st.aff));
+  if (gate === START_GATE) return DRAFT.filter((s) => s.role === 'AOE' && BASE.includes(s.el) && !own.has(s.id) && (st.exp[s.id] || 0) < MAX_EXPOSE);
+  return DRAFT.filter((s) => s.ch <= reach(gate) && !own.has(s.id) && (st.exp[s.id] || 0) < MAX_EXPOSE && !(OVERLAY.includes(s.el) && st.aff && s.el !== st.aff));
 }
 
 // the preferred offer (soft rules) from the eligible list, skipping `ban` (ids a feasibility retry rules out)
@@ -35,9 +42,8 @@ function prefer(gate, st, seed, ban) {
   const cmp = (a, b) => { const A = key(a), B = key(b); for (let i = 0; i < A.length; i++) if (A[i] !== B[i]) return A[i] - B[i]; return 0; };
   const out = [];
   const add = (list) => { const c = list.filter((s) => !out.includes(s)).sort(cmp); if (c.length && out.length < 3) { out.push(c[0]); return true; } return false; };
-  if (gate === 2) { // three base mobility cards of three elements
-    const mob = el.filter((s) => s.role === 'MOBILITY' && BASE.includes(s.el)).sort(cmp);
-    for (const s of mob) if (out.length < 3 && !out.some((o) => o.el === s.el)) out.push(s);
+  if (gate === START_GATE) { // the start: three base AOE cards of three elements (Roy 06.12)
+    for (const s of el.slice().sort(cmp)) if (out.length < 3 && !out.some((o) => o.el === s.el)) out.push(s);
     return out;
   }
   if (gate >= OVERLAY_CH) {
@@ -92,7 +98,7 @@ export function offerFor(gate, st, seed, { lookahead = true } = {}) {
   const tryOffer = (ban) => {
     const o = prefer(gate, st, seed, ban); if (o.length < 3) return null;
     const ids = o.map((s) => s.id);
-    if (lookahead && gate < LAST_CH) { const memo = new Map(); for (const p of ids) if (!playable(gate + 1, advance(st, ids, p), seed, memo)) return null; }
+    if (lookahead && gate < LAST_CH) { const memo = new Map(); for (const p of ids) if (!playable(gate + 1, advance(st, gate === START_GATE ? [] : ids, p), seed, memo)) return null; }
     return ids;
   };
   let ids = tryOffer(new Set());

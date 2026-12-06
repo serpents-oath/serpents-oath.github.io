@@ -8,16 +8,16 @@
 //               through a light blur; every line of a card centred, the icon big at the top, the name, then the role and element chips.
 //   openPaths   the skills window (K) in the campaign: the loadout, the collection, the attunement. Roy 06.12, later: the loadout is the
 //               skill bar itself (state.js v2): its two rows of 10 cells, each on its key (a card, RISE, a draught, an item or an action),
-//               and the mobility place on the roll's key; pick a card, then click a cell (or drag a card onto a cell, here or on the HUD).
+//               (Roy 06.12: no mobility place any more: Space stays the roll); pick a card, then click a cell (or drag a card onto a cell, here or on the HUD).
 //               A card joining or leaving the bar waits for a safe moment (runtime.js equip / safe()).
 //               Roy 06.12 (K: "in the game's design language, very similar to the ONLINE window"): drawn after the online skills window
 //               (style.css #skillwin): head line, loadout cells with gold key chips, a tab rail by role, the collection's tiles, the chosen
-//               card's sheet. showDraft also shows the first skill at the start (one marked card, runtime.js firstSkill).
+//               card's sheet. showDraft also shows the start pick (gate 1, runtime.js firstSkill: "Your first skill").
 // Every text has Hebrew and English; the layout is never mirrored (only text lines run right to left in Hebrew).
 import { t } from '../i18n.js';
 import { actionKey } from '../keys.js';
 import { DND } from '../dragdrop.js';
-import { BY, EL_NAME, EL_LOOK, ROLE_NAME, MARK_NAME, BASE, OVERLAY, OVERLAY_CH, REWARDS } from './registry.js';
+import { BY, EL_NAME, EL_LOOK, ROLE_NAME, MARK_NAME, BASE, OVERLAY, OVERLAY_CH, REWARDS, CHARGE_CH } from './registry.js';
 import * as ST from './state.js';
 import { CP_ICONS } from './icons.js';
 
@@ -30,23 +30,21 @@ export const TXT = {
   active: L('פעיל', 'Active'), passive: L('פסיבי', 'Passive'), cd: L('טעינה', 'Cooldown'), dur: L('משך', 'Duration'), ticks: L('פגיעות', 'Hits'),
   cap: L('מטרות', 'Targets'), sta: L('סיבולת', 'Stamina'), range: L('טווח', 'Range'), sec: L('ש׳', 's'), m: L('מ׳', 'm'),
   newC: L('חדש', 'New'), seen: L('נראה בעבר', 'Seen before'), works: L('עובד עם {x}', 'Works with {x}'), mark: L('מחיל {x}', 'Applies {x}'),
-  confirm: L('אישור הבחירה', 'Confirm choice'), back: L('חזרה', 'Back'), mobFirst: L('ייכנס למקום הגלגול', 'Takes the roll key'),
+  confirm: L('אישור הבחירה', 'Confirm choice'), back: L('חזרה', 'Back'),
   lock: L('בחירת קלף {a} נועלת את קלפי ה{b} בבחירות הבאות.', 'Picking a {a} card locks {b} cards out of later offers.'),
-  passiveNote: L('הפסיבי של קלף פועל רק כשהקלף נמצא בסרגל הכישורים (באחת משתי השורות) או במקום התנועה.', 'A card\'s passive works only while the card sits on your skill bar (either row) or in the mobility slot.'),
+  passiveNote: L('הפסיבי של קלף פועל רק כשהקלף נמצא בסרגל הכישורים (באחת משתי השורות). כישור תנועה הוא כישור רגיל: מקש הרווח נשאר גלגול, אלא אם תשייכי אותו למקש הרווח בהגדרות המקשים.', 'A card\'s passive works only while the card sits on your skill bar (either row). A mobility card is a skill like any other: Space stays the roll unless you bind the card to Space yourself in the key settings.'),
   bar1: L('סרגל הכישורים', 'Skill bar'), bar2: L('השורה העליונה (נפתחת בחץ שבסרגל)', 'Upper row (the bar\'s arrow opens it)'),
-  load: L('ציוד הכישורים', 'Loadout'), actives: L('פעילים', 'Active'), mob: L('תנועה (מקש הגלגול)', 'Mobility (roll key)'), pas: L('פסיביים בלבד', 'Passive only'),
-  roll: L('גלגול רגיל', 'Plain roll'), owned: L('האוסף שלך', 'Your collection'), empty: L('ריק', 'Empty'), att: L('כיוונון', 'Attunement'),
+  load: L('ציוד הכישורים', 'Loadout'), actives: L('פעילים', 'Active'), pas: L('פסיביים בלבד', 'Passive only'),
+  owned: L('האוסף שלך', 'Your collection'), empty: L('ריק', 'Empty'), att: L('כיוונון', 'Attunement'),
   pickPlace: L('בחרי כישור מהאוסף ואז לחצי על מקום.', 'Pick a skill from the collection, then click a place.'),
   unsafe: L('אפשר לשנות כישורים רק מחוץ לקרב ובמקום בטוח.', 'Skills can be changed only out of combat, in a safe moment.'),
-  notMob: L('במקום הזה רק כישור תנועה.', 'Only a mobility skill goes here.'), mobEmpty: L('מקש הגלגול לא נשאר ריק.', 'The roll key never stays empty.'),
   reward: L('פרס פרק {n}', 'Chapter {n} reward'), from: L('מאת: {x}', 'From: {x}'), drafted: L('נבחר', 'Drafted'), starter: L('מההתחלה', 'Starter'),
   remove: L('הוצאה', 'Remove'), affLock: L('נעול ל{x}', 'Locked to {x}'),
   // (Roy 06.12, the K window in the online window's look)
   all: L('הכול', 'All'), coll: L('אוסף', 'Collection'), onBar: L('בסרגל הכישורים, על המקש {k}: הפסיבי פועל', 'On your skill bar, key {k}: its passive works'),
-  onMob: L('במקום התנועה, על מקש הגלגול {k}: הפסיבי פועל', 'In the mobility slot, on the roll key {k}: its passive works'),
   offBar: L('באוסף בלבד: הפסיבי כבוי עד שיונח בסרגל', 'In your collection only: its passive is off until it sits on the bar'),
   noneSel: L('בחרי כישור מהאוסף כדי לראות אותו.', 'Choose a skill from your collection to see it.'), noAtt: L('נפתח עם קלף בחירה ראשון', 'Opens with your first drafted card'),
-  first: L('הכישור הראשון שלך', 'Your first skill'), take: L('לקחת את הכישור', 'Take the skill'),
+  first: L('הכישור הראשון שלך: בחרי אחד מתוך שלושה', 'Your first skill: choose 1 of 3'),
 };
 const fmt = (o, v) => Object.entries(v).reduce((s, [k, x]) => s.split('{' + k + '}').join(x), t(o));
 
@@ -119,15 +117,12 @@ html[lang="he"] .dpwin h2{font-size:21px;letter-spacing:0}
 .dpwin .dpkk kbd{min-width:22px;text-align:center;padding:4px 6px 3px;border-radius:5px;font:400 10px/1 var(--font-num);color:var(--parch-2);background:rgba(255,255,255,.07);box-shadow:inset 0 0 0 1px rgba(226,173,72,.35)}
 .dpwin .dpx{margin-inline-start:8px;flex:none;width:32px;height:32px;padding:0;display:grid;place-items:center;border:0;border-radius:9px;background:rgba(255,255,255,.06);box-shadow:inset 0 0 0 1px rgba(226,173,72,.35)}
 .dpwin .dpx:hover{background:rgba(255,255,255,.12)}
-/* the loadout: the bar's two rows of ten (each cell on its key) and the mobility place on the roll's key */
+/* the loadout: the bar's two rows of ten (each cell on its key) */
 .dpwin .dpload{flex:none;display:flex;gap:12px;padding:10px 16px 12px;border-bottom:1px solid rgba(226,173,72,.18)}
 .dpwin .dprows{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
 .dpwin .dpcap{margin:0;font:600 10.5px/1.2 var(--font-body);letter-spacing:.06em;text-transform:uppercase;color:var(--gold);opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 html[lang="he"] .dpwin .dpcap{font-size:12px;letter-spacing:0}
 .dpwin .dpslots{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:12px 7px;padding:8px 0 2px}
-.dpwin .dpmob{flex:none;width:84px;display:flex;flex-direction:column;gap:4px;padding-inline-end:12px;border-inline-end:1px solid rgba(226,173,72,.18)}
-.dpwin .dpmob .dpslots{display:flex;flex:1}
-.dpwin .dpmob .dps{flex:1}
 .dpwin .dps{position:relative;min-width:0;min-height:62px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:6px 3px 4px;border:0;border-radius:10px;
   color:var(--parch);background:#2c1d24;box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--el,#d29a3a) 75%,#2c1d24),inset 0 0 0 3px #150c11;font:600 11px/1.15 var(--font-body);text-align:center}
 .dpwin .dps:hover{box-shadow:inset 0 0 0 2px var(--gold),inset 0 0 0 3px #150c11,0 0 0 2px rgba(246,214,122,.4),0 0 14px rgba(246,214,122,.35)}
@@ -213,7 +208,6 @@ function cardHtml(D, gate, offer, s, i) {
   const sec = t(TXT.sec), m = t(TXT.m);
   let lock = '';
   if (gate >= OVERLAY_CH && !D.aff && OVERLAY.includes(s.el)) { const other = OVERLAY.find((x) => x !== s.el); lock = `<p class="dpwarn" dir="auto">${esc(fmt(TXT.lock, { a: t(EL_NAME[s.el]), b: t(EL_NAME[other]) }))}</p>`; }
-  const mobNote = s.role === 'MOBILITY' && !D.load.mob && BASE.includes(s.el) ? `<p class="dpflag" dir="auto">${tx(TXT.mobFirst)}</p>` : '';
   // (Roy 06.12) every line centred: the icon big at the top in an element-ringed well, the name, the role and element chips; Active
   // and Passive under captions; the numbers as small wells (label over value); the mark, "new / seen / works with" and the notes at the foot
   return `<button type="button" class="dpcard" data-i="${i}" data-id="${esc(s.id)}" style="--el:${E.c}" aria-label="${tx(s.n)}" aria-pressed="false">
@@ -225,29 +219,27 @@ function cardHtml(D, gate, offer, s, i) {
     <span class="dpsec"><h4 dir="auto">${tx(TXT.passive)}</h4><p dir="auto">${tx(s.p)}</p></span>
     <span class="dpst">${stat('cd', s.cd + ' ' + sec)}${s.dur ? stat('dur', s.dur + ' ' + sec) : ''}${s.ticks ? stat('ticks', s.ticks) : ''}${s.cap ? stat('cap', s.cap) : ''}${s.range ? stat('range', s.range + ' ' + m) : ''}${stat('sta', s.sta)}</span>
     <span class="dpft">${s.mark ? `<p class="dpmk" dir="auto">${esc(fmt(TXT.mark, { x: t(MARK_NAME[s.mark]) }))}</p>` : ''}
-    <span class="dpflag" dir="auto">${tx(seen ? TXT.seen : TXT.newC)}${w ? ' · ' + esc(fmt(TXT.works, { x: t(w.n) })) : ''}</span>${mobNote}${lock}</span>
+    <span class="dpflag" dir="auto">${tx(seen ? TXT.seen : TXT.newC)}${w ? ' · ' + esc(fmt(TXT.works, { x: t(w.n) })) : ''}</span>${lock}</span>
   </button>`;
 }
 
 // the draft gate; resolves with the confirmed id (Roy 06.12: the pick is mandatory, it never resolves without one).
-// o (Roy 06.12, the first skill at the start): { sub: the line under the title, confirm: the button's text, marked: the first card
-// starts marked }; the same window with one card (offer.ids of any length 1-3)
+// o (Roy 06.12, the start pick): { sub: the line under the title }
 export function showDraft(g, D, gate, offer, o = {}) {
   style();
   return new Promise((resolve) => {
     const wasPaused = g.paused; g.paused = true; g.draftOpen = true;
     const el = document.createElement('div'); el.id = 'dpdraft'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
     const cards = offer.ids.map((id) => BY.get(id));
-    const n = cards.length;
-    let sel = o.marked ? 0 : -1, on = o.marked ? 0 : -1, done = false;
+    let sel = -1, on = -1, done = false;
     el.innerHTML = `<div class="dphead"><h2 dir="auto">${tx(TXT.title)}</h2><p class="dpsub" dir="auto">${tx(o.sub || TXT.choose)}</p></div>
       <div class="dprow">${cards.map((s, i) => cardHtml(D, gate, offer, s, i)).join('')}</div>
-      <div class="dpbtns"><button type="button" class="slab go" disabled>${tx(o.confirm || TXT.confirm)}</button></div>
+      <div class="dpbtns"><button type="button" class="slab go" disabled>${tx(TXT.confirm)}</button></div>
       <p class="dpnote" dir="auto">${tx(TXT.passiveNote)}</p>`;
     (document.getElementById('ui') || document.body).appendChild(el);
     const btns = [...el.querySelectorAll('.dpcard')], go = el.querySelector('.go');
     const paint = () => { btns.forEach((b, i) => { b.classList.toggle('sel', i === sel); b.classList.toggle('on', i === on); b.setAttribute('aria-pressed', String(i === on)); }); go.disabled = on < 0; };
-    const focus = (i) => { sel = (i + n) % n; btns[sel].focus(); paint(); };
+    const focus = (i) => { sel = (i + 3) % 3; btns[sel].focus(); paint(); };
     const markCard = (i) => { sel = i; on = i; paint(); };
     const finish = (id) => { if (done || !id) return; done = true; window.removeEventListener('keydown', key, true); el.remove(); g.draftOpen = false; g.paused = wasPaused; resolve(id); };
     btns.forEach((b, i) => b.addEventListener('click', () => markCard(i))); // a click marks (a second click keeps it marked); Confirm commits
@@ -255,13 +247,13 @@ export function showDraft(g, D, gate, offer, o = {}) {
     const key = (e) => {
       const k = e.key;
       if (k === 'ArrowRight' || k === 'ArrowDown') focus(sel + 1); else if (k === 'ArrowLeft' || k === 'ArrowUp') focus(sel - 1);
-      else if ((k === '1' || k === '2' || k === '3') && +k <= n) focus(+k - 1);
+      else if (k === '1' || k === '2' || k === '3') focus(+k - 1);
       else if (k === 'Enter' || k === ' ') { if (document.activeElement === go) { if (on >= 0) finish(cards[on].id); } else if (sel < 0) focus(0); else if (on === sel) finish(cards[sel].id); else markCard(sel); }
       else if (k === 'Escape') { /* the pick is mandatory: Esc never closes it (and never reaches the game's menu) */ }
       else return;
       e.preventDefault(); e.stopPropagation();
     };
-    window.addEventListener('keydown', key, true); paint();
+    window.addEventListener('keydown', key, true);
     el.tabIndex = -1; setTimeout(() => el.focus({ preventScroll: true }), 30); // (the focus inside the window, no card looks chosen; arrows / 1-3 then walk the cards)
     g.ui?.kit?.sfx?.('inv_open');
   });
@@ -283,11 +275,11 @@ export function openPaths(g) {
     if (b.dataset.own) { pick = pick === b.dataset.own ? null : b.dataset.own; render(g); return; }
     if (b.dataset.kind) {
       const kind = b.dataset.kind, i = +b.dataset.i, D = g.divine.state;
-      const cur = kind === 'mob' ? D.load.mob : D.load.bar[i];
+      const cur = D.load.bar[i];
       const id = pick || null;
       if (!id && !cur) return;
       const r = g.divine.equip(id, kind, i);
-      if (r) g.ui?.toast?.(tx(r === 'unsafe' ? TXT.unsafe : r === 'notMobility' ? TXT.notMob : r === 'mobEmpty' ? TXT.mobEmpty : TXT.pickPlace), 2600);
+      if (r) g.ui?.toast?.(tx(r === 'unsafe' ? TXT.unsafe : TXT.pickPlace), 2600);
       pick = null; render(g);
     }
   });
@@ -299,15 +291,15 @@ export function openPaths(g) {
   g.divine.onSync = () => { if (win) render(g); }; // (a drop on the HUD's bar, a reward: the window follows)
   render(g);
 }
-// a place: kind 'bar' (cell i, on the hero's place `pl`) or 'mob'; `v` what sits there (a card; else the bar's own view of that place: RISE,
+// a place: kind 'bar' (cell i, on the hero's place `pl`); `v` what sits there (a card; else the bar's own view of that place: RISE,
 // a draught, an item, an action). Drawn as the online window's loadout cell: a dark rounded cell ringed in the card's element, its key
 // on a gold chip at the corner
 function slotBtn(D, kind, i, id, key, pl, view) {
   const s = id && BY.get(id), dz = kind === 'bar' ? ` data-bz="S" data-bi="${pl}"` : '';
   const pic = s ? `<img src="${ICON(id)}" alt="" draggable="false">` : view?.icon ? `<img src="${esc(view.icon)}" alt="" draggable="false">` : view?.pi ? `<i class="pi" style="background:var(--pi-${esc(view.pi)}) center/28px 28px no-repeat"></i>` : '';
-  const name = s ? tx(s.n) : id && view?.name ? tx(view.name) : tx(kind === 'mob' ? TXT.roll : TXT.empty);
+  const name = s ? tx(s.n) : id && view?.name ? tx(view.name) : tx(TXT.empty);
   const el = s ? ` style="--el:${EL_LOOK[s.el].c}"` : '';
-  return `<button type="button" class="dps${id ? '' : ' empty'}${pick && (kind === 'bar' || BY.get(pick)?.role === 'MOBILITY') ? ' drop' : ''}" data-kind="${kind}" data-i="${i}"${dz}${el} title="${name}">${key && key !== '—' ? `<kbd>${esc(key)}</kbd>` : ''}${pic}<span class="dpnm" dir="auto">${name}${view?.count != null ? ` <b dir="ltr">×${esc(view.count)}</b>` : ''}</span></button>`;
+  return `<button type="button" class="dps${id ? '' : ' empty'}${pick ? ' drop' : ''}" data-kind="${kind}" data-i="${i}"${dz}${el} title="${name}">${key && key !== '—' ? `<kbd>${esc(key)}</kbd>` : ''}${pic}<span class="dpnm" dir="auto">${name}${view?.count != null ? ` <b dir="ltr">×${esc(view.count)}</b>` : ''}</span></button>`;
 }
 const ROLES = ['MOBILITY', 'AOE', 'BOSS', 'BUFF', 'UTILITY', 'ULTIMATE'];
 // the chosen card's sheet (the online window's skill card): icon, name, role / element / source chips, where it sits, Active, Passive,
@@ -315,10 +307,10 @@ const ROLES = ['MOBILITY', 'AOE', 'BOSS', 'BUFF', 'UTILITY', 'ULTIMATE'];
 function detHtml(g, D, s) {
   if (!s) return `<div class="dpdet none scrolly"><p dir="auto">${tx(TXT.noneSel)}</p><p class="src" dir="auto">${tx(TXT.pickPlace)}</p></div>`;
   const E = EL_LOOK[s.el], at = ST.placeOf(D, s.id), CP = g.divine.CELL_PLACE;
-  const key = at ? (at[0] === 'mob' ? actionKey('dodge') : actionKey('skill' + CP[at[1]])) : null;
-  const src = s.src === 'reward' ? fmt(TXT.reward, { n: s.ch }) + ' · ' + fmt(TXT.from, { x: t(REWARDS[s.ch].from) }) : s.src === 'draft' ? t(TXT.drafted) : t(TXT.starter);
+  const key = at ? actionKey('skill' + CP[at[1]]) : null;
+  const src = s.src === 'reward' ? fmt(TXT.reward, { n: s.ch }) + ' · ' + fmt(TXT.from, { x: t(REWARDS[s.ch].from) }) : s.src === 'draft' ? t(TXT.drafted) : fmt(TXT.reward, { n: CHARGE_CH }); // (Charge: with chapter 2's reward, Roy 06.12)
   const sec = t(TXT.sec), m = t(TXT.m), num = (k, v) => `<span><span dir="auto">${tx(TXT[k])}</span> <b dir="ltr">${esc(v)}</b></span>`;
-  const state = at ? fmt(at[0] === 'mob' ? TXT.onMob : TXT.onBar, { k: key || '—' }) : t(TXT.offBar);
+  const state = at ? fmt(TXT.onBar, { k: key || '—' }) : t(TXT.offBar);
   return `<div class="dpdet scrolly" style="--el:${E.c}">
     <div class="dhead"><span class="bigic"><img src="${ICON(s.id)}" alt="" draggable="false"></span><div><h3 dir="auto">${tx(s.n)}</h3>
       <div class="tags"><span dir="auto">${tx(ROLE_NAME[s.role])}</span><span class="el"><span aria-hidden="true">${E.g}</span><span dir="auto">${tx(EL_NAME[s.el])}</span></span></div></div></div>
@@ -339,7 +331,7 @@ function render(g) {
   const own = D.owned.map((id) => BY.get(id));
   const roles = ROLES.filter((r) => own.some((s) => s.role === r)); if (tab !== 'all' && !roles.includes(tab)) tab = 'all';
   const shown = tab === 'all' ? own : own.filter((s) => s.role === tab);
-  const keyOf = (id) => { const at = ST.placeOf(D, id); return at ? (at[0] === 'mob' ? actionKey('dodge') : actionKey('skill' + CP[at[1]])) : null; };
+  const keyOf = (id) => { const at = ST.placeOf(D, id); return at ? actionKey('skill' + CP[at[1]]) : null; };
   const atts = BASE.filter((el) => D.owned.some((id) => BY.get(id).src === 'draft' && BY.get(id).el === el));
   const kk = actionKey('skills');
   const tabBtn = (id, label, n) => `<button type="button" class="dptab" role="tab" data-tab="${id}" aria-selected="${tab === id}"><span dir="auto">${label}</span><small dir="ltr">${n}</small></button>`;
@@ -350,7 +342,6 @@ function render(g) {
       <div class="dpatt"><span class="dpcap" dir="auto">${tx(TXT.att)}${D.aff ? ' · ' + esc(fmt(TXT.affLock, { x: t(EL_NAME[D.aff]) })) : ''}</span>${atts.length ? atts.map((el) => `<button type="button" data-att="${el}" class="${D.att === el ? 'on' : ''}" style="--el:${EL_LOOK[el].c}" aria-pressed="${D.att === el}"><span aria-hidden="true">${EL_LOOK[el].g}</span><span dir="auto">${tx(EL_NAME[el])}</span></button>`).join('') : `<span class="dpnone" dir="auto">${tx(TXT.noAtt)}</span>`}</div>
       <button type="button" class="dpx" aria-label="${tx(L('סגירה', 'Close'))}" title="${tx(L('סגירה', 'Close'))}"><i class="pi" aria-hidden="true" style="width:24px;height:24px;background-image:var(--pi-close)"></i></button></div>
     <div class="dpload">
-      <div class="dpmob"><p class="dpcap" dir="auto" title="${tx(TXT.mob)}">${tx(ROLE_NAME.MOBILITY)}</p><div class="dpslots">${slotBtn(D, 'mob', 0, D.load.mob, actionKey('dodge'))}</div></div>
       <div class="dprows"><p class="dpcap" dir="auto">${tx(TXT.bar1)}</p><div class="dpslots cells">${D.load.bar.slice(0, ST.ROW).map((_, c) => cell(c)).join('')}</div>
         <p class="dpcap" dir="auto">${tx(TXT.bar2)}</p><div class="dpslots cells">${D.load.bar.slice(ST.ROW).map((_, c) => cell(ST.ROW + c)).join('')}</div></div>
     </div>

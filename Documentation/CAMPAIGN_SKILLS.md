@@ -11,22 +11,27 @@ sha256 `bb6a8945a8169f80…` = `js/divine/cpdata.js SPEC_SHA`). The online skill
   a tick; `addCast` registers new ones. Blows: `g.hitEnemy(e, mul, heavy, from, extra)` = skillBase(weapon) x power x mul, crit roll,
   set/weapon procs, weapon edge, one difficulty factor in `Enemy.damage`; `extra.lines: 1` keeps one number per blow.
 - **Movement/roll**: `entities.js Player` roll on `ctl.dodge` (i-frames .36 s, stamina `rollCost`); `Player.moveBy` stops at walls,
-  water, cliffs. Roll replacement hooks `main.js` where `ctl` is built (free control only: never in a cutscene).
+  water, cliffs. (Roy 06.12: no hook replaces the roll any more; see section 7.)
 - **Guard/dodge events**: `g.onPlayerHurt(amount, blocked)` (a blow on the shield), `g.onPlayerDodge(dir)`.
 - **Story flags per chapter**: `story.js CHAPTERS` prologue, ch1..ch20; beats in `story.done` (`c1_*`..`c4_*`, chapters 5-20
   `c{n}_end` at the end, `js/campaign/chapter.js`); `Story.run` advances `ch` after each chapter function returns.
 - **First boss**: chapters 1-2 have NO boss (road fights with hounds and shades; the giants are scenery). Chapter 3 holds the Hades
   trial (`c3_hades`, scripted: he is warded and ends it after 40 s) and **Kampe (`c3_kampe`), the first real boss, end of chapter 3**.
-  So the spec's default holds: **19 gates, before chapters 2..20** (the first, mobility only, when chapter 1 is done).
+  So the spec's default held: 19 gates, before chapters 2..20. **Roy 06.12: 20 gates** = the start pick (gate 1, end of the prologue's morning) + one
+  before each of chapters 2..20; gate 2 is an ordinary pick (no longer mobility-only; a mobility card is an ordinary skill, section 7).
 - **Save**: one record per slot (`save.js`, `main.js saveRecord`); added `record.divine` (state.js). Hero keeps `skills/slots/ult`.
 - **Skills window**: `ui.openSkills` showed branch tabs incl. the Path of Ascent (96 catalog skills, `skillcat.js`) = the "section of
   ~96 at the end". In the campaign K now opens the Divine Paths window (`js/divine/draft.js openPaths`); the old window is online only.
 - **Shops**: temples sold `campv4data.js LESSONS`, wandering traders one skill (`shops.js`). Campaign now sells none.
-- **First skill (Roy 06.12):** no temple. The morning's shopping list (`story.js morning`, `shops.js tutStart`) has no skill in the campaign; Charge
-  (CP-001) is hers and on the bar from a new game, and its card (the draft window, one marked card) shows once at the end of the morning, before
-  chapter 1 (`runtime.js firstSkill`, saved as `divine.intro`). Online's prologue keeps Charge at the temple.
+- **First skill (Roy 06.12):** no temple. The morning's shopping list (`story.js morning`, `shops.js tutStart`) has no skill in the campaign. Her first
+  skill is the **start pick** (gate 1): at the end of the morning, before chapter 1 (`runtime.js firstSkill`), the draft window ("Your first skill:
+  choose 1 of 3") offers three base AOE cards of three elements (no mobility; `picker.js`), mandatory, saved before it shows. A new game only
+  (`state.js fresh` sets `first`; also a save that owned nothing at all); a save that owns a skill or a legacy save has no start pick. Its three are
+  not counted as exposures (with 20 picks from 39 cards the last gates would otherwise run short). Gate 2 reaches chapter-3 cards (`picker.js reach`),
+  so it is a normal mixed pick. A reload before picking: the same three again (persisted), at the next safe moment after the prologue.
+  Online's prologue keeps Charge at the temple.
 - **K window (Roy 06.12):** the Divine Paths window in the online skills window's look (scoped CSS in `draft.js`, the `--gw-*` tokens): head line,
-  loadout cells (mobility + 2 x 10), tab rail by role, collection tiles, the chosen card's sheet. Functions as before.
+  loadout cells (2 x 10, no mobility row), tab rail by role, collection tiles, the chosen card's sheet. Functions as before.
 
 ## 2. The system (stages 2-3)
 Files: `js/divine/cpdata.js` (generated from the JSON + Hebrew), `registry.js` (ids, names, REWARDS binding), `picker.js` (offers),
@@ -35,13 +40,13 @@ Icons: `assets/skills/divine/cp-001..060.png` (the package's 256 px prototypes, 
 Hooks: `main.js` (install, saveRecord, dodge, K window), `story.js run` (chapterDone), `shops.js` (no skills), `campaign/cboss.js`,
 `boss.js`, `isle_foes.js` (`g.onBossMove`, look only).
 
-- Loadout: 5 active (keys Q E R X Z = hero slots 0 1 2 4 5) + mobility (roll key) + 4 passive sockets; a passive works only in one of
+- Loadout (Roy 06.12, later: the 20-cell bar; there is NO mobility slot): the bar's cells; a passive works only in one of
   the ten places. Changes only at a safe moment (no fight, no scene, alive).
 - Stamina per skill (`cpdata.js sta`): 3 + 2 x coef + .3 x cd; buffs 8 + .3 x cd; ultimates 40 + cd/20; each + its element's weight (wind -1, water/neutral 0, fire/light +1,
   lightning/dark +2, earth +3: Roy 03.12 "every skill a somewhat different amount"; 14 distinct costs 7-21 (on campsta.js's scale: a typical early skill ~10 of a 120 pool), ultimates 44-45). Cooldowns as the spec.
 - Marks 6 s (one base + one overlay), reactions +12% with a shared 6 s per-target ICD, bonus groups max-per-group, +35% cap.
 - Picker: hard rules + bounded feasibility lookahead (6 adversaries, memoised); throws DesignBug rather than break a hard rule.
-- Legacy saves: Charge + the reward of each completed chapter; missed picks one at a time at the next safe moment.
+- Legacy saves (they had Charge, so keep it): Charge + the reward of each completed chapter; missed picks one at a time at the next safe moment.
 - Dev start `?story=chN`: earlier chapters done, their picks auto-made (first card) unless `?dpui=1`.
 - Ultimates (CP-021, CP-052, CP-059): marked `.ult` like the old ultimates, so a roll cannot cut one and no other skill cuts it once
   its impact began (skills.js skillNoRoll / skillLocked); they still sit in an active place of the loadout; RISE keeps F unchanged.
@@ -98,3 +103,25 @@ Regular monsters unchanged (5.7-6.7 blows, HERO). Online hash = master. `CHECK=1
 - **Texts:** every `a` text (he + en) says what the sword does (thrust, cut, chop, plant, raise, spin); numbers, marks, targets and durations are as the spec. Passive texts (`p`) name no weapon: unchanged.
 - **Renamed** (they named another weapon; he / en): CP-029 צלצל הנראידה / Nereid's Harpoon -> דקירת הנראידה / Nereid's Thrust; CP-034 פטיש אטלס / Atlas Hammer -> מכת אטלס / Atlas Strike;
   CP-039 חץ האנמוי / Arrow of the Anemoi -> מתקפת האנמוי / Anemoi's Lunge; CP-056 מחט תנאטוס / Thanatos' Needle -> חוד תנאטוס / Thanatos' Point. Other names kept (Helios Needle, Obsidian Rake, Keraunos Pin are not weapons).
+
+## 7. The roll, Charge and the start (Roy 06.12, three notes)
+- **Space is the roll, always.** The old "mobility slot" (the first drafted mobility card took the roll key) is gone: `load.mob`, `g.divine.dodge`,
+  the main.js hook and the "Takes the roll key" tag are removed. A mobility card (Charge, the drafted dashes) is a skill like any other and sits in
+  any of the 20 bar cells; to use it on Space she binds that cell to Space in the key settings (`keys.js place`), and only then does it replace the
+  roll. A save with a card in the old slot keeps it, moved to a bar cell (`state.js validate`).
+- **Safety net:** any mobility cast counts as a dodge for the story's mirroring Faceless Hoplites (`runtime.js onEvent 'cast'` -> `Enemy.onPlayerDodge`),
+  so the chapter 2 mist fight (and any wild mimic) can never be stuck behind a replaced roll.
+- **Charge is no starter.** `fresh()` owns nothing; Charge is granted with the reward of chapter `CHARGE_CH` = 2 (registry.js), the last chapter whose
+  story mechanics expect the roll (c2 mimics, story.js ~2098; the other roll hints, ch5 "step aside, or roll", are advice, not a requirement).
+  Legacy and older saves that already own Charge keep it. Tutorial roll hints stay true: the roll is the roll until she binds something over it.
+- **Schedule, start to chapter 5** (new game; `tests/divine_paths.mjs` prints it for seed `sched`):
+
+| When | Reward (chapter, = boss move from ch3) | Pick |
+|---|---|---|
+| Start (end of the prologue's morning) | none | gate 1: 1 of 3 base AOE cards, three elements |
+| End of ch1 | CP-002 Hearthguard (Athena's priestess, no boss) | gate 2: 1 of 3, mixed (mobility + AOE) |
+| End of ch2 | CP-003 Pilgrim's Cleave (Philon, no boss) + CP-001 Charge | gate 3: 1 of 3 (to ch-3 cards) |
+| End of ch3 | CP-004 Kampe's Sting (Kampe `sting`) | gate 4 |
+| End of ch4 | CP-005 Echo's Refrain (Echo `echo`) | gate 5 |
+| End of ch5 | CP-006 (Bronze Hound `recall`) | gate 6 |
+

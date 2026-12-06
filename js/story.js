@@ -1782,8 +1782,8 @@ export class Story {
   }
 
   // the morning: everything they saved, spent in Elaia on what the road needs (shops.js holds the stock and the prices).
-  // round 23 (Roy): a sword and a shield, the black battle dress and Charge (campaign, Roy 06.12: Charge is hers from the start, not
-  // bought); each goes on her at the stall, the sellers on her list wear a "?", and when the last thing is bought the road simply
+  // round 23 (Roy): a sword and a shield, the black battle dress and Charge (campaign, Roy 06.12: no skill is bought; her first is the
+  // start pick); each goes on her at the stall, the sellers on her list wear a "?", and when the last thing is bought the road simply
   // starts (no going home to change)
   async morning(S, g) {
     const ST = layout(), sky = g.world.sky, p = g.player, H = g.hero;
@@ -1793,8 +1793,8 @@ export class Story {
     setOutfit(p.rig, 'home');
     g.checkpoint = { x: ST.vAt.x, z: ST.vAt.z };
     const town = g.poiTowns?.find((q) => q.id === 'elaia'), spots = town && g.tradeSpots ? g.tradeSpots(town) : [];
-    // Roy 06.12 (campaign, Divine Paths: "no need to go through the temple to buy a skill"): the temple is off her list; the first skill
-    // is hers from the start and its card shows once she is ready (below). Online's prologue keeps Charge at the temple
+    // Roy 06.12 (campaign, Divine Paths: "no need to go through the temple to buy a skill"): the temple is off her list; her first skill is
+    // the start pick, once she is ready (below). Online's prologue keeps Charge at the temple
     const T0 = tutStart(g, g.divine ? null : STARTER(), spots.map((q) => q.role));
     H.items.drachma = tutLeft(g); g.syncHud?.(true); // exactly enough for what is left on her list, set for this moment only
     tutApply(g); // (a reload in the middle of the list: what she bought is on her again)
@@ -1836,7 +1836,7 @@ export class Story {
     S.objective(null);
     g.autosave?.();
     await S.say('V', L('חרב, מגן, השמלה השחורה. אני מוכנה. מחכה לי, Roye.', "Sword, shield, the black dress. I'm ready. Wait for me, Roye."));
-    await g.divine?.firstSkill?.(); // Roy 06.12 (campaign): the first skill's card, before chapter 1 (js/divine/runtime.js; once per save)
+    await g.divine?.firstSkill?.(); // Roy 06.12 (campaign): the start pick (1 of 3 cards), before chapter 1 (js/divine/runtime.js; a new game only)
     // round 22 (Roy): one short card on what comes later (Roy 06.12, campaign: no town sells a skill there, so the line names none)
     const up = g.divine ? L('<b>רק ההתחלה.</b> בערים יש נשק וציוד טובים יותר, והנפחים קונים שלל.', '<b>Only the start.</b> Towns sell better weapons and gear; smiths buy your hunt.')
       : L('<b>רק ההתחלה.</b> בערים יש נשק, ציוד וכישורים טובים יותר, והנפחים קונים שלל.', '<b>Only the start.</b> Towns sell better weapons, gear and skills; smiths buy your hunt.');

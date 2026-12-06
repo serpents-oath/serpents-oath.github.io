@@ -9,19 +9,33 @@ what changed, why, verification. Keep entries to a few lines; details belong in 
 - **First skill:** the campaign morning (`story.js morning`) no longer lists the temple: `tutStart(g, g.divine ? null : STARTER(), ...)`, so the
   list is sword, shield, dress (purse 340, was 540), the priest wears no "!" and says no "Your first skill: Thrust" line. Removed for the campaign:
   the list item "a skill" in the objective "Buy in town: ...", the temple's 200-drachma Charge offer, and the end tip's "and skills" ("Towns sell
-  better weapons, gear and skills" -> "Towns sell better weapons and gear"). Charge (CP-001) was already hers and on the bar from a new game
-  (`state.js fresh`); now its card shows once at the end of the morning, before chapter 1 (`runtime.js firstSkill`: the draft window with one marked
-  card, "Your first skill" / "Take the skill", then the quiet "Joins your skills" card); saved as `record.divine.intro`. Old saves: nothing granted
-  again (the starter is never added twice); a save already past the morning never sees the card. Online's prologue (dev start) is unchanged.
+  better weapons, gear and skills" -> "Towns sell better weapons and gear"). After the merge of `autoequip` (no starter, Charge with chapter 2):
+  her first skill is the **start pick** (gate 1) at the end of the morning, before chapter 1 (`runtime.js firstSkill`): the draft window, "Your
+  first skill: choose 1 of 3", three base AOE cards of three elements (no mobility). New game only (`state.js first`); a save that owns a skill or a
+  legacy save gets none. Gate 2 is now an ordinary pick (reach chapter 3, `picker.js reach`), not mobility-only. 20 gates (1..20); the start
+  pick's three are not counted as exposures (feasibility). Online's prologue (dev start) is unchanged.
 - **K window:** K already opened the Divine Paths window (`main.js openSkillsWin -> draft.js togglePaths`). Restyled after the online skills window
   (`style.css #skillwin`, uilang `--gw-*` tokens; scoped CSS in `draft.js`, no online code loaded): plum plate + gold hairline, gold title, head line
-  (collection count, K chip, attunement chips, round close), the loadout as dark rounded cells with gold key chips (mobility + 2 rows of 10),
+  (collection count, K chip, attunement chips, round close), the loadout as dark rounded cells with gold key chips (2 rows of 10, no mobility row),
   a tab rail (All + roles with counts), the collection as element-ringed tiles on a dark well (key chip when on the bar), the chosen card's sheet
   beside it (role / element chips, where it sits and whether its passive works, Active, Passive, numbers, source, key). Same functions: pick a
-  card then a place, drag to the bar (here or the HUD), attunement, mobility slot, safe-moment rule. Ids kept (`#dpwin`, `.dps` x21, `.dpo`).
+  card then a place, drag to the bar (here or the HUD), attunement, safe-moment rule. Ids kept (`#dpwin`, `.dps` x20, `.dpo`).
 - **Not changed (text that still says temples teach skills, left for Roy):** the temple door label "The temple (skills)" and the acolyte's line
   "The priest is inside, if you need skills" (`poi.js`), the temple shop title "The temple: skills and draughts" (`shops.js`), all shared with online.
 - **Verified:** see the commit; shots `/mnt/project-files/serpents-oath/shots-0612/` first-skill-he, k-window-he, k-online-compare.
+## 2026-12-06 — Black dress, auto-equip at the start, Space stays the roll, Charge later (Roy 06.12; branch `autoequip`; CAMPAIGN ONLY except as noted)
+- **Black dress left her naked:** `shops.js tutApply` ran `setOutfit(rig,'war')`, which ends in `setDress(rig, rig.dressKind)`; her empty body slot had left
+  `dressKind` 'bare', so the battle dress was hidden again (11 of 73 parts visible, bare body + loincloth) and, unarmed, nothing put it back
+  (`setDress` returns early while unarmed). Fix: `dressKind = 'war'` the moment the dress is bought. Checked headless: before 11/73 visible, after all.
+- **Auto-equip (rule):** `Shops.putOn` (buy and the rotating stock): a purchase goes on at once when its place is EMPTY or still holds her STARTER piece
+  (black battle dress, the morning's shield, the village spear / blade / morning sword), and a bought weapon is wielded when she has none or a starter
+  one (and may wield it). Anything she put on herself is never replaced; online keeps the old empty-place rule only; no chapter counter needed.
+- **Preview arrow:** the campaign's closed toggle rides with the closed drawer (`ui.js sidePlace`, `--pvtgr` only online).
+- **Space is the roll:** the Divine Paths mobility slot is removed (`load.mob`, `g.divine.dodge`, main.js hook, 'Takes the roll key' tag, K window row).
+  A mobility card is an ordinary bar skill; bound to Space by the player (keys.js) it replaces the roll; its cast then counts as a dodge for the
+  mirroring hoplites (`runtime.js onEvent 'cast'`). Old saves: a card in the old slot moves to a bar cell.
+- **Charge later:** `fresh()` owns no skill; Charge joins with chapter 2's reward (`registry.js CHARGE_CH`); saves that own it keep it.
+  Tests: `divine_paths` updated (starter, slot, bar, legacy). Docs: `CAMPAIGN_SKILLS.md` section 7.
 
 ## 2026-12-06 — G2 corner smoothing (Roy 06.12; branch `g2corners`; campaign and online)
 - Every existing rounded-rectangle corner in the UI (windows, panels, buttons, cards, tooltips, slots, HUD) gets a gentle continuous-curvature

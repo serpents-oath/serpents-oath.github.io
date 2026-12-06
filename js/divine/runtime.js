@@ -22,9 +22,11 @@
 //              opens (10-19); each cell a card, RISE, an item ('i:id') or an action ('a:id', 'a:potion0' the health potion key). Cell c
 //              sits on the hero's place CELL_PLACE[c] (Q E R X Z F, then places 6-19, keys.js CELL_KEYS); main.js casts a place's
 //              skill or uses its thing (thingAt). A save's old quick slots (quickbar.js g.flags.quick) move into free cells (adoptQuick)
-//   ROLL       the mobility slot replaces the roll on the roll's key (main.js dodge hook): the same i-frames (0.36 s), the moves stop
-//              at walls, water and edges (Player.moveBy), never in a cutscene; until the first drafted mobility, the plain roll
-//   FIRST      Roy 06.12: the first skill at the start, no temple (story.js morning -> firstSkill: its card once, D.intro)
+//   ROLL       Roy 06.12: no mobility slot. Space is the roll (entities.js Player) always; a mobility card is a skill of the bar like any other and
+//              acts instead of the roll only if she binds its cell to Space herself (keys.js). Safety net: any mobility cast counts as a dodge for
+//              the story's mirroring hoplites (onEvent 'cast'), so a roll puzzle can never be stuck behind a replaced roll
+//   FIRST      Roy 06.12: the first skill at the start, no temple: the start pick (gate 1, three AOE cards) at the end of the prologue's
+//              morning (story.js -> firstSkill); a new game only (state.js first)
 //   CHAPTERS   story.js run: after each chapter, its reward (once), then the next gate's pick before the story goes on (draft.js);
 //              a legacy save's missed picks wait for the next safe moment (no fight, no scene, not dead), oldest first. Roy 06.12: the
 //              pick is mandatory (the window has no Later; the null paths below stay as guards), and the reward and "joins your
@@ -36,14 +38,14 @@
 //              over the boss and the skill's own effect; telegraph, damage and timing unchanged)
 import * as THREE from '../three.module.min.js';
 import { SKILLS, EXTRA_ICONS } from '../weapons.js';
-import { addCast, sfx, castSkill } from '../skills.js';
+import { addCast, sfx } from '../skills.js';
 import { bless } from '../skillbook.js';
 import { t } from '../i18n.js';
 import { CP_ICONS } from './icons.js';
 import { QUESTS } from '../quests.js';
 import * as campSta from '../campsta.js';
 import { keys } from '../keys.js';
-import { BY, SKILLS_CP, isCP, STARTER, BASE, OVERLAY, MARK_OF, MARK_NAME, EL_LOOK, BOSS_MOVE, LAST_CH } from './registry.js';
+import { BY, SKILLS_CP, isCP, STARTER, START_GATE, BASE, OVERLAY, MARK_OF, MARK_NAME, EL_LOOK, BOSS_MOVE, LAST_CH } from './registry.js';
 import * as ST from './state.js';
 import { DesignBug } from './picker.js';
 import * as VX from './vfx.js';
@@ -394,6 +396,9 @@ function onEvent(kind, x) {
     // Pilgrim's Cleave: wider after a mobility skill
     if (s.id === 'CP-003' && on('CP-003') && fxState.lastMobT > now() - 6 && !fxState.cleaveUsed) { x.cast.wide = true; fxState.cleaveUsed = true; }
     if (s.role === 'MOBILITY') {
+      // Roy 06.12 (safety net): a mobility card she put on Space acts instead of the roll, so for the story's roll puzzles its cast counts as
+      // her dodge: the mirroring Faceless Hoplites turn and bare their backs (entities.js onPlayerDodge) however she moved
+      try { const p = g.player; if (p && !p.dead) { const d = V3(Math.sin(p.facing), 0, Math.cos(p.facing)); for (const e of g.enemies || []) if (e.T?.mimic) e.onPlayerDodge?.(d); } } catch { /* the puzzle only */ }
       fxState.cleaveUsed = false;
       const P = PASSIVE[s.id];
       if (P?.k === 'nextEl' && on(s.id)) pushNext({ amt: .10, until: now() + 4, src: s.id, match: (k) => k.id !== s.id && (P.el === 'base' ? BASE.includes(k.el) : k.el === P.el) });
@@ -473,7 +478,6 @@ export function syncHero(g = G) {
   const slots = Array(ST.CELLS).fill(null);
   bar.forEach((v, c) => { if (v && SKILLS[v] && H.skills.includes(v)) slots[CELL_PLACE[c]] = v; });
   H.slots = slots; H.ult = rise;
-  if (D.load.mob && !H.skills.includes(D.load.mob)) H.skills.push(D.load.mob);
   g.syncHud?.(true);
   try { g.divine?.onSync?.(); } catch { /* the skills window redraws when opened */ }
 }
@@ -503,7 +507,7 @@ async function present(gate) {
     }
     save(); // the offer is on disk before it is shown (a crash shows the same three)
     const ui = await import('./draft.js');
-    const pick = await ui.showDraft(G, D, gate, x);
+    const pick = await ui.showDraft(G, D, gate, x, gate === START_GATE ? { sub: ui.TXT.first } : {}); // (the start pick says it is her first skill)
     if (!pick) return null; // closed: the same three come back
     if (!ST.confirmPick(D, gate, pick)) return null;
     save(); syncHero();
@@ -516,22 +520,23 @@ const save = () => { try { G.autosave?.(); } catch { /* the next autosave */ } }
 // main loop, 2 Hz: a legacy save's (or a cancelled) pick waits for a safe moment
 function watch() {
   if (presenting || !D || !safe() || now() < retryAt) return;
-  const pend = ST.pendingGates(D, ST.chaptersDone(G.story?.state?.()));
+  const pend = ST.pendingGates(D, ST.chaptersDone(G.story?.state?.())).filter((gt) => gt !== START_GATE || G.story?.ch !== 'prologue'); // (the start pick: the morning shows it)
   if (!pend.length) return;
   present(pend[0]).then((r) => { if (!r) retryAt = now() + 20; });
 }
 // Roy 06.12 ("no need to go through the temple to buy a skill: the first skill comes before the first chapter starts, or right from
-// the start"): story.js morning, once she is armed and ready, before chapter 1: the first skill (the starter, Charge, hers and on the
-// bar from the new game on: state.js fresh) shown on a card in the draft window, then the quiet "joins your skills" card. Once per
-// save (D.intro); a save that is past the start never sees it and nothing is granted twice (the starter is already hers)
+// the start"): story.js morning, once she is armed and ready, before chapter 1: the start pick (gate 1, a new game only: three base AOE
+// cards of three elements, picker.js), in the draft window like every gate (mandatory, saved before it shows). A save that is past the
+// start, or that already owns a skill, has no start pick (state.js first); a start pick missed (a reload) waits for the next safe moment
+// after the prologue (watch)
 async function firstSkill() {
-  if (!D || D.intro) return null;
-  if (!D.owned.includes(STARTER)) D.owned.unshift(STARTER);
-  const ui = await import('./draft.js');
-  const id = await ui.showDraft(G, D, 1, { ids: [STARTER] }, { sub: ui.TXT.first, confirm: ui.TXT.take, marked: true });
-  D.intro = true; save(); syncHero();
-  try { G.ui?.itemGet?.({ name: BY.get(id).n, icon: ICON(id), rarity: 'epic', id, sub: L('נוסף לכישורים שלך', 'Joins your skills'), ms: 4500 }); } catch { /* the skills window shows it */ }
-  return id;
+  for (let guard = 0; guard < 40; guard++) {
+    if (!D || !ST.pendingGates(D, 0).includes(START_GATE)) return;
+    while (!safe() || presenting) await new Promise((r) => setTimeout(r, 250));
+    const r = await present(START_GATE);
+    if (r === 'bug') return;
+    if (!r) await new Promise((res) => setTimeout(res, 1500));
+  }
 }
 // story.js run(): chapter n is over. Its reward, then every pick due, before the story goes on (the gate cannot be passed unpicked)
 async function chapterDone(n) {
@@ -549,15 +554,6 @@ async function chapterDone(n) {
     if (r === 'bug') return;
     if (!r) await new Promise((res) => setTimeout(res, 1500)); // closed: offered again shortly (the story waits)
   }
-}
-
-// ---------------------------------------------------------------- the roll's key
-// main.js: the roll pressed with free control. True when the mobility slot took it (cast or refused): the plain roll does not fire
-function dodge() {
-  if (!D?.load.mob) return false;
-  const p = G.player; if (!p || p.dead || p.mounted || p.boat || G.cutscene) return false;
-  castSkill(G, D.load.mob);
-  return true;
 }
 
 // ---------------------------------------------------------------- bosses: the reward skill in the boss's hands
@@ -593,15 +589,17 @@ export async function installDivine(g, sv = {}) {
   // made at once (the first card of each persisted offer) so no draft window pauses a test; ?dpui=1 leaves them to the draft window
   const qs = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
   if (!sv.divine && qs?.get('story')) {
-    D = ST.migrateLegacy(qs.get('dpseed') || 'dev', ST.chaptersDone(sv.story), 'dev');
-    if (qs.get('dpui') !== '1') for (const gt of ST.pendingGates(D, ST.chaptersDone(sv.story))) { try { const x = ST.openGate(D, gt); ST.confirmPick(D, gt, x.ids[0]); } catch (e) { console.warn('divine dev pick', e); break; } }
+    // (Roy 06.12: a dev start in the prologue is a new game: no skill, the start pick in the morning; a later chapter also made its start pick)
+    if ((sv.story?.ch || 'prologue') === 'prologue') D = ST.fresh(qs.get('dpseed') || 'dev');
+    else { D = ST.migrateLegacy(qs.get('dpseed') || 'dev', ST.chaptersDone(sv.story), 'dev'); D.first = true; }
+    if (qs.get('dpui') !== '1' && D.legacy) for (const gt of ST.pendingGates(D, ST.chaptersDone(sv.story))) { try { const x = ST.openGate(D, gt); ST.confirmPick(D, gt, x.ids[0]); } catch (e) { console.warn('divine dev pick', e); break; } }
   }
   g.divine = {
-    get state() { return D; }, BY, isCP, safe: () => safe(g), chapterDone, firstSkill, dodge, syncHero: () => syncHero(g), clearAll, bossEcho,
+    get state() { return D; }, BY, isCP, safe: () => safe(g), chapterDone, firstSkill, syncHero: () => syncHero(g), clearAll, bossEcho,
     record: () => JSON.parse(JSON.stringify(D)),
     // a card joining or leaving the bar (its passive turning on or off) waits for a safe moment; a move along the bar, an item or an action does not
     equip: (id, kind, i) => {
-      const cur = kind === 'mob' ? D.load.mob : D.load.bar?.[i], from = id ? ST.placeOf(D, id) : null;
+      const cur = D.load.bar?.[i], from = id ? ST.placeOf(D, id) : null;
       if (((isCP(id) && !from) || (isCP(cur) && !from)) && !safe(g)) return 'unsafe';
       const r = ST.equip(D, id, kind, i); if (!r) { syncHero(g); save(); } return r;
     },
