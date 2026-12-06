@@ -85,8 +85,8 @@ try {
     ok(`L${lvl}: a cast spends exactly the skill's stamina cost`, r.cast && Math.abs(r.cast.dSt - r.cast.cost) < 1e-6, r.cast);
     ok(`L${lvl}: the pool is stMax = ${r.want}`, r.stMax === r.want, { stMax: r.stMax, want: r.want });
     const non = r.all.filter((x) => !x.ult), ults = r.info.filter((x) => x.ult), costs = non.map((x) => x.cost).sort((a, b) => a - b);
-    // (Divine Paths: 57 cards over 11-26 stamina, 14 amounts: at least 12 of them)
-    ok(`L${lvl}: costs differ per skill (the whole campaign roster)`, new Set(costs).size >= Math.min(12, Math.floor(costs.length * .6)) && costs[0] < costs[costs.length - 1], { n: costs.length, distinct: new Set(costs).size, costs });
+    // (Divine Paths: 57 cards; Roy 06.12 x .7 rounded: 5-15 stamina, 10 amounts: at least 10 of them; was 7-21, 15 amounts, at least 12)
+    ok(`L${lvl}: costs differ per skill (the whole campaign roster)`, new Set(costs).size >= Math.min(10, Math.floor(costs.length * .6)) && costs[0] < costs[costs.length - 1], { n: costs.length, distinct: new Set(costs).size, costs });
     const ultsAll = r.all.filter((x) => x.ult);
     if (ultsAll.length) ok(`L${lvl}: an ultimate costs more than every ordinary skill`, ultsAll.every((u) => u.cost > costs[costs.length - 1]), { ults: ultsAll.map((u) => u.cost), max: costs[costs.length - 1] });
     ok(`L${lvl}: a refused cast flashes the ST bar, spends nothing, sets no cooldown`, r.refused && !r.refused.ok && r.refused.flashes >= 1 && Math.abs(r.refused.dMp) < 1e-6 && r.refused.cd === 0, r.refused);

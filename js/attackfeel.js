@@ -31,7 +31,9 @@ const STYLE_FEEL = Object.freeze({
 // the mastery stance (a two-handed weapon with a shield): slower turns and walk in a blow, a dearer roll
 export const MASTERY = Object.freeze({ turn: .75, walk: .8, roll: 1.25 });
 const ROLL_COST = 22;
-export const rollCost = (stance) => Math.round(ROLL_COST * (stance === 'mastery' ? MASTERY.roll : 1));
+// Roy 06.12 (CAMPAIGN ONLY: "the roll should cost half the STAMINA"): camp = true (entities.js, not online) halves it: 11, mastery 14
+export const CAMP_ROLL_MUL = .5;
+export const rollCost = (stance, camp = false) => Math.round(ROLL_COST * (stance === 'mastery' ? MASTERY.roll : 1) * (camp ? CAMP_ROLL_MUL : 1));
 export const turnRate = (style, phase, stance = null) => (FACE.turn[phase] ?? FACE.turn.recovery) * (STYLE_FEEL[style]?.turn ?? 1) * (stance === 'mastery' ? MASTERY.turn : 1);
 export const jobOfStyle = (style) => JOB_OF[style] || 'warrior';
 export const motionOf = (job) => MOTION[job] || MOTION.warrior;

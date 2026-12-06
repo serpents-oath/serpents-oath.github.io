@@ -28,7 +28,8 @@ ok('1 starter record (CP-001 Charge, granted with chapter 2\'s reward: Roy 06.12
 ok('one reward per chapter 1..20 (CP-002..CP-021), the REWARDS table agrees', Array.from({ length: 20 }, (_, i) => i + 1).every((c) => R.REWARD_OF.get(c) === 'CP-' + String(c + 1).padStart(3, '0') && R.REWARDS[c]?.id === R.REWARD_OF.get(c)));
 ok('20 gates: the start pick (1, Roy 06.12) and one before each of chapters 2..20', R.GATES.length === 20 && R.GATES[0] === 1 && R.START_GATE === 1 && R.GATES[19] === 20);
 ok('every skill: names in Hebrew and English, an element, a role, a cooldown, a stamina cost', ALL.every((s) => s.n?.he && s.n?.en && [...R.BASE, ...R.OVERLAY, 'neutral'].includes(s.el) && s.role && s.cd > 0 && s.sta > 0));
-ok('stamina costs and cooldowns vary by skill (the spec\'s numbers; parallel cards of one role share them)', new Set(ALL.map((s) => s.sta)).size >= 12 && new Set(ALL.map((s) => s.cd)).size >= 12, [new Set(ALL.map((s) => s.sta)).size, new Set(ALL.map((s) => s.cd)).size]);
+// (Roy 06.12: the costs x .7 rounded to whole numbers fold 16 amounts into 11, cpdata.js; was >= 12)
+ok('stamina costs and cooldowns vary by skill (the spec\'s numbers x .7; parallel cards of one role share them)', new Set(ALL.map((s) => s.sta)).size >= 10 && new Set(ALL.map((s) => s.cd)).size >= 12, [new Set(ALL.map((s) => s.sta)).size, new Set(ALL.map((s) => s.cd)).size]);
 ok('light / dark cards only from chapter 15', R.DRAFT.filter((s) => R.OVERLAY.includes(s.el)).every((s) => s.ch >= R.OVERLAY_CH));
 ok('an icon for every skill (assets/skills/divine/cp-NNN.png, ASCII names)', ALL.every((s) => existsSync(path.join(REPO, 'assets/skills/divine', s.id.toLowerCase() + '.png'))));
 { const J = '/mnt/project-files/serpents-oath/divine-paths-0512/SerpentsOath_Campaign_Skills.json';
@@ -215,7 +216,7 @@ async function camp(q, label) {
   ok('an old skill gift gives its drachmas (Philon\'s whirl: 200), not the skill', A.giftDr === 200 && !A.learnt, [A.giftDr, A.learnt]);
   ok('no quest gives a skill in the campaign (RISE aside); q_zeus gives drachmas and relics', !A.questSkills.length && /drachma/.test(A.qZeus) && /relic/.test(A.qZeus), [A.questSkills, A.qZeus]);
   ok('the save record carries the Divine Paths state', A.recOk);
-  ok('a CP skill casts out of town, hurts a foe, costs its stamina, starts its cooldown', A.cast.cast && A.cast.dmg > 0 && A.cast.paid === A.cast.sta && A.cast.cd > 6, A.cast);
+  ok('a CP skill casts out of town, hurts a foe, costs its stamina, starts its cooldown', A.cast.cast && A.cast.dmg > 0 && A.cast.paid === A.cast.sta && A.cast.cd > 4, A.cast); // (Roy 06.12: CP-003's cooldown 9 -> 6.5 s, read ~1.5 s after the cast; was > 6)
   ok('the Divine Paths ultimates are ultimates (and only they); RISE stays on the bar', A.ult.n >= 3 && A.ult.flag && A.ult.rise, A.ult);
   ok('a Divine Paths ultimate cast cannot be cut by a roll (skillNoRoll)', A.ult.cast && A.ult.noRoll, A.ult);
   ok('campaign bar (Roy 06.12): 10 + 10 cells, the arrow opens the upper row above the HUD (kept in flags), no fixed potion slot, keys 1-4 / 5-0 C V G B, the potion a cell (1 drinks), items and cards move between cells',

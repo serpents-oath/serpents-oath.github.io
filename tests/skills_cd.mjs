@@ -15,6 +15,7 @@ const PORT = +process.env.PORT || 8941;
 const base = process.env.BASE || 'eef0dd3'; // the commit before the skills-cd change
 const MDIR = process.env.MDIR || '/tmp/claude-0/-home-claude/74703188-d8f3-55f1-abdd-58bc3f840e0b/scratchpad/skills_cd_master';
 const R = await import('../js/skillrules.js');
+const CS = await import('../js/campsta.js'); // (Roy 06.12: campaign cooldowns x .7, rounded: campsta.js campCd)
 const servers = [await serve(ROOT, PORT), await serve(await masterTree(base, MDIR), PORT + 1)];
 const browser = await browserUp();
 const allErrors = [];
@@ -97,7 +98,8 @@ for (const mode of ['campaign', 'online']) {
       if (JSON.stringify(s.beu) !== JSON.stringify(m.beu) && id !== 'arc_piercing_arrow') bad.push(id + ' hits changed');
     } else if (s.cls === 'mobility') { if (s.cd !== 0) bad.push(id + ' (move) cd ' + s.cd); }
     else {
-      if (!near(s.cd, m.cd)) bad.push(`${id} (${s.cls}) cd ${s.cd} vs ${m.cd}`);
+      const wantCd = mode === 'campaign' && m.cd > 0 && s.cls !== 'system' ? CS.campCd(m.cd) : m.cd; // (Roy 06.12: the campaign reads a kept cooldown x .7, rounded)
+      if (!near(s.cd, wantCd)) bad.push(`${id} (${s.cls}) cd ${s.cd} vs ${wantCd}`);
       // (online `dash` is the rogue's Hermes' Stride, a speed blessing with no damage since Roy 09.11, CHANGE_LEDGER "Rogue job 1:
       // the winged-boot skill (Hermes' Stride) gives speed only": its power is gone on purpose)
       for (const f of ['power', 'wave', 'burn', 'poison']) if (m[f] && !near(s[f], m[f] * s.cap) && !(mode === 'online' && id === 'dash' && f === 'power' && s[f] == null)) bad.push(`${id} (${s.cls}) ${f} ${s[f]} vs ${m[f]}`);

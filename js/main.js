@@ -237,6 +237,7 @@ function idleWarm() {
 }
 const LEVEL_SLOW = .7; // Roy 19.11: the level-up slow motion: the game at x0.7 for exactly as long as the level-up animation plays (levelupfx.js)
 let stopT = 0; const hitstop = (s) => (stopT = Math.max(stopT, s));
+let sceneTalk = false; // Roy 06.12 (campaign): a scene with words in it keeps her weapon on her back until it ends (the stow below)
 g.hitstop = hitstop;
 // Roy 06.12 (CAMPAIGN ONLY, camphit.js CHAIN): the combo finisher's slow-motion beat: the world at x k for s seconds of real time.
 // One at a time (the longer wins, never past .2 s), never stacked with a hit-stop, never online, paused or in a scene
@@ -1235,7 +1236,7 @@ if (isOnline()) installOnlineProgress(g, { client: online }); // BETA ONLINE Pha
 if (isOnline()) { installJobs(g, { ui }); installJobsUi(g, { ui }); installJobArms(g, { ui }); installJobT1(g, { ui }); installMage(g, { ui }); installJobRogue(g, { ui }); } // BETA ONLINE JOBS: g.jobs (jobs.js), its buttons and windows (jobsui.js), the jobs' weapons (jobarms.js); never in the campaign
 if (!isOnline() && LAB_ON) installJobArms(g, { ui }); // Roy 11.11: the SFX lab (?sfxlab=1) shows the bow, dagger and staff in the campaign; never otherwise
 if (isOnline()) installJobArcher(g, { ui }); // BETA ONLINE JOBS phase 7: the archer's tiers 2-5 (js/online/jobs/archer.js; after jobt1.js); never in the campaign
-if (isOnline()) installKneelShot(g, { ui }); // charge65: g.chargeGate (only the archer's Kneeling Shot charges online), Atalanta's lesson q_kneel_shot (js/online/kneelshot.js; after the archer's basicHit hooks)
+if (isOnline()) installKneelShot(g, { ui }); else g.chargeGate = () => false; // Roy 06.12 (campaign: "there's no heavy attack, like ONLINE"): a held press winds up nothing, it strikes on, blow after blow (entities.js canCharge); the right button / LT is the guard as before. charge65: g.chargeGate (only the archer's Kneeling Shot charges online), Atalanta's lesson q_kneel_shot (js/online/kneelshot.js; after the archer's basicHit hooks)
 if (isOnline()) { installJobWarrior(g, { ui }); installWarriorQuests(g, { ui }); } if (isOnline()) import('./online/jobs/masterboss.js').then((m) => m.installMasterBoss(g, { ui })).catch((e) => console.warn('masterboss', e)); // Roy 06.11: the duel with the master at the end of the road to job 4 (online only) // BETA ONLINE JOBS phase 7 (warrior): its skills of tiers 2-5 (jobs/warrior.js), quests, trials and shops (jobs/warrior_quests.js); never in the campaign
 if (isOnline()) { installJobMobility(g); installMobilityQuest(g, { ui }); installQuestSkills(g); } // BETA ONLINE JOBS (Roy 30.10: "every job its own MOBILITY skill, a skill of job 2"): js/online/jobs/mobility.js, after the four jobs; the only way to them is the Herald's Road (jobs/mobility_quest.js, a 4-stage quest; questskills.js grants a quest's skill)
 if (isOnline()) installLessons(g, { ui }); // BETA ONLINE JOBS, the skill economy phase 1 (Roy 30.10): the 16 lessons of job 2 and g.skillEcon (js/online/lessons.js; skillecon.js the table)
@@ -1807,7 +1808,11 @@ function loop() {
   {
     const talk = (ui.speaker && ui.speaker !== 'none') || ui.talking || g.cutscene;
     const danger = g.storyFight || g.enemies.some((e) => !e.dead && e.state !== 'idle' && Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z) < 30);
-    stowWeapons(p.rig, p.swimming || g.townPeace || !!p.drag || !!p.ladder || (talk && !danger) || (p.dead && !!g.deathFx?.active)); // (fallen: nothing in her hands to drive into the ground as she goes down, deathfx.js)
+    // Roy 06.12 (CAMPAIGN: "sometimes when Val talks the sword gets stuck in her belly; in dialogues the sword should be on her back"): in a
+    // scene where someone speaks, the weapon goes on her back even with a fight on (danger), from the first line until the scene ends (no
+    // flicker between lines), then back in her hand. A scene has no free control (g.cutscene), so she never fights with it stowed.
+    if (g.cutscene && !isOnline() && ((ui.speaker && ui.speaker !== 'none') || ui.talking)) sceneTalk = true; else if (!g.cutscene) sceneTalk = false;
+    stowWeapons(p.rig, p.swimming || g.townPeace || !!p.drag || !!p.ladder || (talk && (!danger || sceneTalk)) || (p.dead && !!g.deathFx?.active)); // (fallen: nothing in her hands to drive into the ground as she goes down, deathfx.js)
   }
   // actors push each other apart
   // Perf (perf3 07.11: CPU-bound with 300-450 monsters): the pairs were every actor against every other (100k pairs a frame
