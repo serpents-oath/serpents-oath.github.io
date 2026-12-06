@@ -39,8 +39,8 @@ try {
     const r = await A.page.evaluate(async () => {
       const g = __g, H = g.hero, p = g.player, { SKILLS } = await import('/js/weapons.js'), R = await import('/js/skillrules.js'), CSm = await import('/js/campsta.js');
       const TT = await import('/js/campttk.js'); // (Roy 05.12: no level lock on a campaign skill; the ones she holds at this level are those of the chapters it reaches, s.campCh)
-      const own = H.skills.map((id) => SKILLS[id]).filter((s) => s && !s.passive && s.campV4 && s.mana > 0 && !R.levelLocked(s, H.level) && (s.campCh ?? 0) <= TT.chapterFor(H.level));
-      const all = Object.values(SKILLS).filter((s) => s.campV4 && s.mana > 0).map((s) => ({ id: s.id, ult: !!s.ult, cost: s.mana }));
+      const own = H.skills.map((id) => SKILLS[id]).filter((s) => s && !s.passive && (s.cp || (s.campV4 && (s.campCh ?? 0) <= TT.chapterFor(H.level))) && s.mana > 0 && !R.levelLocked(s, H.level)); // (Roy 05.12 Divine Paths: the CP skills she holds, js/divine/)
+      const all = Object.values(SKILLS).filter((s) => (s.cp || s.campV4) && s.mana > 0).map((s) => ({ id: s.id, ult: !!s.ult, cost: s.mana }));
       const info = own.map((s) => ({ id: s.id, ult: !!s.ult, cost: s.mana, written: s.manaWritten, cd: s.cd }));
       // a cast: pick a non-ultimate skill that casts on the spot
       const out = { campSta: !!g.campSta, info, all, stMax: p.stMax, want: CSm.staPool(H.level), hp: H.mp };
@@ -85,7 +85,8 @@ try {
     ok(`L${lvl}: a cast spends exactly the skill's stamina cost`, r.cast && Math.abs(r.cast.dSt - r.cast.cost) < 1e-6, r.cast);
     ok(`L${lvl}: the pool is stMax = ${r.want}`, r.stMax === r.want, { stMax: r.stMax, want: r.want });
     const non = r.all.filter((x) => !x.ult), ults = r.info.filter((x) => x.ult), costs = non.map((x) => x.cost).sort((a, b) => a - b);
-    ok(`L${lvl}: costs differ per skill (the whole campaign roster)`, new Set(costs).size >= Math.floor(costs.length * .6) && costs[0] < costs[costs.length - 1], { n: costs.length, distinct: new Set(costs).size, costs });
+    // (Divine Paths: 57 cards over 11-26 stamina, 14 amounts: at least 12 of them)
+    ok(`L${lvl}: costs differ per skill (the whole campaign roster)`, new Set(costs).size >= Math.min(12, Math.floor(costs.length * .6)) && costs[0] < costs[costs.length - 1], { n: costs.length, distinct: new Set(costs).size, costs });
     const ultsAll = r.all.filter((x) => x.ult);
     if (ultsAll.length) ok(`L${lvl}: an ultimate costs more than every ordinary skill`, ultsAll.every((u) => u.cost > costs[costs.length - 1]), { ults: ultsAll.map((u) => u.cost), max: costs[costs.length - 1] });
     ok(`L${lvl}: a refused cast flashes the ST bar, spends nothing, sets no cooldown`, r.refused && !r.refused.ok && r.refused.flashes >= 1 && Math.abs(r.refused.dMp) < 1e-6 && r.refused.cd === 0, r.refused);

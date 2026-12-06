@@ -1,0 +1,85 @@
+# Campaign skills: DIVINE PATHS (memory file, Roy 05.12, CAMPAIGN ONLY)
+
+Spec (Roy's package, data): `/mnt/project-files/serpents-oath/divine-paths-0512/` (SerpentsOath_Campaign_Skills.md / .json,
+sha256 `bb6a8945a8169f80…` = `js/divine/cpdata.js SPEC_SHA`). The online skill system is untouched (no CP id, record, hook or text online).
+
+## 1. Audit (stage 1, before the change)
+- **Old campaign skills**: `js/campv4.js` + `js/campv4data.js` installed 30 online v4 skills into the campaign (gifts of the story and
+  quests, temple lessons by chapter), `rpg.js setCampRemap` turned older ids into them. Retired from the campaign path (files kept,
+  never imported now). RISE (`q_rise`, Delphi) is not part of the request and stays on F (open question).
+- **Cast engine**: `skills.js castSkill` (pose, gcd, cooldown, stamina via `campsta.js`, interrupt) -> `CAST[id](g, p, s, tgt)` returns
+  a tick; `addCast` registers new ones. Blows: `g.hitEnemy(e, mul, heavy, from, extra)` = skillBase(weapon) x power x mul, crit roll,
+  set/weapon procs, weapon edge, one difficulty factor in `Enemy.damage`; `extra.lines: 1` keeps one number per blow.
+- **Movement/roll**: `entities.js Player` roll on `ctl.dodge` (i-frames .36 s, stamina `rollCost`); `Player.moveBy` stops at walls,
+  water, cliffs. Roll replacement hooks `main.js` where `ctl` is built (free control only: never in a cutscene).
+- **Guard/dodge events**: `g.onPlayerHurt(amount, blocked)` (a blow on the shield), `g.onPlayerDodge(dir)`.
+- **Story flags per chapter**: `story.js CHAPTERS` prologue, ch1..ch20; beats in `story.done` (`c1_*`..`c4_*`, chapters 5-20
+  `c{n}_end` at the end, `js/campaign/chapter.js`); `Story.run` advances `ch` after each chapter function returns.
+- **First boss**: chapters 1-2 have NO boss (road fights with hounds and shades; the giants are scenery). Chapter 3 holds the Hades
+  trial (`c3_hades`, scripted: he is warded and ends it after 40 s) and **Kampe (`c3_kampe`), the first real boss, end of chapter 3**.
+  So the spec's default holds: **19 gates, before chapters 2..20** (the first, mobility only, when chapter 1 is done).
+- **Save**: one record per slot (`save.js`, `main.js saveRecord`); added `record.divine` (state.js). Hero keeps `skills/slots/ult`.
+- **Skills window**: `ui.openSkills` showed branch tabs incl. the Path of Ascent (96 catalog skills, `skillcat.js`) = the "section of
+  ~96 at the end". In the campaign K now opens the Divine Paths window (`js/divine/draft.js openPaths`); the old window is online only.
+- **Shops**: temples sold `campv4data.js LESSONS`, wandering traders one skill (`shops.js`). Campaign now sells none.
+
+## 2. The system (stages 2-3)
+Files: `js/divine/cpdata.js` (generated from the JSON + Hebrew), `registry.js` (ids, names, REWARDS binding), `picker.js` (offers),
+`state.js` (save state, loadout, migration), `runtime.js` (cast/marks/passives/roll/chapters/bosses), `draft.js` (draft cards, window).
+Icons: `assets/skills/divine/cp-001..060.png` (the package's 256 px prototypes, unchanged; replace at the same name).
+Hooks: `main.js` (install, saveRecord, dodge, K window), `story.js run` (chapterDone), `shops.js` (no skills), `campaign/cboss.js`,
+`boss.js`, `isle_foes.js` (`g.onBossMove`, look only).
+
+- Loadout: 5 active (keys Q E R X Z = hero slots 0 1 2 4 5) + mobility (roll key) + 4 passive sockets; a passive works only in one of
+  the ten places. Changes only at a safe moment (no fight, no scene, alive).
+- Stamina per skill (`cpdata.js sta`): 3 + 2 x coef + .3 x cd; buffs 8 + .3 x cd; ultimates 40 + cd/20; each + its element's weight (wind -1, water/neutral 0, fire/light +1,
+  lightning/dark +2, earth +3: Roy 03.12 "every skill a somewhat different amount"; 14 distinct costs 7-21 (on campsta.js's scale: a typical early skill ~10 of a 120 pool), ultimates 44-45). Cooldowns as the spec.
+- Marks 6 s (one base + one overlay), reactions +12% with a shared 6 s per-target ICD, bonus groups max-per-group, +35% cap.
+- Picker: hard rules + bounded feasibility lookahead (6 adversaries, memoised); throws DesignBug rather than break a hard rule.
+- Legacy saves: Charge + the reward of each completed chapter; missed picks one at a time at the next safe moment.
+- Dev start `?story=chN`: earlier chapters done, their picks auto-made (first card) unless `?dpui=1`.
+- Ultimates (CP-021, CP-052, CP-059): marked `.ult` like the old ultimates, so a roll cannot cut one and no other skill cuts it once
+  its impact began (skills.js skillNoRoll / skillLocked); they still sit in an active place of the loadout; RISE keeps F unchanged.
+- Effects: `js/divine/vfx.js`, pooled (ring 18, fan 4, column 4, streak 10 = at most 36 draws), made once and reused; the sky bolt is
+  4 pieces (was ~40 boxes), a dash trail a ring + 2 speed lines, the after-image a camera-facing ring. No mesh / material per cast.
+
+## 3. Chapter rewards = the boss's skill (Roy 05.12, second note)
+| Ch | Boss (type) | Signature move (unchanged telegraph/damage) | Reward |
+|---:|---|---|---|
+| 1 | none: Athena's priestess (her gift names it) | — | CP-002 Hearthguard |
+| 2 | none: Philon's lesson on the road | — | CP-003 Pilgrim's Cleave |
+| 3 | Kampe (`kampe`) | `sting` | CP-004 Kampe's Sting (was "Hunter's Vow") |
+| 4 | Echo (`isleEcho`) | `echo` | CP-005 Echo's Refrain (was "Wayfarer's Resolve") |
+| 5-20 | c5_hound … c20_zeus | recall, wall, seal, cut, current, breath, verdict, rings, pressure, counter, relay, channels, tether, banner, talon, heaven | CP-006 … CP-021 |
+What changed in the bosses: when the signature move begins, its name shows over the boss once and the reward skill's ring/sparks play
+on it (`runtime.js bossEcho`). Telegraphs, damage, phases and timing are unchanged (fight lengths unaffected).
+
+## 4. Old skill rewards replaced (campaign page copy only; `quests.js` untouched)
+Story gifts: Athena's gift -> names Hearthguard (given at the end of chapter 1); Philon `whirl` 200, Atropos `fate` 250, Hades
+`hellfire` 300, Kampe `venomtrail` 350, Poseidon `wave` 400 drachmas. Quests: q_hermes 300 dr · q_moly 400 · q_amazons2 600 ·
+q_quake / q_forge / q_seer 900 + 1 relic · q_thunder 1200 + 2 · q_oath 800 + 2 · q_zeus 1500 + 3 · q_inferno 2000 + 4 ·
+q_gaia 2500 + 5 · q_void 3000 + 6 relics.
+
+## 5. Decisions / open
+- Tuning = the spec's proposals; boss HP re-fit in `campttk.js BOSS_K` (tests/camp_ttk2.mjs models the new skills).
+- The table's proxy (weapons.js SKILLS) wraps cd / mana in the old rules' getters; a CP record overrides both with plain values
+  (runtime.js register), so the card's cooldown and stamina are exactly what the game uses.
+- Passive bonuses apply to CP skill hits (basic blows are not "direct attacks" here); "perfect dodge" = a roll while a foe within 5 m
+  is winding up or striking; "left a damage zone" = 2 s without a blow after one.
+- Open for Roy: keep RISE?; CH01-04 reward names; art is the package's prototype icons; VFX are pooled primitives in the existing pixel glow look.
+
+## 6. Balance (stage 5; `CHECK=1 tests/camp_ttk2.mjs`, HERO, the stated fight model)
+Model: Charge + the rewards of the chapters before the boss + the picks of gates 2..ch (first card, fixed seed); the mobility card and
+the 5 damaging actives with the best damage a stamina; buffs, utility, passives, marks and reactions not counted (the safe side).
+The CP skills deal 17-32% of a boss fight (the v4 skills more), so BOSS_K came down to keep the lengths (was -> now):
+kampe 7.29 -> 5.62, isleEcho 9.47 -> 7.08, c5 8.58 -> 6.41, c6 7.83 -> 5.82, c7 8.37 -> 6.19, c8 8.06 -> 5.95, c9 9.74 -> 7.1,
+c10 9.72 -> 7.04, c11 9.64 -> 6.96, c12 11 -> 6.67, c13 11.23 -> 6.73, c14 10.31 -> 6.12, c15 19.47 -> 11.45, c16 16.39 -> 9.63,
+c17 19.26 -> 11.12, c18 16.02 -> 9.16, c19 16.19 -> 9.18, c20 24.28 -> 14.51.
+| Boss | HERO min | skills share | MORTAL / DEMIGOD / TITAN min |
+|---|---:|---:|---|
+| ch3 Kampe | 5.08 | 17% | 3.09 / 5.56 / 6.16 |
+| ch4 Echo | 5.5 | 17% | 3.32 / 6.01 / 6.69 |
+| ch5 .. ch11 | 5.99 .. 7.49 (+.25 a chapter) | 19-24% | |
+| ch12 .. ch19 | 7.75 .. 9.5 | 26-32% | ch19 5.94 / 10.36 / 11.47 |
+| ch20 Zeus | 19.98 | 32% | 12.65 / 21.8 / 24.06 |
+Regular monsters unchanged (5.7-6.7 blows, HERO). Online hash = master. `CHECK=1 tests/camp_ttk2.mjs` 197/0.

@@ -459,6 +459,7 @@ export class EchoBoss extends Boss {
       A.wind = .55; A.end = 1.25; sfx('magic');
       const a = angTo(p.pos, this.center) + (Math.random() - .5) * 1.2; A.to = this.inArena(p.pos.x + Math.sin(a) * 6, p.pos.z + Math.cos(a) * 6, 2);
     }
+    g.onBossMove?.(this, kind); // Roy 05.12 (Divine Paths): Echo's echo shows the skill she earns from her (js/divine/runtime.js bossEcho; look only)
     paceAttack(g.camp, A); // Roy 03.12 (campaign difficulty): the wind-up by the tier's attack rate (the contact frame follows it)
     this.act = A; this.history.push(kind); if (this.history.length > 3) this.history.shift();
     if (A.tele) this.teles.push(A.tele);

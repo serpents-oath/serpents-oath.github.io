@@ -527,6 +527,7 @@ export class Boss extends Enemy {
     } else if (kind === 'slam') {
       A.wind = 1.35; A.end = A.wind + 1.5; A.tele = teleCircle(g, this.pos.x, this.pos.z, 7.2, this.lift(this.pos.x, this.pos.z, 7.2)); sfx('boss_roar', 'rumble', { vol: .7 });
     } else if (kind === 'roar') { A.wind = .55; A.end = 2.2; sfx('boss_roar', 'rumble'); g.shake?.(.5); }
+    g.onBossMove?.(this, kind); // Roy 05.12 (Divine Paths): Kampe's sting shows the skill she earns from her (js/divine/runtime.js bossEcho; look only)
     paceAttack(g.camp, A); // Roy 03.12 (campaign difficulty): the wind-up by the tier's attack rate; the contact frame, the hitbox and the sound follow it
     this.act = A; this.history.push(kind); if (this.history.length > 3) this.history.shift();
     if (A.tele) this.teles.push(A.tele);

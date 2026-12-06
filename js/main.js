@@ -1428,7 +1428,7 @@ function saveRecord() {
   const p = g.player;
   return {
     v: 2, wh: T.HALF, lang: LANG, pos: g.world.realm ? g.realmReturn : [Math.round(p.pos.x * 10) / 10, Math.round(p.pos.z * 10) / 10],
-    hour: Math.round(g.world.sky.hour * 100) / 100, hero: g.hero.toJSON(), stage: g.stage, story: g.story?.state(),
+    hour: Math.round(g.world.sky.hour * 100) / 100, hero: g.hero.toJSON(), stage: g.stage, story: g.story?.state(), divine: g.divine?.record?.(), // (Roy 05.12, campaign only: js/divine/state.js; online has none)
     quests: g.quests?.state(), discovered: [...g.discovered], flags: g.flags, vehicles: g.vehicles?.state(),
     fog: g.map?.fogState(), checkpoint: g.checkpoint ? [g.checkpoint.x, g.checkpoint.z] : null,
     // v31b: the key bindings, music and sound are the player's, for every slot (save.js PLAYER_FIELDS, saved when they change);
@@ -1714,6 +1714,7 @@ function loop() {
       const lmb = consume('lmb'), hvIt = hoverTalk(p) || g.climb?.hoverIt(p), click = (ctl.attack || lmb) && !!hvIt && (g.townPeace || p.rig.unarmed || !!hvIt.climb); // (ladder176: a click on a ladder climbs it, climb.js)
       if (click) { ctl.attack = false; ctl.attackHeld = false; input.attackHeld = false; const a0 = lmb && keys.actionOf('Mouse0'); if (a0 && a0 !== 'attack') input.edges.delete(a0); }
       if (p.rig.unarmed) { ctl.attack = false; ctl.attackHeld = false; ctl.block = false; ctl.dodge = false; } // the opening, before she dresses for the road: no fighting, no rolling
+      if (ctl.dodge && g.divine?.dodge()) ctl.dodge = false; // Roy 05.12 (campaign only): the Divine Paths mobility slot takes the roll's key (js/divine/runtime.js)
       if (g.townPeace) { if (ctl.attack) peaceHint(); ctl.attack = false; ctl.attackHeld = false; ctl.block = false; ctl.attackCancel = true; } // no swing, wind-up or guard in town
       if (input.edges.size) for (const e of [...input.edges]) { const i = skillSlotOf(e); if (i < 0) continue; input.edges.delete(e); castFromSlot(i); } // every place, however many (round 30)
       if (consume('potion0')) usePotion('hp');
@@ -2626,6 +2627,7 @@ function skillData() {
 }
 function openSkillsWin() {
   const H = g.hero; if (!H || g.state !== 'play' || g.cutscene) return;
+  if (g.divine) { import('./divine/draft.js').then((m) => m.togglePaths(g)).catch((e) => console.warn('divine ui', e)); return; } // Roy 05.12 (campaign only): the Divine Paths window
   ui.openSkills({
     data: skillData,
     onAssignSkill: (id, slot) => { if (slot === 3) { if (!SKILLS[id]?.ult || !H.skills.includes(id)) return false; H.setUlt(id); } else { if (SKILLS[id]?.ult) return false; H.assign(slot, id); } syncHud(true); autosave(); },
@@ -2717,7 +2719,7 @@ function bindSkill(id, code) {
   const onSlot = skillSlotOf(keys.actionOf(code));
   let n, out = null;
   const free = (i) => { if (i < 0) return; H.slots[i] = null; for (const c of keys.keysOf('skill' + i)) if (c !== code) keys.clear(c); }; // a place left empty gives up its keys
-  if (s.ult) {
+  if (s.ult && !s.campCP) { // (a Divine Paths ultimate, campaign: a card of her loadout like the others, divine/runtime.js; place 3 stays RISE's)
     n = 3; if (H.ult !== id) { out = H.ult; H.setUlt(id); }
     if (isRegSlot(onSlot) && H.slots[onSlot]) { out = H.slots[onSlot]; H.slots[onSlot] = null; } // the regular skill on that key is replaced
   } else {
@@ -3352,8 +3354,11 @@ async function startGame(sv) {
   if (!isOnline()) { try { (await import('./campweapons.js')).installCampWeapons(); } catch (e) { console.warn('campweapons', e); } } // Roy 27.11 (item 11, campaign only): the story's weapons, each a step over the last
   if (!isOnline()) { try { (await import('./campgear.js')).installCampGear(g); } catch (e) { console.warn('campgear', e); } } // Roy 03.12 (campaign only): the campaign's own 60 weapons and 60 sets (campgear.js)
   if (!isOnline()) { try { (await import('./sidequests.js')).installSideQuests(g, ui); } catch (e) { console.warn('sidequests', e); } } // Roy 05.12 (campaign only): the side quests between the chapters and after chapter 20, keepsakes, titles (sidequests.js; before the quests are made)
-  if (!isOnline()) { try { const [m, d] = await Promise.all([import('./campv4.js'), import('./campv4data.js')]); await m.installCampV4(g); setCampRemap(d.campOld); g.campOld = d.campOld; } catch (e) { console.warn('campv4', e); } }
+  // Roy 05.12 (CAMPAIGN ONLY): DIVINE PATHS, the campaign's new skill system (js/divine/: 60 CP skills, chapter rewards, draft gates),
+  // in place of the v4 campaign skills (campv4.js is no longer installed in the campaign; online never loaded it)
+  if (!isOnline()) { try { await (await import('./divine/runtime.js')).installDivine(g, sv); } catch (e) { console.warn('divine', e); } }
   g.hero = new Hero(sv.hero || (newJourney ? { bare: true } : {}));
+  g.divine?.syncHero(); // Roy 05.12 (campaign only): her bar from the Divine Paths loadout (js/divine/runtime.js)
   if (sv.hero?.devKit) g.hero.devKit = true; // Roy 29.10: the lvl= test start owns every weapon and piece: no satchel slot limit for it (satchel.js free), as the MAX code
   initItems(g); // round 33 (passives.js)
   g.onEquipNotes = (notes) => { for (const k of notes || []) if (EQUIP_TEXT[k]?.he) ui.toast(t(EQUIP_TEXT[k]), 3200); };

@@ -141,6 +141,7 @@ export class CBoss extends Enemy {
     const list = typeof def.shapes === 'function' ? def.shapes(this, A) : def.shapes;
     for (const s of list || []) { const Q = this.shape(s, A); A.shapes.push(Q); this.teles.push(Q.T); }
     sfx(def.sfxWind || 'boss_hiss'); def.begin?.(this, A);
+    this.g.onBossMove?.(this, id); // Roy 05.12 (Divine Paths): the signature move shows the reward skill she earns from this boss (js/divine/runtime.js bossEcho; look only)
   }
   choose(d) {
     const ph = this.PH[this.phase], A9 = this.atk, H = this.history, now = this.g.time;
