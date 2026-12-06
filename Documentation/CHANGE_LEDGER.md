@@ -29,7 +29,8 @@ what changed, why, verification. Keep entries to a few lines; details belong in 
 - **For Roy to test:** at the spot, F3 and Copy with the limit off and then on (Ctrl+Shift+F8); and once with V-Sync On (Settings > Display).
   A queue near 2+ with gpu lag over ~2 frames and a smoother feel with the limit or V-Sync confirms the cause.
 - **Tests:** NEW `tests/gpuq.mjs` 31/31 (the limit with a stand-in GL; campaign + online in the page: fences, F3 line, Ctrl+Shift+F8 on/off,
-  `?gpuq=0`). Nearest tests: see the hand-back.
+  `?gpuq=0`). Nearest (pick 9d06a4ef..stutter): perfhud 40/40, loadfade 11/11; nopause 68/1, hudbar 26/1, shift_run 14/2 = the
+  known master noise (online click, save/load, Shift run x2).
 
 ## 2026-12-06 — G2 corner smoothing (Roy 06.12; branch `g2corners`; campaign and online)
 - Every existing rounded-rectangle corner in the UI (windows, panels, buttons, cards, tooltips, slots, HUD) gets a gentle continuous-curvature
