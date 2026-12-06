@@ -3,7 +3,9 @@
 //               (style.css uilang: the dark plum plate, gold hairline, gold title, the one gold confirm), the HUD's colours; the pick is
 //               mandatory (no Later, Esc does not close it); a click (or Enter / Space on the focused card) MARKS a card, which lights
 //               up gold; Confirm under the cards commits (Enter on the marked card too). Arrows / 1-3 move the focus. runtime.js saves
-//               the pick before the window closes. No "Before chapter N" line. The world is paused while it is open.
+//               the pick before the window closes. No "Before chapter N" line. The world is paused while it is open. Later the same day:
+//               no window round the cards: three bigger, taller cards stand on their own (each a plate) over the paused game, which shows
+//               through a light blur; every line of a card centred, the icon big at the top, the name, then the role and element chips.
 //   openPaths   the skills window (K) in the campaign: the loadout (5 active places on the skill keys, the mobility place on the roll's
 //               key, 4 passive sockets), the collection, the attunement. Changes only at a safe moment (runtime.js safe()).
 // Every text has Hebrew and English; the layout is never mirrored (only text lines run right to left in Hebrew).
@@ -40,50 +42,52 @@ function style() {
   if (styled) return; styled = true;
   const s = document.createElement('style'); s.id = 'dpstyle';
   s.textContent = `
-#dpdraft{position:fixed;inset:0;z-index:90;display:grid;place-items:center;padding:8px;background:var(--gw-dim);direction:ltr;pointer-events:auto;font-family:var(--font-body)}
+#dpdraft{position:fixed;inset:0;z-index:90;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:12px;overflow:auto;direction:ltr;pointer-events:auto;font-family:var(--font-body);
+  background:rgba(16,8,20,.4);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
 body:has(#dpdraft) #toast{top:auto;bottom:6%}/* (Roy 06.12: a toast never covers the draft's title: it drops under the cards) */
-/* Roy 06.12: the window language (style.css uilang, the --gw-* tokens), the HUD's plate and gold */
-#dpdraft .dpwin2{display:flex;flex-direction:column;align-items:center;gap:14px;max-width:calc(100vw - 16px);max-height:calc(100vh - 16px);max-height:calc(100dvh - 16px);overflow:auto;padding:18px 20px 16px;color:var(--gw-text);background:var(--gw-plate);border-radius:var(--gw-rad);box-shadow:var(--gw-win)}
+/* Roy 06.12: the window language (style.css uilang, the --gw-* tokens), the HUD's plate and gold. Later the same day: no window round
+   them; three cards stand on their own over the paused game, which shows through a light blur; every line of a card centred, its
+   icon big at the top, the name under it, then the role and element chips */
 #dpdraft .dphead{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center}
-#dpdraft h2{margin:0;font:var(--gw-title);font-size:24px;color:var(--gw-title-c);letter-spacing:.05em;text-shadow:var(--gw-title-sh)}
-html[lang="he"] #dpdraft h2{font-size:26px;letter-spacing:0}
-#dpdraft .dpsub{margin:0;font:600 14px/1.2 var(--font-body);color:var(--gw-text-2)}
-#dpdraft .dprule{align-self:stretch;height:1px;background:var(--gw-gold-faint)}
-#dpdraft .dprow{display:flex;gap:12px;align-items:stretch;justify-content:center}
-.dpcard{position:relative;width:min(292px,30vw);display:flex;flex-direction:column;gap:10px;padding:14px 14px 12px;border:0;border-radius:var(--gw-rad-md);text-align:start;font:inherit;color:var(--gw-text);
-  background:var(--gw-box);box-shadow:var(--gw-box-line);cursor:var(--cur-hand,pointer);transition:transform .14s,box-shadow .14s,background-color .14s}
-.dpcard:hover{background:var(--gw-quiet);box-shadow:inset 0 0 0 1px var(--gw-gold-soft)}
-#dpdraft .dpwin2:focus,.dpcard:focus{outline:none}
-.dpcard:focus-visible{box-shadow:inset 0 0 0 1px var(--gw-gold-line),0 0 0 2px var(--gw-edge),0 0 0 3px var(--gw-gold-soft)}
-.dpcard.on{transform:translateY(-4px);background:linear-gradient(180deg,rgba(246,214,122,.13),rgba(246,214,122,.04));box-shadow:inset 0 0 0 2px var(--gold),0 0 0 2px var(--gw-edge),0 0 22px rgba(246,214,122,.38)}
-.dpcard.on::after{content:"✔";position:absolute;top:-9px;right:-9px;width:24px;height:24px;display:grid;place-items:center;border-radius:50%;font:700 13px/1 var(--font-body);color:#1a0f17;background:var(--gw-gold-bg);box-shadow:var(--gw-gold-ring)}
-.dpcard .dphd{display:flex;gap:12px;align-items:center}
-.dpcard .dpic{flex:none;width:68px;height:68px;padding:2px;border-radius:var(--gw-rad-sm);background:var(--gw-well);box-shadow:inset 0 0 0 2px var(--el),0 0 0 1px var(--gw-edge)}
-.dpcard .dpic img{display:block;width:64px;height:64px;border-radius:calc(var(--gw-rad-sm) - 2px)}
-.dpcard.on .dpic{box-shadow:inset 0 0 0 2px var(--el),0 0 0 1px var(--gw-edge),0 0 12px var(--el)}
-.dpcard .dpnm{display:flex;flex-direction:column;gap:6px;min-width:0}
-.dpcard .dpn{font:700 18px/1.15 var(--font-title);color:var(--gw-text-hi)}
+#dpdraft h2{margin:0;font:var(--gw-title);font-size:28px;color:var(--gw-title-c);letter-spacing:.05em;text-shadow:var(--outline),0 3px 0 #000}
+html[lang="he"] #dpdraft h2{font-size:30px;letter-spacing:0}
+#dpdraft .dpsub{margin:0;font:600 15px/1.2 var(--font-body);color:var(--gw-text-hi);text-shadow:var(--outline)}
+#dpdraft .dprow{display:flex;gap:18px;align-items:stretch;justify-content:center}
+.dpcard{position:relative;width:min(330px,30vw);min-height:min(540px,calc(100vh - 230px));display:flex;flex-direction:column;align-items:center;gap:12px;padding:22px 18px 16px;
+  border:0;border-radius:var(--gw-rad);text-align:center;font:inherit;color:var(--gw-text);background:var(--gw-plate);box-shadow:var(--gw-win);cursor:var(--cur-hand,pointer);
+  transition:transform .14s,box-shadow .14s}
+.dpcard:hover{transform:translateY(-2px);box-shadow:0 0 0 2px var(--gw-edge),inset 0 0 0 1px var(--gw-gold-soft),var(--gw-lit),var(--gw-drop)}
+#dpdraft:focus,.dpcard:focus{outline:none}
+.dpcard:focus-visible{box-shadow:var(--gw-frame),var(--gw-drop),0 0 0 4px var(--gw-gold-soft)}
+.dpcard.on{transform:translateY(-6px);background:linear-gradient(180deg,#3a2a22,#1f1419);box-shadow:0 0 0 2px var(--gw-edge),inset 0 0 0 2px var(--gold),0 0 30px rgba(246,214,122,.45),var(--gw-drop)}
+.dpcard.on::after{content:"✔";position:absolute;top:-11px;right:-11px;width:28px;height:28px;display:grid;place-items:center;border-radius:50%;font:700 15px/1 var(--font-body);color:#1a0f17;background:var(--gw-gold-bg);box-shadow:var(--gw-gold-ring)}
+.dpcard .dpic{flex:none;width:104px;height:104px;padding:4px;border-radius:var(--gw-rad-md);background:var(--gw-well);box-shadow:inset 0 0 0 2px var(--el),0 0 0 1px var(--gw-edge),0 0 18px color-mix(in srgb,var(--el) 35%,transparent)}
+.dpcard .dpic img{display:block;width:96px;height:96px;border-radius:calc(var(--gw-rad-md) - 4px)}
+.dpcard.on .dpic{box-shadow:inset 0 0 0 2px var(--el),0 0 0 1px var(--gw-edge),0 0 26px var(--el)}
+.dpcard .dpn{font:700 21px/1.15 var(--font-title);color:var(--gw-text-hi)}
+html[lang="he"] .dpcard .dpn{font-size:22px}
 .dpcard.on .dpn{color:var(--gold)}
-.dpcard .dptags{display:flex;flex-wrap:wrap;gap:4px}
-.dpcard .dptag{display:inline-flex;gap:4px;align-items:center;padding:3px 7px;border-radius:var(--gw-rad-chip);font:600 12px/1 var(--font-body);color:var(--gw-text-2);background:var(--gw-quiet);box-shadow:var(--gw-quiet-ring)}
+.dpcard .dptags{display:flex;flex-wrap:wrap;justify-content:center;gap:5px}
+.dpcard .dptag{display:inline-flex;gap:4px;align-items:center;padding:4px 8px;border-radius:var(--gw-rad-chip);font:600 12px/1 var(--font-body);color:var(--gw-text-2);background:var(--gw-quiet);box-shadow:var(--gw-quiet-ring)}
 .dpcard .dptag.el{color:var(--el);box-shadow:inset 0 0 0 1px var(--el)}
 .dpcard .dpg{font-weight:700}
-.dpcard .dpsec{display:flex;flex-direction:column;gap:3px}
-.dpcard .dpsec h4{margin:0;font:700 11px/1 var(--font-body);letter-spacing:.06em;text-transform:uppercase;color:var(--gold)}
+.dpcard .dprule{align-self:stretch;height:1px;margin:2px 10px;background:var(--gw-gold-faint)}
+.dpcard .dpsec{display:flex;flex-direction:column;align-items:center;gap:4px}
+.dpcard .dpsec h4{margin:0;font:700 11px/1 var(--font-body);letter-spacing:.08em;text-transform:uppercase;color:var(--gold)}
 html[lang="he"] .dpcard .dpsec h4{font-size:12px;letter-spacing:0}
-.dpcard p{margin:0;font-size:13px;line-height:1.4;color:var(--gw-text)}
-.dpcard .dpst{display:grid;grid-template-columns:1fr 1fr;gap:4px 14px;padding:8px 10px;border-radius:var(--gw-rad-sm);background:var(--gw-well);box-shadow:inset 0 0 0 1px var(--gw-gold-faint);font-size:12px}
-.dpcard .dpst>span{display:flex;justify-content:space-between;gap:6px;color:var(--gw-text-3)}
-.dpcard .dpst b{font-weight:700;color:var(--gw-text-hi)}
-.dpcard .dpft{margin-top:auto;display:flex;flex-direction:column;gap:4px;padding-top:8px;border-top:1px solid var(--gw-gold-faint)}
+.dpcard p{margin:0;font-size:13.5px;line-height:1.45;color:var(--gw-text);text-align:center}
+.dpcard .dpst{margin-top:auto;max-width:246px;display:flex;flex-wrap:wrap;justify-content:center;gap:6px}/* (three to a row; pushed down, so the numbers stand level across the three cards) */
+.dpcard .dpst>span{display:inline-flex;flex-direction:column;align-items:center;gap:3px;width:78px;padding:6px 8px;border-radius:var(--gw-rad-sm);background:var(--gw-well);box-shadow:inset 0 0 0 1px var(--gw-gold-faint);font-size:11px;color:var(--gw-text-3)}
+.dpcard .dpst b{font:700 14px/1 var(--font-body);color:var(--gw-text-hi)}
+.dpcard .dpft{align-self:stretch;display:flex;flex-direction:column;align-items:center;gap:4px;padding-top:10px;border-top:1px solid var(--gw-gold-faint)}
 .dpcard .dpmk{font-size:12px;color:var(--gw-text-2)}
 .dpcard .dpflag{font-size:12px;color:var(--gw-ok);font-weight:700}
 .dpcard .dpwarn{font-size:12px;color:var(--gw-err);font-weight:700}
 .dpcard .dpid{font-size:10px;color:var(--gw-text-3);font-family:var(--font-num)}
 #dpdraft .dpbtns{display:flex;justify-content:center}
-#dpdraft .dpbtns .go{min-width:220px}
-#dpdraft .dpnote{margin:0;font-size:12px;color:var(--gw-text-3);text-align:center}
-@media (max-height:560px){#dpdraft{padding:4px}#dpdraft .dpwin2{gap:6px;padding:8px 10px;max-height:calc(100dvh - 8px)}#dpdraft .dphead{gap:2px}#dpdraft h2{font-size:18px}#dpdraft .dpsub,#dpdraft .dpnote{font-size:11px}#dpdraft .dprow{gap:8px}.dpcard{gap:5px;padding:8px 9px}.dpcard .dphd{gap:8px}.dpcard .dpic{width:44px;height:44px}.dpcard .dpic img{width:40px;height:40px}.dpcard .dpn{font-size:15px}.dpcard .dptag{padding:2px 5px;font-size:11px}.dpcard p{font-size:11px;line-height:1.3}.dpcard .dpst{padding:4px 8px;gap:1px 10px;font-size:11px}.dpcard .dpft{padding-top:4px;gap:2px}.dpcard .dpflag,.dpcard .dpwarn,.dpcard .dpmk{font-size:11px}#dpdraft .slab.go{min-height:36px;padding:6px 18px;font-size:16px}}
+#dpdraft .dpbtns .go{min-width:240px;box-shadow:var(--gw-gold-ring),var(--gw-drop-sm)}
+#dpdraft .dpbtns .go:disabled{opacity:.55}
+#dpdraft .dpnote{margin:0;font-size:12px;color:var(--gw-text-hi);text-align:center;text-shadow:var(--outline)}
 @media (prefers-reduced-motion: reduce){.dpcard{transition:none}.dpcard.on{transform:none}}
 .dpwin .dpb{padding:7px 14px;background:var(--leather-2);color:var(--parch);box-shadow:var(--fr-sm);border:0;font:inherit}
 .dpwin{position:fixed;z-index:62;left:50%;top:50%;transform:translate(-50%,-50%);width:min(920px,calc(100vw - 16px));max-height:calc(100vh - 16px);overflow:auto;background:var(--parch);color:var(--ink);box-shadow:var(--fr-lg);padding:12px 14px;direction:ltr;pointer-events:auto;font-family:var(--font-body)}
@@ -117,16 +121,17 @@ function worksWith(D, s) {
 }
 function cardHtml(D, gate, offer, s, i) {
   const E = EL_LOOK[s.el], debug = /[?&]cpid=1/.test(location.search), seen = (D.exp[s.id] || 0) > 1, w = worksWith(D, s);
-  const stat = (k, v) => `<span><span dir="auto">${tx(TXT[k])}</span><b dir="ltr">${esc(v)}</b></span>`;
+  const stat = (k, v) => `<span><span dir="auto">${tx(TXT[k])}</span><b dir="ltr">${esc(v)}</b></span>`; // (label over value)
   const sec = t(TXT.sec), m = t(TXT.m);
   let lock = '';
   if (gate >= OVERLAY_CH && !D.aff && OVERLAY.includes(s.el)) { const other = OVERLAY.find((x) => x !== s.el); lock = `<p class="dpwarn" dir="auto">${esc(fmt(TXT.lock, { a: t(EL_NAME[s.el]), b: t(EL_NAME[other]) }))}</p>`; }
   const mobNote = s.role === 'MOBILITY' && !D.load.mob && BASE.includes(s.el) ? `<p class="dpflag" dir="auto">${tx(TXT.mobFirst)}</p>` : '';
-  // (Roy 06.12) the icon in an element-ringed well, the name and its two chips beside it; Active and Passive under captions; the
-  // numbers in a well, label left and value right; the mark, "new / seen / works with" and the notes in the card's footer
+  // (Roy 06.12) every line centred: the icon big at the top in an element-ringed well, the name, the role and element chips; Active
+  // and Passive under captions; the numbers as small wells (label over value); the mark, "new / seen / works with" and the notes at the foot
   return `<button type="button" class="dpcard" data-i="${i}" data-id="${esc(s.id)}" style="--el:${E.c}" aria-label="${tx(s.n)}" aria-pressed="false">
-    <span class="dphd"><span class="dpic"><img src="${ICON(s.id)}" alt="" draggable="false"></span><span class="dpnm"><span class="dpn" dir="auto">${tx(s.n)}</span>
-      <span class="dptags"><span class="dptag el"><span class="dpg" aria-hidden="true">${E.g}</span><span dir="auto">${tx(EL_NAME[s.el])}</span></span><span class="dptag" dir="auto">${tx(ROLE_NAME[s.role])}</span></span></span></span>
+    <span class="dpic"><img src="${ICON(s.id)}" alt="" draggable="false"></span><span class="dpn" dir="auto">${tx(s.n)}</span>
+    <span class="dptags"><span class="dptag" dir="auto">${tx(ROLE_NAME[s.role])}</span><span class="dptag el"><span class="dpg" aria-hidden="true">${E.g}</span><span dir="auto">${tx(EL_NAME[s.el])}</span></span></span>
+    <span class="dprule" aria-hidden="true"></span>
     ${debug ? `<span class="dpid">${esc(s.id)}</span>` : ''}
     <span class="dpsec"><h4 dir="auto">${tx(TXT.active)}</h4><p dir="auto">${tx(s.a)}</p></span>
     <span class="dpsec"><h4 dir="auto">${tx(TXT.passive)}</h4><p dir="auto">${tx(s.p)}</p></span>
@@ -144,11 +149,10 @@ export function showDraft(g, D, gate, offer) {
     const el = document.createElement('div'); el.id = 'dpdraft'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
     const cards = offer.ids.map((id) => BY.get(id));
     let sel = -1, on = -1, done = false;
-    el.innerHTML = `<div class="dpwin2"><div class="dphead"><h2 dir="auto">${tx(TXT.title)}</h2><p class="dpsub" dir="auto">${tx(TXT.choose)}</p></div>
+    el.innerHTML = `<div class="dphead"><h2 dir="auto">${tx(TXT.title)}</h2><p class="dpsub" dir="auto">${tx(TXT.choose)}</p></div>
       <div class="dprow">${cards.map((s, i) => cardHtml(D, gate, offer, s, i)).join('')}</div>
-      <div class="dprule" aria-hidden="true"></div>
       <div class="dpbtns"><button type="button" class="slab go" disabled>${tx(TXT.confirm)}</button></div>
-      <p class="dpnote" dir="auto">${tx(TXT.passiveNote)}</p></div>`;
+      <p class="dpnote" dir="auto">${tx(TXT.passiveNote)}</p>`;
     (document.getElementById('ui') || document.body).appendChild(el);
     const btns = [...el.querySelectorAll('.dpcard')], go = el.querySelector('.go');
     const paint = () => { btns.forEach((b, i) => { b.classList.toggle('sel', i === sel); b.classList.toggle('on', i === on); b.setAttribute('aria-pressed', String(i === on)); }); go.disabled = on < 0; };
@@ -167,7 +171,7 @@ export function showDraft(g, D, gate, offer) {
       e.preventDefault(); e.stopPropagation();
     };
     window.addEventListener('keydown', key, true);
-    const box = el.querySelector('.dpwin2'); box.tabIndex = -1; setTimeout(() => box.focus({ preventScroll: true }), 30); // (the focus inside the window, no card looks chosen; arrows / 1-3 then walk the cards)
+    el.tabIndex = -1; setTimeout(() => el.focus({ preventScroll: true }), 30); // (the focus inside the window, no card looks chosen; arrows / 1-3 then walk the cards)
     g.ui?.kit?.sfx?.('inv_open');
   });
 }

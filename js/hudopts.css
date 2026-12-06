@@ -563,7 +563,7 @@ html[dir="ltr"] #ui.hud-o1 #stats::after, #ui.hud-o1 #stats::after { right: 0; }
    Desktop only (a touch screen keeps its own HUD, as online). */
 #ui.campsta.exp-b3.hud-o8:not(:has(#touch)) .dock { flex-direction: column-reverse; align-items: stretch; position: relative; }
 #ui.campsta.exp-b3.hud-o8:not(:has(#touch)) #skillbar { justify-content: center; padding: 15px 10px 0; }
-#ui.campsta.exp-b3.hud-o8:not(:has(#touch)) #stats { position: static; display: block; padding: 3px 10px 18px; }
+#ui.campsta.exp-b3.hud-o8:not(:has(#touch)) #stats { position: static; display: block; padding: 3px 3px 18px; } /* (Roy 06.12, later: HP runs exactly as far as the ST rail, 3 px from the plate on both sides) */
 #ui.campsta.exp-b3.hud-o8:not(:has(#touch)) #stats::after { display: none; }
 #ui.campsta.exp-b3.hud-o8:not(:has(#touch)) .bars { display: block; width: auto; height: auto; }
 #ui.campsta.exp-b3.hud-o8:not(:has(#touch)) .bar.hp .track { height: 20px; }
