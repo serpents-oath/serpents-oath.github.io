@@ -9,11 +9,12 @@ import { t } from '../i18n.js';
 import { actionKey } from '../keys.js';
 import { BY, EL_NAME, EL_LOOK, ROLE_NAME, MARK_NAME, BASE, OVERLAY, OVERLAY_CH, REWARDS } from './registry.js';
 import * as ST from './state.js';
+import { CP_ICONS } from './icons.js';
 
 const L = (he, en) => ({ he, en });
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const tx = (o) => esc(t(o));
-const ICON = (id) => 'assets/skills/divine/' + id.toLowerCase() + '.png';
+const ICON = (id) => CP_ICONS[id.toLowerCase()] || ''; // (the icons travel in the code: the release ships no loose images, tools/divine_icons.py)
 export const TXT = {
   title: L('דרכי האלים', 'Divine Paths'), choose: L('בחרי כישור אחד מתוך שלושה', 'Choose 1 of 3'), gate: L('לפני פרק {n}', 'Before chapter {n}'),
   active: L('פעיל', 'Active'), passive: L('פסיבי', 'Passive'), cd: L('טעינה', 'Cooldown'), dur: L('משך', 'Duration'), ticks: L('פגיעות', 'Hits'),
