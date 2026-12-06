@@ -188,8 +188,15 @@ async function camp(q, label) {
     o.dir = getComputedStyle(el.querySelector('.dprow')).direction; o.rowFlex = getComputedStyle(el.querySelector('.dprow')).flexDirection;
     const xs = [...el.querySelectorAll('.dpcard')].map((c) => c.getBoundingClientRect().x); o.ltrOrder = xs.every((x, i) => !i || x > xs[i - 1]);
     o.paused = !!g.paused; o.pending0 = g.divine.pending().join();
+    // Roy 06.12: the pick is mandatory (no Later button, Esc does not close it); a click marks a card, Confirm stays off until one is marked
+    o.noLater = !el.querySelector('.later') && !/Later|אחר כך/.test(el.textContent); o.noGateLine = !/Before chapter|לפני פרק/.test(el.textContent);
+    o.goOff = el.querySelector('.go').disabled;
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true })); await new Promise((r) => setTimeout(r, 150));
+    o.escStays = !!document.querySelector('#dpdraft') && !document.querySelector('#pause:not(.hidden) .ptab');
+    el.querySelectorAll('.dpcard')[0].click(); await new Promise((r) => setTimeout(r, 50));
+    o.clickMarks = el.querySelectorAll('.dpcard')[0].classList.contains('on') && !el.querySelector('.go').disabled && !!document.querySelector('#dpdraft') && !D.gates[gate].pick;
     const key = (k) => window.dispatchEvent(new KeyboardEvent('keydown', { key: k, code: k === 'Enter' ? 'Enter' : 'Digit' + k, bubbles: true }));
-    key('2'); await new Promise((r) => setTimeout(r, 150)); key('Enter'); await new Promise((r) => setTimeout(r, 150)); key('Enter'); await new Promise((r) => setTimeout(r, 900)); // (Enter opens the card, Enter again confirms)
+    key('2'); await new Promise((r) => setTimeout(r, 150)); key('Enter'); await new Promise((r) => setTimeout(r, 150)); key('Enter'); await new Promise((r) => setTimeout(r, 900)); // (Enter marks the card, Enter again confirms)
     o.picked = D.gates[gate].pick; o.owns = D.owned.includes(o.cards[1]);
     o.next = document.querySelector('#dpdraft .dpcard') ? [...document.querySelectorAll('#dpdraft .dpcard')].map((c) => c.dataset.id) : null;
     o.pending1 = g.divine.pending().join();
@@ -200,6 +207,7 @@ async function camp(q, label) {
   ok('draft: the offer was saved before it showed (the cards = the persisted three)', B.persisted, B);
   ok('draft: Hebrew page, the layout is not mirrored (cards left to right in offer order)', B.dir === 'ltr' && B.rowFlex === 'row' && B.ltrOrder, B);
   ok('draft: the game pauses while it is open', B.paused);
+  ok('draft (Roy 06.12): no Later, no "Before chapter" line; Esc leaves it open; a click marks a card and only lights Confirm', B.noLater && B.noGateLine && B.goOff && B.escStays && B.clickMarks, B);
   ok('draft: picked by keys (2, Enter, Enter): the second card is hers; the next missed gate follows', B.picked === B.cards?.[1] && B.owns && B.pending1 !== B.pending0 && !!B.next, B);
   ok('no page errors (draft)', !errors.length, errors[0]?.slice(0, 300));
   await ctx.close();

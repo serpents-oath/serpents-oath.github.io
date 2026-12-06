@@ -21,7 +21,9 @@
 //   ROLL       the mobility slot replaces the roll on the roll's key (main.js dodge hook): the same i-frames (0.36 s), the moves stop
 //              at walls, water and edges (Player.moveBy), never in a cutscene; until the first drafted mobility, the plain roll
 //   CHAPTERS   story.js run: after each chapter, its reward (once), then the next gate's pick before the story goes on (draft.js);
-//              a legacy save's missed picks wait for the next safe moment (no fight, no scene, not dead), oldest first
+//              a legacy save's missed picks wait for the next safe moment (no fight, no scene, not dead), oldest first. Roy 06.12: the
+//              pick is mandatory (the window has no Later; the null paths below stay as guards), and the reward and "joins your
+//              skills" messages are quiet cards in the drops' feed on the right (ui.itemGet), no longer toasts in the middle
 //   OLD SKILLS the v4 campaign skills (campv4.js) are no longer installed in the campaign; a save's old skills are dropped (RISE, the
 //              Delphi quest's ultimate, stays on its F key: not part of this request), story gifts and quest skill rewards turn
 //              into the drachmas / relics / items of GIFT_SWAP and QUEST_SWAP (this page's copy of the quests only)
@@ -35,7 +37,7 @@ import { t } from '../i18n.js';
 import { CP_ICONS } from './icons.js';
 import { QUESTS } from '../quests.js';
 import * as campSta from '../campsta.js';
-import { BY, SKILLS_CP, isCP, STARTER, BASE, OVERLAY, MARK_OF, MARK_NAME, EL_LOOK, BOSS_MOVE, REWARDS, LAST_CH } from './registry.js';
+import { BY, SKILLS_CP, isCP, STARTER, BASE, OVERLAY, MARK_OF, MARK_NAME, EL_LOOK, BOSS_MOVE, LAST_CH } from './registry.js';
 import * as ST from './state.js';
 import { DesignBug } from './picker.js';
 import * as VX from './vfx.js';
@@ -476,7 +478,8 @@ async function present(gate) {
     if (!pick) return null; // closed: the same three come back
     if (!ST.confirmPick(D, gate, pick)) return null;
     save(); syncHero();
-    G.ui?.toast?.(t(L(`<b>${BY.get(pick).n.he}</b> נוסף לכישורים שלך.`, `<b>${BY.get(pick).n.en}</b> joins your skills.`)), 4500);
+    // (Roy 06.12: a reward message is quiet, on the right, where the drops show: ui.itemGet's feed, not a toast in the middle)
+    try { G.ui?.itemGet?.({ name: BY.get(pick).n, icon: ICON(pick), rarity: 'epic', id: pick, sub: L('נוסף לכישורים שלך', 'Joins your skills'), ms: 4500 }); } catch { /* the skills window shows it */ }
     return pick;
   } finally { presenting = false; }
 }
@@ -492,10 +495,10 @@ function watch() {
 async function chapterDone(n) {
   if (!D || n < 1) return;
   if (ST.grantReward(D, n)) {
-    const id = D.rewards[n], s = BY.get(id), R0 = REWARDS[n];
+    const id = D.rewards[n], s = BY.get(id);
     save(); syncHero();
-    G.ui?.toast?.(t(L(`פרק ${n} הושלם: למדת את <b>${s.n.he}</b> (${R0.from.he}).`, `Chapter ${n} complete: you learnt <b>${s.n.en}</b> (${R0.from.en}).`)), 6500);
-    try { G.ui?.itemGet?.({ name: s.n, icon: ICON(id), rarity: 'legendary', id }); } catch { /* the toast says it */ }
+    // (Roy 06.12: quiet, on the right, where the drops show: one feed card, the chapter on its small line; the giver is in the skills window)
+    try { G.ui?.itemGet?.({ name: s.n, icon: ICON(id), rarity: 'legendary', id, sub: L(`פרס פרק ${n}`, `Chapter ${n} reward`), ms: 6500 }); } catch { /* the skills window shows it */ }
   }
   for (let guard = 0; guard < 40; guard++) {
     const pend = ST.pendingGates(D, n); if (!pend.length) return;

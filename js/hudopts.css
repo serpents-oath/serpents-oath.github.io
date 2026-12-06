@@ -552,3 +552,29 @@ html[dir="ltr"] #ui.hud-o1 #stats::after, #ui.hud-o1 #stats::after { right: 0; }
 #ui.exp-b3.hud-o8:not(:has(#touch)) #skillbar .qslots.has { gap: 6px; margin-inline-start: 7px; } /* (its own spacing, as before) */
 #ui.exp-b3.hud-o8:not(:has(#touch)) #skillbar .slot .cnt { right: -3px; bottom: -3px; }
 #ui.exp-b3.hud-o8:not(:has(#touch)) #skillbar .sep { margin-inline-end: 8px; } /* (3 px to the first potion's key cap) */
+
+/* ---- CAMPAIGN ONLY (Roy 06.12: "make the STAMINA bar like the EXP bar in ONLINE in terms of its position; the health bar just
+   above it, nicely, and then above that the skills across the full width"). ui.setCampSta puts .campsta on #ui in the campaign
+   only (online never calls it), and the campaign has no level and no EXP (ui.setNoLevels), so its plate stands in three bands,
+   top to bottom: the skill row across the plate's whole width, the HP bar across the same width, and the ST bar as online's EXP
+   rail (option 3 above: pinned 3 px from the plate's sides and bottom, 12 px, its ends on the plate's inner curve, the label in
+   its first step, current / max at its right end). The skill slots, the HP bar's look and the ST colours stay as they were;
+   only their places change. One spacing as above: 3 px between the slot band, the HP bar, the rail and the plate's bottom.
+   Desktop only (a touch screen keeps its own HUD, as online). */
+#ui.campsta.exp-b3.hud-o8:not(:has(#touch)) .dock { flex-direction: column-reverse; align-items: stretch; position: relative; }
+#ui.campsta.exp-b3.hud-o8:not(:has(#touch)) #skillbar { justify-content: center; padding: 15px 10px 0; }
+#ui.campsta.exp-b3.hud-o8:not(:has(#touch)) #stats { position: static; display: block; padding: 3px 10px 18px; }
+#ui.campsta.exp-b3.hud-o8:not(:has(#touch)) #stats::after { display: none; }
+#ui.campsta.exp-b3.hud-o8:not(:has(#touch)) .bars { display: block; width: auto; height: auto; }
+#ui.campsta.exp-b3.hud-o8:not(:has(#touch)) .bar.hp .track { height: 20px; }
+#ui.campsta.exp-b3.hud-o8:not(:has(#touch)) .bar.sp { position: absolute; left: 3px; right: 3px; bottom: 3px; height: 12px; z-index: 0; --xpc: 27px; --xpn: 11; }
+#ui.campsta.exp-b3.hud-o8:not(:has(#touch)) .bar.sp .track { position: absolute; inset: 0; height: auto; border: 0; clip-path: none; border-radius: 0 0 13px 13px / 0 0 12px 12px;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .45); }
+#ui.campsta.exp-b3.hud-o8:not(:has(#touch)) .bar.sp .track::after { content: ""; position: absolute; top: 0; bottom: 0; pointer-events: none;
+  left: calc(2 * var(--xpc)); right: calc((100% - 2 * var(--xpc) - 2px) / var(--xpn));
+  background: linear-gradient(90deg, rgba(20, 11, 18, .4) 0 2px, transparent 2px) no-repeat,
+    repeating-linear-gradient(90deg, transparent 0 calc(100% / (var(--xpn) - 1) - 2px), rgba(20, 11, 18, .4) calc(100% / (var(--xpn) - 1) - 2px) calc(100% / (var(--xpn) - 1))) 2px 0 / calc(100% - 2px) 100% no-repeat; }
+#ui.campsta.exp-b3.hud-o8:not(:has(#touch)) #stats .bar.sp .lab { position: absolute; left: 0; top: 0; bottom: 0; width: calc(2 * var(--xpc)); height: auto; z-index: 2; display: grid; place-items: center;
+  padding: 0; transform: none; background: none; border: 0; border-radius: 0; clip-path: none; line-height: 1; color: #b9ef7a;
+  text-shadow: 1px 0 0 #1c1018, -1px 0 0 #1c1018, 0 1px 0 #1c1018, 0 -1px 0 #1c1018, 1px 1px 0 #1c1018, -1px -1px 0 #1c1018; }
+#ui.campsta.exp-b3.hud-o8:not(:has(#touch)) #stats .bar.sp .num { right: 15px; z-index: 2; }

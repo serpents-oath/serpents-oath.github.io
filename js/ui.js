@@ -2061,18 +2061,20 @@ export function createUI(root) {
     say(`${t(UI.levelUp)} ${t(UI.level)} ${level}`);
     setTimeout(() => el.remove(), 3600);
   };
-  ui.itemGet = ({ name, icon, rarity = 'common', count = 1, id } = {}) => {
+  // sub / ms (Roy 06.12, the campaign's Divine Paths rewards, divine/runtime.js): an own small line in place of "Received · grade", and
+  // how long it stays; both optional (no caller passes them online, so the drops there are as they were)
+  ui.itemGet = ({ name, icon, rarity = 'common', count = 1, id, sub, ms = 3400 } = {}) => {
     const r = rar(rarity);
     play('item');
     const el = h(`<div class="itemget r-${r}">
       <span class="slotic"><span class="tic" ${iconAttr(icon, id)}></span></span>
-      <span class="txt"><small>${tx(UI.received)}${r !== 'common' ? ` · <em>${tx(gradeTxt(r))}</em>` : ''}</small><b>${tx(name)}</b></span>
+      <span class="txt"><small>${sub ? tx(sub) : `${tx(UI.received)}${r !== 'common' ? ` · <em>${tx(gradeTxt(r))}</em>` : ''}`}</small><b>${tx(name)}</b></span>
       ${count > 1 ? `<span class="x">×${esc(count)}</span>` : ''}</div>`);
     if (!icon && !iconCache.has(id)) $('.tic', el).style.backgroundImage = 'var(--pi-star)';
     feed.prepend(el);
     while (feed.childElementCount > 4) feed.lastChild.remove();
-    say(`${t(UI.received)}: ${t(name)}${count > 1 ? ' ×' + count : ''}`);
-    setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 450); }, 3400);
+    say(`${sub ? t(sub) : t(UI.received)}: ${t(name)}${count > 1 ? ' ×' + count : ''}`);
+    setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 450); }, ms);
   };
   let discQ = Promise.resolve();
   ui.discover = (title, subtitle) => {
