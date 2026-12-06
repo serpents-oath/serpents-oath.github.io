@@ -253,10 +253,11 @@ async function camp(q, label) {
     o.clickMarks = el.querySelectorAll('.dpslot')[0].classList.contains('on') && !el.querySelector('.go').disabled && !!document.querySelector('#dpdraft') && !D.gates[gate].pick;
     o.goInCard = el.querySelector('.go').parentNode === el.querySelectorAll('.dpslot')[0] && !el.querySelector('.go').hidden;
     const key = (k) => (document.activeElement || document.body).dispatchEvent(new KeyboardEvent('keydown', { key: k, code: k === 'Enter' ? 'Enter' : 'Digit' + k, bubbles: true })); // (from the focused element, as a real key: the window's own listeners would see it first, Roy 06.12 put 2 on a cell)
-    const t9 = Date.now(); key('2'); await new Promise((r) => setTimeout(r, 150)); key('Enter'); await new Promise((r) => setTimeout(r, 150)); key('Enter'); for (let i = 0; i < 60 && !document.querySelector('#dpdraft .dpcard'); i++) await new Promise((r) => setTimeout(r, 100)); o.nextMs = Date.now(); // (Enter marks the card, Enter again confirms; the next waits for the 2 Hz watch)
+    const t9 = Date.now(); key('2'); await new Promise((r) => setTimeout(r, 150)); key('Enter'); await new Promise((r) => setTimeout(r, 150)); key('Enter'); for (let i = 0; i < 60 && (el.isConnected || !document.querySelector('#dpdraft .dpcard')); i++) await new Promise((r) => setTimeout(r, 100)); o.nextMs = Date.now(); // (Enter marks the card, Enter again confirms; the next waits for the 2 Hz watch)
     o.picked = D.gates[gate].pick; o.nextMs -= t9; o.owns = D.owned.includes(o.cards[1]);
     o.next = document.querySelector('#dpdraft .dpcard') ? [...document.querySelectorAll('#dpdraft .dpcard')].map((c) => c.dataset.id) : null;
     o.pending1 = g.divine.pending().join();
+    o.sfx = { ...(await import('/js/divine/cardsfx.js')).CARD_SFX_LOG }; // (Roy 06.12, the window's sounds: the calls are counted, sound on or off)
     return o;
   });
   console.log(JSON.stringify(B));
@@ -265,6 +266,7 @@ async function camp(q, label) {
   ok('draft: Hebrew page, the layout is not mirrored (cards left to right in offer order)', B.dir === 'ltr' && B.rowFlex === 'row' && B.ltrOrder, B);
   ok('draft: the game pauses while it is open', B.paused);
   ok('draft (Roy 06.12): no Later, no "Before chapter" line; Esc leaves it open; a click marks a card and only lights Confirm', B.noLater && B.noGateLine && B.goOff && B.escStays && B.clickMarks, B);
+  ok('draft (Roy 06.12, the sounds): the window opens, three cards dealt, three turned, two marks, the confirm and the leaving each call their sound', B.sfx && B.sfx.open >= 1 && B.sfx.deal >= 3 && B.sfx.flip >= 3 && B.sfx.mark >= 2 && B.sfx.confirm >= 1 && B.sfx.leave >= 1, B.sfx);
   ok('draft (Roy 06.12, the Greek cards): face down first, a click before the flip is ignored, all three flip; the confirm sits under the marked card (in its slot); no passive note', B.earlyIgnored && B.flipped && B.goInCard && B.noPassiveNote, B);
   ok('draft: picked by keys (2, Enter, Enter): the second card is hers; the next missed gate follows', B.picked === B.cards?.[1] && B.owns && B.pending1 !== B.pending0 && !!B.next, B);
   ok('no page errors (draft)', !errors.length, errors[0]?.slice(0, 300));

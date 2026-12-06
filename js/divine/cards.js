@@ -225,7 +225,8 @@ html[lang="he"] #dpdraft h2{font-size:30px;letter-spacing:0}
 #dpdraft .dpslot.up:hover .dphalo,#dpdraft .dpslot.up:has(.dpcard:focus-visible) .dphalo{opacity:.7}
 #dpdraft .dpslot.on .dphalo,#dpdraft .dpslot.ult.on .dphalo{opacity:1;animation:dpbreath 2.4s ease-in-out .35s infinite alternate}
 #dpdraft.has-on .dpslot:not(.on) .dphalo{opacity:.15}
-#dpdraft .dpflip{position:relative;height:100%;transform-style:preserve-3d;animation:dpflip .56s cubic-bezier(.3,.05,.25,1) var(--fd) both}
+#dpdraft .dpflip{position:relative;height:100%;transform-style:preserve-3d;animation:dpflip .74s linear var(--fd) both}
+#dpdraft .dpslot.ult .dpflip{animation-name:dpflipu;animation-duration:1.1s}
 #dpdraft .dpslot.up .dpflip{animation:none;transform:none}
 #dpdraft .dpback{position:absolute;inset:0;-webkit-backface-visibility:hidden;backface-visibility:hidden;transform:rotateY(180deg);filter:drop-shadow(0 ${U(10)} ${U(14)} rgba(13,7,11,.7))}
 #dpdraft .dpslot.up .dpback{display:none}
@@ -293,6 +294,24 @@ html[lang="he"] #dpdraft .dptags{font:700 ${U(12.5)}/1 var(--font-body);letter-s
 #dpdraft .dpslot.ult .dpwarn{color:#b02a1a!important}
 #dpdraft .dpid{position:absolute;z-index:2;left:0;right:0;top:${U(120)};font-size:10px;color:var(--parch-3);font-family:var(--font-num)}
 /* the confirm, under the chosen card (Roy 06.12, later: "the selection confirm needs to be under the card") */
+/* the landing (Roy 06.12): a flash of the element's light behind the card and a glint that crosses its face as it comes face on; the
+   ultimate's flash is gold, wider, longer, with rays. The glint crosses again when the card is marked. Transform and opacity only. */
+#dpdraft .dpburst{position:absolute;inset:-20% -32%;pointer-events:none;opacity:0;animation:dpburst .62s ease-out calc(var(--fd) + 470ms) both;
+  background:radial-gradient(ellipse 50% 50% at 50% 50%,#fff 0,color-mix(in srgb,var(--el) 60%,#fff) 20%,color-mix(in srgb,var(--el) 60%,transparent) 44%,transparent 70%)}
+#dpdraft .dpslot.ult .dpburst{inset:-30% -56%;animation:dpburstu 1.25s ease-out calc(var(--fd) + 720ms) both;
+  background:radial-gradient(ellipse 50% 50% at 50% 50%,#fff 0,#fff3c4 18%,rgba(255,214,110,.75) 36%,color-mix(in srgb,var(--el) 50%,transparent) 54%,transparent 72%)}
+#dpdraft .dpslot.ult .dpburst::before{content:"";position:absolute;inset:-12%;background:repeating-conic-gradient(from 0deg,rgba(255,244,200,.6) 0 3deg,transparent 3deg 15deg);
+  -webkit-mask:radial-gradient(closest-side,transparent 30%,#000 46%,transparent 96%);mask:radial-gradient(closest-side,transparent 30%,#000 46%,transparent 96%)}
+#dpdraft .dpglint{position:absolute;inset:0;z-index:5;overflow:hidden;pointer-events:none;-webkit-mask:${MASK_ALL} center/100% 100% no-repeat;mask:${MASK_ALL} center/100% 100% no-repeat}
+#dpdraft .dpglint::before{content:"";position:absolute;top:-20%;bottom:-20%;left:-60%;width:46%;opacity:0;transform:skewX(-18deg);animation:dpglint .58s cubic-bezier(.3,.5,.4,1) calc(var(--fd) + 480ms) both;
+  background:linear-gradient(90deg,transparent,rgba(255,250,225,.12) 25%,rgba(255,250,225,.6) 52%,rgba(255,250,225,.1) 70%,transparent)}
+#dpdraft .dpslot.ult .dpglint::before{animation-duration:.8s;animation-delay:calc(var(--fd) + 740ms)}
+#dpdraft .dpslot.on .dpglint::before{animation:dpglint2 .5s cubic-bezier(.3,.5,.4,1) both}
+/* the pick confirmed (Roy 06.12): the marked card rises in a flash, the other two fall away, the window fades (draft.js: .bye) */
+#dpdraft.bye{pointer-events:none;animation:dpbye .18s ease-in .3s both}
+#dpdraft.bye .dpslot.up:not(.on){animation:dpout .3s cubic-bezier(.5,0,.8,.5) both}
+#dpdraft.bye .dpslot.up.on{animation:dpwon .46s cubic-bezier(.2,.8,.3,1) both}
+#dpdraft.bye .dpslot.on .dpburst{animation:dpburst2 .46s ease-out both}
 #dpdraft .go[hidden]{display:none}
 #dpdraft .dpslot>.go{position:absolute;z-index:7;left:50%;top:calc(100% + 8px + var(--gh)/2);min-width:${U(210)};height:var(--gh);padding:0 ${U(18)};border:0;border-radius:var(--gw-rad-btn);cursor:var(--cur-hand,pointer);white-space:nowrap;
   font:700 max(14px,${U(16)})/1 var(--font-body);letter-spacing:.02em;color:#1a0f17;background:var(--gw-gold-bg);box-shadow:var(--gw-gold-ring),var(--gw-glow),0 4px 10px rgba(0,0,0,.6);transform:translate(-50%,-50%);animation:dpgo .34s cubic-bezier(.2,1.2,.4,1) both}
@@ -301,7 +320,29 @@ html[lang="he"] #dpdraft .dptags{font:700 ${U(12.5)}/1 var(--font-body);letter-s
 #dpdraft .dpslot>.go:active{transform:translate(-50%,calc(-50% + 1px))}
 @keyframes dpfade{from{opacity:0}}
 @keyframes dpdeal{from{opacity:0;transform:translateY(80px) scale(.86) rotate(calc((var(--i) - 1) * 5deg))}}
-@keyframes dpflip{from{transform:translateZ(0) rotateY(-180deg)}50%{transform:translateZ(90px) rotateY(-90deg)}to{transform:translateZ(0) rotateY(0deg)}}
+/* the turn (Roy 06.12): a small wind-back, the card lifts off the table as it turns, comes round a little too far, rocks back and settles
+   (face on at about .5 s; the ultimate's is heavier and slower, face on at about .76 s); cardsfx.js times the landing notes to these */
+@keyframes dpflip{0%{transform:translateY(0) translateZ(0) rotateY(-180deg);animation-timing-function:cubic-bezier(.3,0,.6,1)}
+  12%{transform:translateY(-5px) translateZ(26px) rotateY(-188deg);animation-timing-function:cubic-bezier(.5,0,.85,.65)}
+  40%{transform:translateY(-18px) translateZ(130px) rotateY(-96deg);animation-timing-function:cubic-bezier(.15,.4,.4,1)}
+  68%{transform:translateY(-6px) translateZ(34px) rotateY(10deg);animation-timing-function:ease-in-out}
+  85%{transform:translateY(0) translateZ(0) rotateY(-3.5deg);animation-timing-function:ease-in-out}
+  100%{transform:translateY(0) translateZ(0) rotateY(0deg)}}
+@keyframes dpflipu{0%{transform:translateY(0) translateZ(0) rotateY(-180deg);animation-timing-function:cubic-bezier(.3,0,.6,1)}
+  17%{transform:translateY(-8px) translateZ(40px) rotateY(-191deg);animation-timing-function:cubic-bezier(.5,0,.85,.65)}
+  46%{transform:translateY(-28px) translateZ(190px) rotateY(-94deg);animation-timing-function:cubic-bezier(.15,.4,.4,1)}
+  70%{transform:translateY(-8px) translateZ(50px) rotateY(13deg);animation-timing-function:ease-in-out}
+  83%{transform:translateY(0) translateZ(0) rotateY(-5deg);animation-timing-function:ease-in-out}
+  93%{transform:translateY(0) translateZ(0) rotateY(1.8deg);animation-timing-function:ease-in-out}
+  100%{transform:translateY(0) translateZ(0) rotateY(0deg)}}
+@keyframes dpglint{0%{opacity:0;transform:translateX(0) skewX(-18deg)}15%,80%{opacity:1}100%{opacity:0;transform:translateX(480%) skewX(-18deg)}}
+@keyframes dpglint2{0%{opacity:0;transform:translateX(0) skewX(-18deg)}15%,80%{opacity:.8}100%{opacity:0;transform:translateX(480%) skewX(-18deg)}}
+@keyframes dpburst{0%{opacity:0;transform:scale(.5)}22%{opacity:.8}100%{opacity:0;transform:scale(1.25)}}
+@keyframes dpburst2{0%{opacity:0;transform:scale(.6)}25%{opacity:.9}100%{opacity:0;transform:scale(1.4)}}
+@keyframes dpburstu{0%{opacity:0;transform:scale(.4) rotate(-10deg)}16%{opacity:1}45%{opacity:.75}100%{opacity:0;transform:scale(1.4) rotate(12deg)}}
+@keyframes dpout{to{opacity:0;transform:translateY(46px) scale(.9) rotate(calc((var(--i) - 1) * 4deg))}}
+@keyframes dpwon{0%{transform:translateY(-8px)}45%{transform:translateY(-16px) scale(1.045)}100%{transform:translateY(-12px) scale(1.02)}}
+@keyframes dpbye{to{opacity:0}}
 @keyframes dpspin{from{transform:scale(4.2) rotate(0)}to{transform:scale(4.2) rotate(1turn)}}
 @keyframes dpbreath{from{opacity:.72}to{opacity:1}}
 @keyframes dptwinkle{0%,100%{opacity:0;transform:scale(.4)}50%{opacity:1;transform:scale(1)}}
@@ -310,7 +351,7 @@ html[lang="he"] #dpdraft .dptags{font:700 ${U(12.5)}/1 var(--font-body);letter-s
 @media (max-height:900px){#dpdraft{--ik:2;--ch:min(calc(100vh - 126px),calc((100vw - 40px)/2.01));gap:4px;padding:6px}#dpdraft h2{font-size:24px}html[lang="he"] #dpdraft h2{font-size:25px}#dpdraft .dpsub{font-size:13.5px}#dpdraft .dphead{gap:3px}
   #dpdraft .dpbody{bottom:${U(124)};gap:${U(1)};font-size:max(10.5px,${U(12.4)});line-height:1.2}#dpdraft .dptxt{gap:${U(2)}}#dpdraft .dpst{padding-top:${U(3)}}#dpdraft .dpst>span{gap:${U(2)}}#dpdraft .dpbody.dense{font-size:max(10px,${U(11.4)})}#dpdraft .dpfan{display:none}#dpdraft .dprow{gap:${U(62)}}#dpdraft .dpslot.on{transform:translateY(-4px)}}
 @media (min-height:1300px){#dpdraft{--ik:4;--ch:min(calc(100vh - 250px),1060px,calc((100vw - 40px)/2.224))}}
-@media (prefers-reduced-motion: reduce){#dpdraft,#dpdraft .dpslot,#dpdraft .dpflip,#dpdraft .dpslot>.go,#dpdraft .dpslot.on::after,#dpdraft .dpslot.on .dphalo{animation:none!important}
+@media (prefers-reduced-motion: reduce){#dpdraft,#dpdraft .dpslot,#dpdraft .dpflip,#dpdraft .dpslot .dpburst,#dpdraft .dpslot .dpglint::before,#dpdraft .dpslot>.go,#dpdraft .dpslot.on::after,#dpdraft .dpslot.on .dphalo{animation:none!important}
   #dpdraft .dpslot.up .dprun::before{animation:none}#dpdraft .dpslot.up .dpsks i{animation:none;opacity:.8}#dpdraft .dpslot,#dpdraft .dpslot.up,#dpdraft .dpfan,#dpdraft .dphalo,#dpdraft .dplit,#dpdraft .dpdim{transition:none}#dpdraft .dpslot.on,#dpdraft .dpslot.up:hover{transform:none}}
 `;
 

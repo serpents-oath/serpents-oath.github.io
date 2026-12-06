@@ -251,7 +251,7 @@ Regular monsters unchanged (5.7-6.7 blows, HERO). Online hash = master. `CHECK=1
 - The back (`backSvg`): the same silhouette, frame, crest and foot; a round shield with the Medusa head of the game's icon (`art.js CP_EMBLEM`, from `launcher/app/icon.png`) in the two laurels,
   between two bands of keys.
 - Flow (`draft.js showDraft`, unchanged): each card is a `.dpslot` (fan, halo, `.dpflip` = back + face, sparkles); the slots deal in (110 ms
-  apart), then flip 0.56 s each, 300 ms apart; a slot takes clicks / Enter only once it is face up (`.up`, from `animationend`, a timer as
+  apart), then turn one after another (0.74 s each, 380 ms apart; an ultimate 1.1 s); a slot takes clicks / Enter only once it is face up (`.up`, from `animationend`, a timer as
   fallback); `#dpdraft.ready` when all three are up. One confirm button (`.go`, the game's gold button) is moved into the marked slot and sits UNDER
   the card (Roy: "the confirm needs to be under the card"; the row keeps room for it). Marked: the card lifts, its band lights (`.dplit`), its halo is full; the others are dimmed (`.dpdim`). Keys
   and pad as before (arrows / 1-3 focus, Enter / Space mark, Enter again or the button confirm; Esc does nothing).
@@ -260,3 +260,19 @@ Regular monsters unchanged (5.7-6.7 blows, HERO). Online hash = master. `CHECK=1
   only: the deal, the flip, the light (a 300 px conic layer, scaled and turned, seen through a mask of the band), the halo's breath, eight
   sparkles; the dim, the band's light and the fan fade are opacity transitions. No per-frame JS. The 3D layers are dropped after the flip
   (`.up`); all of it goes with the element when the window closes.
+- **The turn and the sounds (Roy 06.12: "did we give the card a proper animation, that it turns? ... a sound when they appear, when they
+  turn, a selection sound ... this part must be really captivating"):** the turn (`cards.js` `dpflip` / `dpflipu`, 1700 px perspective) winds
+  back a little, lifts off the table as it comes round, overshoots (10 degrees), rocks back and settles; as the face comes on, a flash of
+  the element's light opens behind the card (`.dpburst`) and a glint crosses the face (`.dpglint`, again when the card is marked). An
+  ULTIMATE lifts higher, turns slower, rocks twice, and its flash is gold, wider and longer, with rays. Confirmed (`#dpdraft.bye`, 0.47 s):
+  the marked card rises in a flash, the other two fall away, the window fades, then the pick resolves. All transform / opacity, CSS only;
+  none of it under `prefers-reduced-motion` (the window then closes at once).
+  Sounds (`js/divine/cardsfx.js`, synthesized through `audio.js` `addSfx` / `sfxPlay`, on the sfx bus: the Settings' sound-effects volume
+  and mute rule them; no files): `dp_open` (a swell and three rising strings; replaces the `inv_open` this window used), `dp_deal` (a
+  whoosh and a thud per card, each a little higher), `dp_flip` (a sweep of air, then on landing a tap and a lyre note with a bronze ring:
+  D, F sharp, A for cards 1, 2, 3), `dp_ult` (an ultimate lands: a run up the lyre, a low bell, a shimmer, a breath of choir), `dp_hover`
+  (a very quiet tick: pointer onto a card, or focus by keys), `dp_mark` (two lyre notes and a bell; the interval is the element's,
+  `MARK_INT`: fire a fifth, water a major third, earth a fourth set lower, wind a sixth, lightning a ninth, light an octave and a fifth,
+  dark a minor third, neutral an octave), `dp_confirm` (a strummed D major chord over a low impact), `dp_leave` (a soft falling whoosh).
+  One call per event (`cardSfx`), none per frame; `CARD_SFX_LOG` counts the calls (the test reads it). No deal / flip sounds under
+  reduced motion (nothing is dealt or turned there).
