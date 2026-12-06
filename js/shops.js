@@ -118,7 +118,7 @@ function templeBook() {
 }
 
 export const SHOP_TITLE = {
-  priest: L('המקדש: כישורים ושיקויים', 'The temple: skills and draughts'),
+  priest: isOnline() ? L('המקדש: כישורים ושיקויים', 'The temple: skills and draughts') : L('המקדש: שיקויים', 'The temple: draughts'), // (Roy 06.12: the campaign temple sells no skills any more)
   weaponsmith: L('הנשקייה: להבים, חניתות וגרזנים', 'The weaponsmith: blades, spears and axes'),
   armourer: L('השריונאי: קסדות, קמעות, שריון ומגפיים', 'The armourer: helms, amulets, armour and boots'),
   trader: L('הסוחר הנודד: הכול, תמורת שרידים', 'The travelling trader: anything, for relics'),
