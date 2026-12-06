@@ -40,6 +40,7 @@ import * as THREE from '../three.module.min.js';
 import { SKILLS, EXTRA_ICONS } from '../weapons.js';
 import { addCast, sfx } from '../skills.js';
 import { bless } from '../skillbook.js';
+import { fxrunWarm } from '../fxrun.js';
 import { t } from '../i18n.js';
 import { CP_ICONS } from './icons.js';
 import { QUESTS } from '../quests.js';
@@ -49,6 +50,7 @@ import { BY, SKILLS_CP, isCP, STARTER, START_GATE, BASE, OVERLAY, MARK_OF, MARK_
 import * as ST from './state.js';
 import { DesignBug } from './picker.js';
 import * as VX from './vfx.js';
+import * as SH from './vfxshapes.js';
 
 const L = (he, en) => ({ he, en });
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -188,6 +190,9 @@ function castOf(s) {
     const W = (i) => (s.id === 'CP-006' ? [.4, .6][i] : 1 / Math.max(1, s.ticks));
     const at = (k, fn) => { let done = false; return (t) => { if (!done && t >= k) { done = true; fn(); } }; };
     const seq = []; const tick = (dt, tt) => { for (const f of seq) f(tt, dt); };
+    // (Roy 06.12, the look: the gather before the release, as long as the engine's own wait for the first blow; her blade's trail on the swing)
+    SH.castStart(s, p, (s.role === 'BOSS' ? (s.id === 'CP-012' ? .45 : .42) : s.role === 'UTILITY' ? .45 : s.dur > 0 ? .5 : .4) * (DUR[s.role] || .6), tier);
+    if (s.role !== 'BUFF') seq.push(at(s.role === 'MOBILITY' ? .1 : .2, () => SH.swing(p, s)));
     if (s.role === 'MOBILITY') { mobility(s, cast, p, tgt, seq, tier); return tick; }
     if (s.role === 'BUFF') { seq.push(at(.35, () => buff(s, cast, p, tier))); return tick; }
     // where it lands: the foe aimed at, else ahead of her
@@ -250,7 +255,7 @@ function mobility(s, cast, p, tgt, seq, tier) {
   let moved = 0; const x0 = p.pos.x, z0 = p.pos.z; const hit = new Set();
   p.inv = Math.max(p.inv || 0, .36);
   if (s.shape === 'portal' || s.id === 'CP-037' || s.id === 'CP-042' || s.id === 'CP-047' || s.id === 'CP-054') VX.flash(p, col(s), .35);
-  VX.trail(p, .45, col(s));
+  SH.dash(s, p, .45, tier);
   fxState.lastMobT = now();
   seq.push((t, dt) => {
     if (t < .08 || t > .86 || moved >= dist) return;
@@ -259,7 +264,7 @@ function mobility(s, cast, p, tgt, seq, tier) {
     if (hit.size >= s.cap) return;
     for (const e of foesIn(inCircle(p.pos, w / 2), s.cap, { x: x0, z: z0 })) if (!hit.has(e) && hit.size < s.cap) { hit.add(e); strike(s, e, 1 / legs, cast, { knock: .3 }); }
   });
-  seq.push((t) => { if (t >= .9 && !cast.ended) { cast.ended = true; VX.ring(p.pos, { r0: .3, r1: 1.6 + tier * .3, color: col(s), life: .35 }); onEvent('mobilityDone', { s, cast, hits: hit.size }); } });
+  seq.push((t) => { if (t >= .9 && !cast.ended) { cast.ended = true; SH.dashEnd(s, p, tier); onEvent('mobilityDone', { s, cast, hits: hit.size }); } });
   if (s.id === 'CP-016' && !cast.second) { // Hermes' Relay: a second leg on the next press within 3 s
     const fx = g.skillFx; fx.recasts ||= {};
     fx.recasts[s.id] = { ready: true, fire: () => { delete fx.recasts[s.id]; if (p.dead || p.skillT >= 0 || p.roll >= 0) return false; secondLeg(s, p); return true; } };
@@ -268,7 +273,7 @@ function mobility(s, cast, p, tgt, seq, tier) {
 }
 function secondLeg(s, p) {
   const g = G, cast = { s, hit: new Set(), t0: now(), next: 0, field: 0, second: true };
-  let moved = 0, k = 0; p.inv = Math.max(p.inv || 0, .36); VX.trail(p, .4, col(s));
+  let moved = 0, k = 0; p.inv = Math.max(p.inv || 0, .36); SH.dash(s, p, .4, 0);
   g.updaters.push({ fn: (dt) => {
     k += dt; if (p.dead || k > .5) return false;
     const step = Math.min(s.range - moved, s.range / .4 * dt); if (step <= 0) return false;
@@ -280,9 +285,7 @@ function secondLeg(s, p) {
 // self buffs (and the shields): their stats live and die with the effect (bless: H.temp; mantles / shields / DR here)
 function buff(s, cast, p, tier) {
   const g = G, H = g.hero, mx = H.maxHp, c = col(s);
-  VX.ring(p.pos, { r0: .3, r1: 2.2 + tier * .4, color: c, life: .5 });
-  if (s.shape === 'fountain' || s.id === 'CP-005' || s.id === 'CP-018') VX.beam(p.pos, Math.min(1.5, s.dur + .3), c, { w: 1.1, h: 6, opacity: .35 });
-  else VX.ring(p.pos, { r0: .5, r1: 1.1, color: c, life: Math.min(1.2, s.dur), flat: false, opacity: .5, follow: p.pos });
+  SH.buff(s, p, tier); // (the look of each buff's shape: vfxshapes.js)
   const healOver = (frac, T) => { const n = 4, part = mx * frac / n; for (let i = 0; i < n; i++) g.skillFx.after(i * T / (n - 1), () => heal(part), null); };
   const mantle = (el, amt, T, extra) => { const m = { el, amt, until: now() + T, src: s.id, ext: 0 }; fxState.mantle.push(m); if (extra) bless(g, s.id, extra, T, c, null); return m; };
   switch (s.id) {
@@ -306,14 +309,14 @@ function field(s, cast, p, c, tier) {
   const g = G, r = s.shape === 'maze' ? 0 : 3, n = Math.max(1, s.ticks), T = s.dur || 4;
   const F = { c: { x: c.x, z: c.z }, r: r || 1.5, until: now() + T, used: false, amp: PASSIVE[s.id]?.k === 'fieldAmp' && on(s.id), attOnly: !!PASSIVE[s.id]?.att, src: s.id };
   fxState.fields.push(F);
-  const color = col(s), y = g.world?.ground ? g.world.ground(c.x, c.z) : p.pos.y;
+  const y = g.world?.ground ? g.world.ground(c.x, c.z) : p.pos.y;
   if (s.shape === 'maze') { // a thread along her facing: crossing it costs one hit and a 30% slow
     const a = p.facing, o = { x: p.pos.x, z: p.pos.z }, len = s.range, hitOnce = new Set();
-    for (let i = 0; i <= 4; i++) VX.ring(V3(o.x + Math.sin(a) * len * i / 4, y, o.z + Math.cos(a) * len * i / 4), { r0: .2, r1: .7, color, life: T });
+    SH.thread(s, o, y, a, len, T);
     let k = 0; g.updaters.push({ fn: (dt) => { k += dt; if (k > T) return false; for (const e of foesIn(inLane(o, a, len, 1.4), s.cap, o)) if (!hitOnce.has(e)) { hitOnce.add(e); e._cpThread = now() + 6; strike(s, e, 1, cast, { slow: .3, slowT: 3 }); } return true; } });
     return;
   }
-  VX.ring(V3(c.x, y, c.z), { r0: r * .9, r1: r, color, life: T, opacity: .55 });
+  SH.fieldOpen(s, c, y, r, T, tier);
   for (let i = 0; i < n; i++) g.skillFx.after(i * T / Math.max(1, n - 1) * .95, () => {
     const pull = s.shape === 'vortex';
     for (const e of foesIn(inCircle(c, r), s.cap, c)) {
@@ -321,24 +324,17 @@ function field(s, cast, p, c, tier) {
       strike(s, e, 1 / n, cast, { slow: s.shape === 'roots' || s.shape === 'cage' || s.id === 'CP-031' ? .3 : 0, slowT: 1.2, knock: pull ? .4 : 0, from });
     }
     if (s.id === 'CP-051' || s.id === 'CP-058') heal(G.hero.maxHp * .05 / n);
-    VX.ring(V3(c.x, y, c.z), { r0: .3, r1: r, color, life: .4 });
-    if (tier >= 2) g.fx.spawn(V3(c.x, y + .3, c.z), 6 + tier * 2, { colors: [color, '#ffffff'], speed: 2.5, life: .5, gravity: -1, spread: r * .4 });
+    SH.fieldTick(s, c, y, r, i, n, tier);
   }, null);
 }
 function aoeFx(s, i, n, pos, a, pt, list, tier) {
-  const g = G, c = col(s), y = g.player.pos.y;
-  if (pt) { const gy = g.world.ground(pt.x, pt.z); VX.ring(V3(pt.x, gy, pt.z), { r0: .4, r1: 2.2 + tier * .3, color: '#c9a36a', life: .45 }); VX.ring(V3(pt.x, y, pt.z), { r0: .4, r1: s.range * .5, color: c, life: .4 }); g.fx.spawn(V3(pt.x, gy + .3, pt.z), 8, { colors: ['#8a6a44', c], speed: 4, life: .5, gravity: 9, spread: 1 }); }
-  else if (s.shape === 'bolt') list.forEach((e, k) => { if (!k) VX.skyBolt(e.pos); else if (k < 4) VX.ring(e.pos, { r0: .2, r1: 1.2, color: c, life: .3 }); }); // (one sky bolt a tick, 4 pooled pieces; the others a ring: PERFORMANCE_RULES draw budget)
-  else if (s.role === 'ULTIMATE' || s.shape === 'spiral' || s.shape === 'dome') { VX.ring(V3(pos.x, y, pos.z), { r0: .5, r1: s.range, color: c, life: .55 }); if (tier >= 3 && i === n - 1) VX.beam(V3(pos.x, y, pos.z), .6, c); }
-  else VX.cone(g.player, s.range, s.shape === 'spikes' ? 1.1 : 2.1, c, .35);
+  const g = G, y = g.player.pos.y;
+  SH.aoe(s, i, n, pos, y, a, pt, list, tier, g.player); // (the look of each shape's tick: vfxshapes.js)
   if (list.length) { sfx(HIT_SND[s.el]); g.shake?.(i === n - 1 ? .2 + tier * .04 : .08); }
 }
 function bossFx(s, e, tier, i) {
-  const g = G, c = col(s), at = V3(e.pos.x, e.pos.y, e.pos.z);
-  if (s.el === 'lightning' && i === Math.max(1, s.ticks) - 1) VX.skyBolt(at); // (the last blow's only)
-  VX.ring(at, { r0: .2, r1: 1.4 + tier * .2, color: c, life: .3 });
-  if (s.shape === 'beam' || s.shape === 'spear' || s.shape === 'sun') VX.beam(at, .35, c);
-  g.fx.spawn(V3(at.x, at.y + 1, at.z), 6 + tier * 3, { colors: [c, '#ffffff'], speed: 4, life: .4, gravity: 6 });
+  const g = G;
+  SH.boss(s, e, i, Math.max(1, s.ticks), tier, g.player); // (the look of each shape's blow: vfxshapes.js)
   sfx(HIT_SND[s.el]); if (i === s.ticks - 1) g.hitstop?.(.04);
 }
 
@@ -578,9 +574,21 @@ function frame() {
 export function clearAll() { fxState.next.length = 0; fxState.mantle.length = 0; fxState.fields.length = 0; fxState.dr.length = 0; fxState.healMul.length = 0; fxState.shield = null; fxState.mirror = null; fxState.sentinel = null; VX.clear(); }
 
 // ---------------------------------------------------------------- install
+// Roy 06.12 (the look; PERFORMANCE_RULES 6: nothing compiles in play): every pooled piece is made now, and the batched program fxrun.js
+// draws them with is made ahead (fxrunWarm, as skillsv4/warm.js does online), in the scene while the world's first frames compile
+// (main.js warmWorld runs after this), then taken out again. The pieces' own program is the combat effects' (fx.js probes)
+function warmFx(g) {
+  try {
+    VX.warm(); const one = g.scene.children.find((o) => o.name === 'cpfx'); if (!one) return;
+    const grp = new THREE.Group(); grp.name = 'cpfxWarm'; grp.position.y = -500; for (const m of fxrunWarm([one])) grp.add(m);
+    if (!grp.children.length) return; g.scene.add(grp); let k = 0;
+    g.updaters.push({ fn: (dt) => { if ((k += dt) < 3) return true; grp.removeFromParent(); g.cpfxWarm = grp; return false; } }); // (kept: it holds the program)
+  } catch (e) { console.warn('divine warm', e); }
+}
 export function divineSeed() { return Math.floor(Math.random() * 2 ** 31).toString(36) + Date.now().toString(36); }
 export async function installDivine(g, sv = {}) {
   G = g; VX.installVfx(g);
+  warmFx(g);
   register();
   // the save's state: its own, else a legacy save's migration (Charge + the completed chapters' rewards; missed picks wait), else new
   D = ST.validate(sv.divine);

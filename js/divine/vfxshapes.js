@@ -22,7 +22,7 @@ const PI = Math.PI, _v = new THREE.Vector3();
 const rnd = (a = 1) => (Math.random() - .5) * 2 * a;
 // c the element's colour (registry.js EL_LOOK), hot its light, deep its shade (the silhouette), scar what it leaves on the ground
 export const EL = {
-  neutral: { c: '#e0c890', hot: '#fff6dc', deep: '#7a6238', scar: '#3a2e20' },
+  neutral: { c: '#f4e6c0', hot: '#ffffff', deep: '#6a5640', scar: '#3a2e20' },
   fire: { c: '#ff7a2a', hot: '#ffe27a', deep: '#b8301a', scar: '#2a1612' },
   water: { c: '#3ac8c8', hot: '#e8fbff', deep: '#1a6a9a', scar: '#2a80a8' },
   earth: { c: '#b08a4a', hot: '#f0dca0', deep: '#5a4226', scar: '#30241a' },
@@ -49,7 +49,7 @@ function motes(el, kind, x, y, z, n, spread) {
   const s0 = o.spread; if (spread) o.spread = spread; g.fx.spawn(_v.set(x, y, z), n, o); o.spread = s0;
 }
 // the weapon trail's look per element (fx.js trail: the band on her blade's real path)
-const LOOK = {}; for (const k in EL) LOOK[k] = { wide: EL[k].c, edge: EL[k].hot, scale: 1.18, life: 2.2 };
+const LOOK = {}; for (const k in EL) LOOK[k] = { wide: EL[k].c, edge: EL[k].hot, scale: 1, life: 1.5 };
 export function swing(p, s, combo = 0) { try { VX.game()?.cfx?.trail?.(_v.set(p.pos.x, p.pos.y, p.pos.z), combo, LOOK[s.el] || LOOK.neutral, null); } catch { /* cosmetic */ } }
 
 // ---------------------------------------------------------------- shared building blocks
@@ -61,10 +61,9 @@ function shock(x, y, z, r, E, life = .45, op = .9) {
 }
 function flashDisc(x, y, z, r, color, life = .16, op = .4) { const d = put('disc', x, y + .04, z, life, color, r * .5, r, op); d.o.fo = 0; order(d, 0); return d; }
 // a cut's blade of light opening toward `a`: the deep body, the colour, the hot edge (grown from r0 to r1)
-function slash(x, y, z, a, r0, r1, E, life = .32, geo = 'wide', op = .95) {
-  if (!fxLow()) { const d = put('crescent', x, y - .02, z, life * 1.25, E.deep, r0 * .9, r1 * .97, op * .7); variant(d, geo); d.o.ry = a; d.o.ease = EASE.out3; order(d, 0); lift(d, -.25); }
-  const b = put('crescent', x, y, z, life, E.c, r0, r1, op); variant(b, geo); b.o.ry = a; b.o.ease = EASE.out3;
-  const h = put('crescent', x, y + .03, z, life * .7, E.hot, r0 * 1.02, r1 * 1.03, op); variant(h, geo); h.o.ry = a; h.o.ease = EASE.out3; lift(h, .35); order(h, 2); h.o.sy0 = h.o.sy1 = 1;
+function slash(x, y, z, a, r0, r1, E, life = .42, geo = 'wide', op = .95) {
+  if (!fxLow()) { const d = put('crescent', x, y - .04, z, life * 1.3, E.deep, r0 * .8, r1 * .9, op * .6); variant(d, geo); d.o.ry = a; d.o.ease = EASE.out; order(d, 0); delay(d, .04); } // (its follow-through, a breath behind)
+  const b = put('crescent', x, y, z, life, E.c, r0, r1, op); variant(b, geo); b.o.ry = a; b.o.ease = EASE.out3; b.o.fo = .6; lift(b, .12);
   return b;
 }
 // a column: the coloured body thinning out, a hot core, a ground flash
@@ -111,7 +110,7 @@ function bolt(x, y, z, E, big = 1) {
 function scar(el, x, y, z, r, life = 2.2) {
   const E = EL[el] || EL.neutral, low = fxLow();
   if (el === 'fire' || el === 'lightning') {
-    const d = put('disc', x, y + .03, z, life, E.scar, r * .9, r, .6); d.o.fo = .5; order(d, 0); lift(d, -.3);
+    const d = put('disc', x, y + .03, z, life, E.scar, r * .9, r, .45); d.o.fo = .5; order(d, 0); lift(d, -.3);
     const c = put('crack', x, y + .05, z, life, el === 'fire' ? '#ff8a2a' : '#c8c8ff', r * 1.05, r * 1.1, .95); cool(c, E.scar); lift(c, .75, -.1); c.o.ry = Math.random() * 6; c.o.fo = .6; order(c, 0);
     if (!low) motes(el, el === 'fire' ? 'a' : 'b', x, y + .2, z, el === 'fire' ? 9 : 5, r * 1.3);
   } else if (el === 'water') {
@@ -119,7 +118,8 @@ function scar(el, x, y, z, r, life = 2.2) {
     for (let i = 0; i < (low ? 1 : 3); i++) { const k = put('ring', x, y + .05, z, .8, E.hot, r * .2, r * 1.15, .7); k.o.fo = .2; delay(k, .12 + i * .28); order(k, 0); }
     motes('water', 'b', x, y + .3, z, 6, r * 1.2);
   } else if (el === 'earth' || el === 'neutral') {
-    const c = put('crack', x, y + .05, z, life, E.scar, r * .6, r * 1.15, .9); c.o.ease = EASE.out3; c.o.ry = Math.random() * 6; c.o.fo = .55; order(c, 0); variant(c, 1);
+    const d = put('disc', x, y + .03, z, life, E.scar, r * .5, r * .85, .3); d.o.ease = EASE.out3; d.o.fo = .4; order(d, 0);
+    const c = put('crack', x, y + .05, z, life, E.scar, r * .6, r * 1.25, .95); c.o.ease = EASE.out3; c.o.ry = Math.random() * 6; c.o.fo = .55; order(c, 0); variant(c, 1);
     motes(el, el === 'earth' ? 'a' : 'b', x, y + .3, z, low ? 4 : 9, r * 1.4);
   } else if (el === 'wind') {
     const s = put('swirl', x, y + .08, z, life * .45, E.hot, r * .6, r * 1.3, .5); s.o.spin = 7; s.o.fo = .1; order(s, 0);
@@ -165,11 +165,11 @@ export function castStart(s, p, T, tier = 0) {
 let wakeS = null, wakeN = 0;
 function wake(p) { // along her way (every ~.055 s while the speed lines live): a chevron behind her, and every other beat the element's mark
   const s = wakeS; if (!s) return; const E = E_(s), x = p.pos.x, y = p.pos.y, z = p.pos.z, a = p.facing, n = wakeN++;
-  const c = put('crescent', x, y + .55, z, .3, n % 2 ? E.hot : E.c, 1.25, .7, .75); variant(c, 'narrow'); c.o.ry = a; c.o.fo = 0;
+  const c = put('crescent', x, y + .5, z, .4, n % 2 ? E.hot : E.c, 1.8, 1.1, .95); variant(c, 'narrow'); c.o.ry = a; c.o.fo = .4;
   if (n % 2 || fxLow()) return;
   const sd = n % 4 ? 1 : -1, sx = Math.cos(a) * sd * .55, sz = -Math.sin(a) * sd * .55;
   switch (s.el) {
-    case 'fire': { const d = put('disc', x, y + .04, z, 1.3, E.scar, .5, .75, .55); d.o.fo = .4; order(d, 0); lift(d, -.3); motes('fire', 'a', x, y + .3, z, 3, .5); break; }
+    case 'fire': { const d = put('disc', x, y + .04, z, 1.3, E.scar, .35, .6, .5); d.o.fo = .4; order(d, 0); lift(d, -.3); motes('fire', 'a', x, y + .3, z, 3, .5); break; }
     case 'water': { const d = put('disc', x, y + .04, z, .9, E.scar, .4, .9, .4); d.o.fo = .2; order(d, 0); motes('water', 'a', x, y + .2, z, 3, .4); break; }
     case 'earth': spike(x + sx, y, z + sz, .7 + Math.random() * .4, .4, E.deep, .55, 0, a, .25); motes('earth', 'a', x, y + .2, z, 2, .6); break;
     case 'wind': { const h = put('ring', x, y + 1, z, .32, E.hot, .5, 1.25, .8); h.o.rx = PI / 2; h.o.ry = a; h.o.fo = 0; break; }
@@ -311,26 +311,24 @@ export function aoe(s, i, n, pos, y, a, pt, list, tier, p) {
   switch (s.shape) {
     case 'arc': { // a cut across: the blade of light sweeping out to its reach, a faint fan under it, the element thrown off its edge
       const da = n > 1 ? (i - (n - 1) / 2) * .34 : 0, r1 = R * (n > 1 ? .8 + .2 * (i + 1) / n : 1);
-      VX.cone(p, r1, 2.1, E.c, .3, .3); slash(x, y + .7, z, a + da, r1 * .3, r1, E, .34 + (last ? .08 : 0));
+      slash(x, y + .7, z, a + da, r1 * .3, r1, E, .44 + (last ? .1 : 0));
       for (const k of [-.7, 0, .7]) burst(s.el, x + Math.sin(a + da + k) * r1 * .85, y + .6, z + Math.cos(a + da + k) * r1 * .85, low ? 3 : 5, .6);
       if (last) scar(s.el, x + fx * R * .6, y, z + fz * R * .6, R * .32, 2);
-      swing(p, s, i % 2); break; }
-    case 'wave': { // a crest that runs out from her: two blades one behind the other, foam at the front, water thrown up, the wet ground after
-      const dir = i % 2 ? -1 : 1, L = .42;
-      const b = slash(x + fx * .2, y + .45, z + fz * .2, a, R * .22, R, E, L); b.o.sy0 = b.o.sy1 = 1;
-      const b2 = put('crescent', x, y + .3, z, L * 1.15, E.deep, R * .12, R * .78, .8); b2.o.ry = a; b2.o.ease = EASE.out; delay(b2, .06); order(b2, 0);
-      const wall = put('crescent', x, y + .2, z, L, E.hot, R * .22, R * 1.02, .75); wall.o.ry = a; wall.o.rx = -.5; wall.o.ease = EASE.out3; variant(wall, 'wide'); // (the crest standing up off the ground)
-      VX.cone(p, R, 2.1, E.c, .32, .28);
+      break; }
+    case 'wave': { // a crest that runs out from her, a second one behind it, water thrown up along the front, the wet ground after
+      const dir = i % 2 ? -1 : 1, L = .46;
+      const b = slash(x + fx * .2, y + .45, z + fz * .2, a, R * .22, R, E, L); b.o.ease = EASE.out;
+      const b2 = put('crescent', x, y + .3, z, L, E.hot, R * .1, R * .7, .8); b2.o.ry = a; b2.o.ease = EASE.out; delay(b2, .1); b2.o.fo = .4; // (the foam behind the crest)
       for (const k of [-.8, -.4, 0, .4, .8]) { motes('water', 'a', x + Math.sin(a + k) * R * .8, y + .4, z + Math.cos(a + k) * R * .8, low ? 2 : 4, .7); }
       const d = put('disc', x + fx * R * .55, y + .03, z + fz * R * .55, 1.6, E.scar, R * .2, R * .48, .32); d.o.ease = EASE.out3; d.o.fo = .3; order(d, 0); delay(d, .15);
       if (last) scar('water', x + fx * R * .7 + dir * fz * .5, y, z + fz * R * .7 - dir * fx * .5, R * .28, 1.8);
-      swing(p, s, i % 2); break; }
+      break; }
     case 'triple': { // three cuts, each wider and hotter, the last one's ground burning
       const da = [-.45, .45, 0][i % 3], r1 = R * (.72 + .14 * i);
       slash(x, y + .75, z, a + da, r1 * .3, r1, E, .3 + i * .05, i === 2 ? 'wide' : 'narrow');
       if (last) { VX.cone(p, R, 2.1, E.c, .4, .4); for (const k of [-.6, 0, .6]) scar(s.el, x + Math.sin(a + k) * R * .65, y, z + Math.cos(a + k) * R * .65, R * .2, 2.4); }
       burst(s.el, x + Math.sin(a + da) * r1 * .8, y + .6, z + Math.cos(a + da) * r1 * .8, 9, 1);
-      swing(p, s, i % 2); break; }
+      break; }
     case 'prism': { // the blade splits a ray: a crystal flashes at its point and three lances fan out, each tick turned a little
       const cx = x + fx * 1.2, cz = z + fz * 1.2, off = (i - 1) * .16;
       const c = put('shard', cx, y + 1.1, cz, .4, E.hot, .2, .7, .9); sizes(c, .15, .2, .15, .55, .95, .55); c.o.spin = 9; c.o.ease = EASE.back; c.o.fo = .5; order(c, 2);
@@ -349,7 +347,6 @@ export function aoe(s, i, n, pos, y, a, pt, list, tier, p) {
     case 'bolt': { // the sky answers: a forked bolt on the first foe struck, smaller ones on the others; with no foe, on the ground ahead
       if (!list.length) { const d = R * (.35 + Math.random() * .4), b = a + rnd(.6); bolt(x + Math.sin(b) * d, y, z + Math.cos(b) * d, E, .8); }
       list.forEach((e, k) => { if (!k) bolt(e.pos.x, e.pos.y, e.pos.z, E, 1); else if (k < 4) { VX.zig(e.pos.x, e.pos.y, e.pos.z, 6, 1.6, k % 2 ? E.hot : E.c, .22); shock(e.pos.x, e.pos.y, e.pos.z, 1.2, E, .3); } });
-      if (i === 0) { const g2 = put('ring', x, y + 9, z, .5, E.c, .5, R * .8, .5); g2.o.fo = .2; } // (the sky's ring over her)
       break; }
     case 'spiral': { // the water turns round her: arms spinning for the tick's beat, a ring running out, the last tick's splash
       const sw = put('swirl', x, y + .12, z, .95, E.c, R * .25, R, .8); sw.o.spin = -5.5; sw.o.ease = EASE.out; sw.o.fo = .45; follow(sw, p.pos); sw.o.y = .12;
@@ -357,7 +354,7 @@ export function aoe(s, i, n, pos, y, a, pt, list, tier, p) {
       shock(x, y, z, R, E, .5, .7);
       for (let k = 0; k < 4; k++) { const b = k * PI / 2 + i; motes('water', 'a', x + Math.sin(b) * R * .7, y + .4, z + Math.cos(b) * R * .7, low ? 2 : 4, .8); }
       if (last) { scar('water', x, y, z, R * .5, 2); pillar(x, y, z, 4, 1.2, E, .4, .5); }
-      swing(p, s, i % 2); break; }
+      break; }
     case 'anvil': { // a rune anvil on the ground where she aimed: each tick a hammer of fire falls on it
       if (!pt) break; const gy = g.world?.ground ? g.world.ground(pt.x, pt.z) : y, r = Math.max(3, R * .5);
       if (i === 0) { const T = (s.dur || 3) + .6; // the rune: a ring, a turning star, a glowing floor for the cast's whole life
@@ -461,7 +458,7 @@ export function boss(s, e, i, n, tier, p) {
       lance(sx, sy, sz, x, my, z, .3 + i * .12, E, .26 + i * .04); glint(x, my, z, 1.1 + i * .5, E, .3);
       if (s.el === 'lightning') { VX.streak(sx, sy, sz, x, my, z, E.hot, .05, .2).o.flick = 1; if (last) bolt(x, y, z, E, 1); else VX.zig(x, y, z, 3, 1.2, E.hot, .16); }
       else { burst(s.el, x, my, z, 6 + i * 3, .6); if (last) { pillar(x, y, z, 10, 1.2, E, .4, .8); scar(s.el, x, y, z, 1.3, 2.4); } }
-      swing(p, s, i % 2); break; }
+      break; }
     case 'spear': { // a spear let fly from the blade: it crosses the gap (rings of air where it passes) and bursts on the foe
       lance(sx, sy, sz, x, my, z, .26 + i * .08, E, .24);
       if (!low) for (const t of [.35, .7]) { const h = put('ring', sx + (x - sx) * t, sy + (my - sy) * t, sz + (z - sz) * t, .3, E.hot, .15, .7 + t * .5, .85); h.o.rx = PI / 2; h.o.ry = a; h.o.fo = 0; delay(h, t * .06); }
@@ -469,7 +466,7 @@ export function boss(s, e, i, n, tier, p) {
       if (last) { if (s.el === 'dark') { const nail = spike(x, y + 3.2, z, 3.2, .34, E.c, 1.1, 0, 0, PI); nail.o.fo = .7; } // (Thanatos' Point: the nail driven down through it)
         else if (s.el === 'water') motes('water', 'a', x, my, z, 12, .9);
         scar(s.el, x, y, z, 1.2, 2); }
-      swing(p, s, i % 2); break; }
+      break; }
     case 'hammer': { // one heavy blow (the ground breaks, rock flies), then two aftershocks rippling out
       if (i === 0) { pillar(x, y, z, 6, 1.6, E, .3, .85); flashDisc(x, y, z, 2.6, E.hot); debris(x, y, z, low ? 3 : 7, E.deep, 5.5, .3); scar('earth', x, y, z, 2, 3); burst('earth', x, my, z, 10, 1); g.shake?.(.2); }
       else { shock(x, y, z, 2 + i * .9, E, .5, .85); for (let k = 0; k < (low ? 2 : 4); k++) { const b = k * PI / 2 + i, d = 1 + i * .5; spike(x + Math.sin(b) * d, y, z + Math.cos(b) * d, .8 + Math.random() * .5, .4, k % 2 ? E.c : E.deep, .5, k * .03, b, .35); } motes('earth', 'a', x, y + .3, z, 8, 2); }

@@ -35,30 +35,33 @@ function flatGeo(pos, uv, idx) {
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3)); g.setAttribute('normal', new THREE.BufferAttribute(n, 3));
   g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uv), 2)); g.setIndex(idx); return g;
 }
+const TONE = (t, ux) => (t + .2 - .45 * ux) / .8; // (the uv.y that gives tone t in pxfx.js's band layout, whatever the fade along uv.x)
 const rnd = (s) => { let a = s >>> 0; return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
 // a cut's blade of light in the ground plane, opening toward +Z: the outer edge on radius 1 (the brightest tone), the body
 // thinning to points at both ends (uv.x: 0 at the tips, where the band layout dissolves it)
 function crescentGeo(A, thick) {
   const N = 22, pos = [], uv = [], idx = [];
-  for (let i = 0; i <= N; i++) { const u = i / N, th = -A + 2 * A * u, tp = Math.sin(PI * u), ri = 1 - thick * Math.pow(tp, .7) - .015, s = Math.sin(th), c = Math.cos(th);
-    pos.push(s * ri, 0, c * ri, s, 0, c); uv.push(tp, 0, tp, 1); if (i < N) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } }
+  for (let i = 0; i <= N; i++) { const u = i / N, th = -A + 2 * A * u, tp = Math.sin(PI * u), w = thick * Math.pow(tp, .7) + .02, s = Math.sin(th), c = Math.cos(th);
+    for (const [k, t] of [[1, .05], [.78, .5], [.16, .97], [0, .1]]) { const r = 1 - w * k; pos.push(s * r, 0, c * r); uv.push(tp, TONE(t, tp)); } // inside out: the ink rim, the body, the hot edge, a thin ink line
+    if (i < N) { const a = i * 4; for (let j = 0; j < 3; j++) idx.push(a + j, a + j + 1, a + j + 4, a + j + 1, a + j + 5, a + j + 4); } }
   return flatGeo(pos, uv, idx);
 }
 // three spiral arms in the ground plane (a whirlpool, a cyclone seen from above)
 function swirlGeo() {
   const pos = [], uv = [], idx = []; let v = 0;
   for (let arm = 0; arm < 3; arm++) { const N = 16, a0 = arm * 2 * PI / 3;
-    for (let i = 0; i <= N; i++) { const t = i / N, an = a0 + t * 1.45 * PI, r = .1 + .9 * t, w = .2 * Math.pow(Math.sin(PI * t), .6) * (.35 + .65 * t), s = Math.sin(an), c = Math.cos(an), tp = Math.sin(PI * t);
-      pos.push(s * (r - w / 2), 0, c * (r - w / 2), s * (r + w / 2), 0, c * (r + w / 2)); uv.push(tp, 0, tp, 1); if (i < N) { const a = v + i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } }
-    v += (N + 1) * 2; }
+    for (let i = 0; i <= N; i++) { const t = i / N, an = a0 + t * 1.45 * PI, r = .1 + .9 * t, w = .24 * Math.pow(Math.sin(PI * t), .6) * (.35 + .65 * t), s = Math.sin(an), c = Math.cos(an), tp = Math.sin(PI * t);
+      pos.push(s * (r - w / 2), 0, c * (r - w / 2), s * (r - w * .25), 0, c * (r - w * .25), s * (r + w / 2), 0, c * (r + w / 2)); uv.push(tp, TONE(.05, tp), tp, TONE(.5, tp), tp, TONE(.97, tp));
+      if (i < N) { const a = v + i * 3; idx.push(a, a + 1, a + 3, a + 1, a + 4, a + 3, a + 1, a + 2, a + 4, a + 2, a + 5, a + 4); } }
+    v += (N + 1) * 3; }
   return flatGeo(pos, uv, idx);
 }
 // a star of rays in the ground plane, long and short in turn, each fading to its tip
 function raysGeo() {
   const N = 12, pos = [], uv = [], idx = [];
-  for (let i = 0; i < N; i++) { const a = i * 2 * PI / N, L = i % 2 ? .6 : 1, hw = i % 2 ? .07 : .1, r0 = .1;
+  for (let i = 0; i < N; i++) { const a = i * 2 * PI / N, L = i % 2 ? .6 : 1, hw = i % 2 ? .1 : .15, r0 = .1;
     pos.push(Math.sin(a - hw) * r0, 0, Math.cos(a - hw) * r0, Math.sin(a + hw) * r0, 0, Math.cos(a + hw) * r0, Math.sin(a) * L, 0, Math.cos(a) * L);
-    uv.push(1, 1, 1, 1, 0, .35); idx.push(i * 3, i * 3 + 1, i * 3 + 2); }
+    uv.push(1, 1, 1, 1, .1, -.2); idx.push(i * 3, i * 3 + 1, i * 3 + 2); }
   return flatGeo(pos, uv, idx);
 }
 // a jagged break in the ground: six branches from the middle, each thinning to a point, some forked (dark by the band layout)
@@ -66,12 +69,12 @@ function crackGeo(seed) {
   const R = rnd(seed), pos = [], uv = [], idx = []; let v = 0;
   const branch = (x, z, a, L, w0, n) => {
     for (let i = 0; i <= n; i++) { const t = i / n, w = w0 * (1 - t), nx = Math.cos(a), nz = -Math.sin(a);
-      pos.push(x - nx * w, 0, z - nz * w, x + nx * w, 0, z + nz * w); uv.push(1 - t * .8, 0, 1 - t * .8, .25);
+      pos.push(x - nx * w, 0, z - nz * w, x + nx * w, 0, z + nz * w); uv.push(1 - t * .8, -.3, 1 - t * .8, .05);
       if (i < n) { const b = v + i * 2; idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2); a += (R() - .5) * 1.1; x += Math.sin(a) * L / n; z += Math.cos(a) * L / n; if (i === 1 && R() < .7) fork.push([x, z, a + (R() < .5 ? .8 : -.8), L * .45, w * .6]); } }
     v += (n + 1) * 2;
   };
   const fork = [];
-  for (let k = 0; k < 6; k++) branch(0, 0, k * PI / 3 + (R() - .5) * .6, .62 + R() * .38, .075, 4);
+  for (let k = 0; k < 6; k++) branch(0, 0, k * PI / 3 + (R() - .5) * .6, .62 + R() * .38, .13, 4);
   for (const f of fork.splice(0)) branch(f[0], f[1], f[2], f[3], f[4], 2);
   return flatGeo(pos, uv, idx);
 }
@@ -91,7 +94,7 @@ function geometries() {
   return geos ||= {
     ring: new THREE.RingGeometry(.84, 1, 40).rotateX(PI / 2), wave: new THREE.RingGeometry(.58, 1, 36).rotateX(PI / 2), disc: new THREE.CircleGeometry(1, 28).rotateX(PI / 2),
     fan: { wide: new THREE.CircleGeometry(1, 20, PI / 2 - 1.05, 2.1).rotateX(PI / 2), narrow: new THREE.CircleGeometry(1, 20, PI / 2 - .55, 1.1).rotateX(PI / 2) },
-    crescent: { wide: crescentGeo(1.05, .3), narrow: crescentGeo(.55, .2), full: crescentGeo(1.5, .2) }, swirl: swirlGeo(), rays: raysGeo(),
+    crescent: { wide: crescentGeo(1.05, .36), narrow: crescentGeo(.55, .32), full: crescentGeo(1.5, .26) }, swirl: swirlGeo(), rays: raysGeo(),
     crack: [crackGeo(11), crackGeo(29)], zig: [zigGeo(3), zigGeo(17), zigGeo(41)],
     beam: new THREE.CylinderGeometry(1, 1, 1, 14, 1, true).translate(0, .5, 0), streak: new THREE.BoxGeometry(1, 1, 1),
     spike: new THREE.ConeGeometry(.5, 1, 5, 1).translate(0, .5, 0), shard: new THREE.OctahedronGeometry(.5, 0), dome: new THREE.SphereGeometry(1, 14, 6, 0, 2 * PI, 0, PI / 2),
@@ -183,7 +186,7 @@ export const game = () => G;
 // the general one: a piece of a kind at a place, a life, a colour, a size from s0 to s1, an opacity
 export function put(kind, px, py, pz, life, color, s0, s1, op = 1) {
   const x = take(kind), o = x.o; o.x = px; o.y = py; o.z = pz; x.life = life; x.m.material.color.set(color); x.c.copy(x.m.material.color);
-  o.sx0 = o.sy0 = o.sz0 = s0; o.sx1 = o.sy1 = o.sz1 = s1; o.op = op; o.fo = .35; return x;
+  o.sx0 = o.sy0 = o.sz0 = s0; o.sx1 = o.sy1 = o.sz1 = s1; o.op = op; o.fo = .55; return x;
 }
 export const variant = (x, name) => { x.m.geometry = geos[x.kind][name]; return x; };
 export const delay = (x, s) => { x.t = -s; return x; };
