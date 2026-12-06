@@ -5,7 +5,8 @@
 //   C.p (the player), C.story, C.done(id), C.beat(id, fn) (a saved step: a reload resumes at the first unfinished one),
 //   C.lv(off) (the chapter's foe level: follows the hero, never under the chapter's floor, campttk.js floorFor), C.checkpoint('point'),
 //   C.npc(key, rig, pt, facing) / C.removeNpc(key), C.follower(key, rig) (walks behind her; Roye also strikes ordinary foes lightly),
-//   C.scene(async fn) (cutscene on, fn, camera back, cutscene off), C.shot(look, dx, dy, dz, k), C.reach(pt, r, objective),
+//   C.scene(async fn) (cutscene on, fn, camera back, cutscene off), C.shot(look, dx, dy, dz, k) (Roy 05.12: taken from the side the
+//   camera already is on: the offset's length and height, turned to the camera's bearing on `look`), C.reach(pt, r, objective),
 //   C.use(pt, label, objective) (an interact she must use), C.side(id, {at, label, run}) (an optional errand, saved once done),
 //   C.fight(spawns) (a story fight, flow.js), C.boss({...}) (the boss loop: retries, reset, yield), C.flag(k, v) (campaign flags),
 //   C.card(sub) (the chapter card).
@@ -101,7 +102,20 @@ export async function runChapter(story, S0, g, n) {
   C.beat = async (k, fn) => { if (done(k)) return false; await fn(); story.done.add(k); g.autosave(); return true; };
   C.checkpoint = (name) => { g.realmCheckpoint = PT[name] || PT.start; g.flags['cf_cp' + n] = name; };
   C.card = (sub) => S0.card(ACT2, sub || L(`פרק ${n}: ${mod.title.he}`, `Chapter ${n}: ${mod.title.en}`));
-  C.shot = (look, dx = 5, dy = 4, dz = 7, k = 1.5) => S0.camTo(V3(look.x + dx, st.realm.ground(look.x, look.z) + dy, look.z + dz), V3(look.x, st.realm.ground(look.x, look.z) + (look.y ?? 1.5), look.z), k);
+  // Roy 05.12 ("in dialogues the camera jumps from one side to the other to set itself; take the dialogue from the side the
+  // character comes from, so it only has to centre them"): the shot's offset (dx, dz) was fixed to the world, so a talk she
+  // walked up to from the other side swung the camera half round her. Now the same length and height, turned to the bearing
+  // the camera already has on the spot (then a little either way, then the written side, if something solid is in the way)
+  C.shot = (look, dx = 5, dy = 4, dz = 7, k = 1.5) => {
+    const gy = st.realm.ground(look.x, look.z), at = V3(look.x, gy + (look.y ?? 1.5), look.z), h = Math.hypot(dx, dz);
+    const cp = g.cam.mode === 'manual' ? g.cam.tPos : g.R?.camera?.position, a0 = cp ? Math.atan2(cp.x - look.x, cp.z - look.z) : Math.atan2(dx, dz);
+    const rigs = [g.player?.rig, ...Object.values(g.speakers || {}).filter((r) => r?.root?.parent && r.root.position.distanceTo(at) < 8)].filter(Boolean);
+    const put = (a) => V3(look.x + Math.sin(a) * h, gy + dy, look.z + Math.cos(a) * h);
+    const open = (q) => st.realm.ground(q.x, q.z) < q.y - 1 && (!g.shotClear || g.shotClear(rigs, q) === Infinity);
+    let pos = null;
+    if (cp && h > .5) for (const da of [0, .35, -.35, .7, -.7]) { const q = put(a0 + da); if (open(q)) { pos = q; break; } }
+    return S0.camTo(pos || V3(look.x + dx, gy + dy, look.z + dz), at, k);
+  };
   C.scene = async (fn) => { S0.objective(null); S0.setCutscene(true); try { await fn(); } finally { S0.camFollow(3); S0.setCutscene(false); if (obj && here()) S0.objective(obj); } };
   C.reach = async (pt, r = 3, objective) => { if (objective) S.objective(objective); await S.reach(pt, r); if (objective) S.objective(null); };
   C.use = async (pt, label, objective, r = 2.6) => { if (objective) S.objective(objective); mark = g.markTarget = pt; await S.interact(pt, label, r, 1.6); mark = g.markTarget = null; if (objective) S.objective(null); };

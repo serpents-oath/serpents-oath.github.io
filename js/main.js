@@ -2005,15 +2005,19 @@ function dialogPartner(p) {
 }
 function endDialogCam() { if (DC.on) { DC.on = false; DC.endT = g.time; DC.spk = null; } return null; }
 const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const TALK_OFF = .5; // (Roy 05.12: radians, ~29 degrees: the least a talk shot stands off the line through the two)
 function frameTalk(p, other) { // where the camera stands for this conversation (decided once)
   other.root.getWorldPosition(dcB); dcA.set(p.pos.x, p.pos.y, p.pos.z);
   const d = Math.max(.6, Math.hypot(dcB.x - dcA.x, dcB.z - dcA.z)), ux = (dcB.x - dcA.x) / d, uz = (dcB.z - dcA.z) / d;
   const mx = (dcA.x + dcB.x) / 2, mz = (dcA.z + dcB.z) / 2, my = Math.max(dcA.y, dcB.y);
   DC.mid.set(mx, my, mz);
-  // square-on to the pair, on the camera's side; then turned back toward where the camera is by up to 35 degrees past that
-  const cp = R.camera.position, a0 = Math.atan2(cp.x - mx, cp.z - mz);
-  let aP = Math.atan2(-uz, ux); if (Math.cos(wrapA(a0 - aP)) < 0) aP += Math.PI;
-  const lim = .61, aT = aP + Math.max(-lim, Math.min(lim, wrapA(a0 - aP)));
+  // Roy 05.12 ("the camera jumps from one side to the other to set itself; take the dialogue from the side the character comes
+  // from, so it only has to centre them"): the shot keeps the bearing the camera already has on the pair, turned only as far as
+  // keeps the one nearer the camera from covering the other (TALK_OFF off the line through them). It used to come square-on to
+  // the pair and turn back toward the camera by at most 35 degrees: walking straight up to someone, a swing of 55 degrees round them
+  const cp = R.camera.position, a0 = Math.atan2(cp.x - mx, cp.z - mz), aX = Math.atan2(ux, uz), rel = wrapA(a0 - aX), side = Math.abs(rel) < Math.PI / 2;
+  const offL = side ? Math.abs(rel) : Math.PI - Math.abs(rel), sg = rel < 0 ? -1 : 1;
+  const aT = offL >= TALK_OFF ? a0 : aX + sg * (side ? TALK_OFF : Math.PI - TALK_OFF);
   const back = 7 + d * .55, hgt = 4.6 + d * .2, dist = Math.hypot(back, hgt - .95), e0 = Math.atan2(hgt - .95, back);
   // clear of anything solid between them and the camera (a roof, an awning, a wall): the nearest turn that sees both, then
   // the same from higher up (looking down over it), then further round, then in closer; never from under a roof (Corinth's
