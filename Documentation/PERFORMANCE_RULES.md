@@ -134,5 +134,10 @@ upload burst or synchronous readback during play).
 - **Never read GL state in a frame** (`gl.getParameter`, `readPixels`, `getError`): in Chrome each read waits for the GPU
   to finish all work sent before. three's texture `updateRanges` does such reads at every upload: upload rows yourself
   (WebGL2 `texSubImage2D` with a source offset) and before the frame, not while it is drawn.
+- **Smooth F3 frame times do not mean smooth frames on screen once the GPU is the bottleneck** (gpuq, Roy 06.12). With V-Sync
+  off and no limit the main thread can run frames ahead of the GPU; they queue (Chromium + driver) and show late and unevenly.
+  F3 now shows `queue` (frames unfinished on the GPU at a frame's start) and `gpu lag`; Ctrl+Shift+F8 toggles a limit of one
+  frame in flight (`js/gpuq.js`, off by default until measured on Roy's PC). Headless, Chromium reports fences ~10-20 ms late,
+  so judge the limit only on a real GPU.
 - **The development machine understates draw costs:** SwiftShader does a draw's work in its GPU process. Roy's PC pays
   ~35-45 µs of main-thread render submit per draw. Judge draw savings by the draw count, not by the CPU ms measured here.

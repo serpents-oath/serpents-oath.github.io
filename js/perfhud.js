@@ -17,6 +17,7 @@ import { LANG } from './i18n.js';
 import { pref } from './prefs.js';
 import { chromiumVsync, screenHeld, vsyncWord } from './vsync.js'; // vsync169: Chromium's V-Sync, or the game's own (launcher 1.7.7+)
 import { PING } from './netping.js'; // Roy 07.11: the PING next to the FPS (online play; measured by js/online/realtime.js)
+import { gpuqStats, gpuqMode, gpuqToggle } from './gpuq.js'; // Roy 06.12 (stutter): frames still on the GPU when a frame starts
 
 const KEY = 'so_perfhud';
 const X = (he, en, es) => ({ he, en, es });
@@ -144,6 +145,7 @@ function hzNow() {
 export function installPerfHud(game) {
   g = game;
   addEventListener('keydown', (e) => {
+    if (e.code === 'F8' && e.ctrlKey && e.shiftKey && !e.altKey && !e.repeat) { e.preventDefault(); gpuqToggle(); if (on) draw(lastSnap = snapshot(performance.now())); return; } // gpuq (Roy 06.12): the GPU queue limit on/off
     if (e.code !== 'F3' || e.repeat) return;
     e.preventDefault();
     if (e.shiftKey) { if (on) copyLine(); return; }
@@ -239,6 +241,7 @@ function snapshot(now) {
     fps: n > 1 ? 1000 / ft : 0, ft, low, worst, cpu, shadedMP: (view + sh) / 1e6, viewX: scr ? view / scr : 0, shadowMP: sh / 1e6, pass, rnd, upd: Math.max(0, cpu - rnd), gpu, gpuOk: !!tq, hz, hzSrc: src, measHz: chromiumVsync() ? measHz : null, screenHz, cap, vsync: vsyncOn(), vsyncW: vsyncWord(),
     calls, tris, geo: info?.memory.geometries ?? 0, tex: info?.memory.textures ?? 0, prog: info?.programs?.length ?? 0, ...slow,
     gpuName: gpuName || gpuInfo(''), paused: !!g.paused, state: g.state, t: now,
+    gq: gpuqStats(), gqMode: gpuqMode(), // (gpuq.js: queue = frames the GPU had not finished at a frame's start, held = frames that waited for it)
     ping: PING.ms, pingP95: PING.p95, // (null in the campaign and while offline: nothing shown)
   };
   s.v = verdict(s);
@@ -254,11 +257,14 @@ const gpuText = (G) => `${G.name}${G.api ? ` · ${G.angle ? 'ANGLE ' : ''}${G.ap
 // Roy 07.11: the ping, in the line and the panel, only when there is one (online play, connected)
 // perf145: what the GPU shades a frame (megapixels), the view's passes against the screen's pixels, the shadow map's share
 const shadeText = (s) => `shaded ${s.shadedMP.toFixed(2)} MP, view ${s.viewX.toFixed(2)}x, shadow ${s.shadowMP.toFixed(2)} MP, pass ${s.pass.toFixed(1)}`;
+// gpuq (Roy 06.12): how deep the GPU queue runs (mean frames unfinished at a frame's start), how many frames waited for it, and
+// how long a frame took from its last draw to the GPU being done (an upper bound: seen at the next frame's start)
+const gqText = (s) => (!s.gq ? `queue n/a (limit ${s.gqMode === 'hold' ? 'on' : 'off'})` : `queue ${s.gq.queue.toFixed(2)}, gpu lag ${s.gq.lat == null ? 'n/a' : s.gq.lat.toFixed(1) + ' ms'}, limit ${s.gqMode === 'hold' ? `on, held ${Math.round(s.gq.held * 100)}%${s.gq.held ? ` ${s.gq.heldMs.toFixed(1)} ms` : ''}` : 'off'}`);
 const pingLine = (s) => (s.ping == null ? '' : `ping ${s.ping} ms (p95 ${s.pingP95}) | `);
 // one line for a bug report (Copy, Shift+F3), English whatever the language (the reader is the developer)
 export function perfLine(s = lastSnap || (g && snapshot(performance.now()))) {
   if (!s) return '';
-  return `SO perf: ${fpsT(s.fps)} fps | ${pingLine(s)}ft ${f1(s.ft)} ms, 1% ${f1(s.low)} | worst ${f1(s.worst)} | ${hzText(s)} | vsync ${s.vsyncW || (s.vsync ? 'on' : 'OFF')} | cap ${s.cap || 'off'} | CPU ${f1(s.cpu)} (update ${f1(s.upd)}, render ${f1(s.rnd)}) | GPU ${s.gpuOk ? f1(s.gpu) : 'n/a'} | ${VWORD[s.v]}` +
+  return `SO perf: ${fpsT(s.fps)} fps | ${pingLine(s)}ft ${f1(s.ft)} ms, 1% ${f1(s.low)} | worst ${f1(s.worst)} | ${hzText(s)} | vsync ${s.vsyncW || (s.vsync ? 'on' : 'OFF')} | cap ${s.cap || 'off'} | CPU ${f1(s.cpu)} (update ${f1(s.upd)}, render ${f1(s.rnd)}) | GPU ${s.gpuOk ? f1(s.gpu) : 'n/a'} | ${VWORD[s.v]} | ${gqText(s)}` +
     ` | draws ${s.calls}, tris ${kfmt(s.tris)}, meshes ${s.meshes}, geo ${s.geo}, tex ${s.tex}, prog ${s.prog} | mobs ${s.mobs}${s.players ? ', players ' + s.players : ''}` +
     ` | grid ${s.grid}, ${s.quality} | screen ${s.screen} | ${shadeText(s)}${s.paused ? ' | paused' : ''} | ${gpuText(s.gpuName)} | ${glDiag()} | ${navigator.userAgent.match(/(Electron|Chrome|Firefox|Version)\/[\d.]+/g)?.join(' ') || ''}`;
 }
@@ -343,7 +349,7 @@ function draw(s) {
   $('ft').innerHTML = `<i>frame</i> ${f1(s.ft)} ms <i>1% low</i> ${f1(s.low)} <i>worst</i> ${f1(s.worst)}`;
   $('hz').innerHTML = `<i>refresh</i> ${hzText(s)} <i>vsync</i> ${s.vsyncW || (s.vsync ? 'on' : 'OFF')} <i>cap</i> ${s.cap || 'off'}`;
   $('cpu').innerHTML = `<i>CPU</i> ${f1(s.cpu)} <i>update</i> ${f1(s.upd)} <i>render</i> ${f1(s.rnd)}`;
-  $('gpu').innerHTML = `<i>GPU</i> ${s.gpuOk ? (s.gpu == null ? '…' : f1(s.gpu) + ' ms') : 'n/a'}${s.screen ? ` <i>screen</i> ${s.screen}` : ''}`;
+  $('gpu').innerHTML = `<i>GPU</i> ${s.gpuOk ? (s.gpu == null ? '…' : f1(s.gpu) + ' ms') : 'n/a'}${s.screen ? ` <i>screen</i> ${s.screen}` : ''}${s.gq ? ` <i>queue</i> ${s.gq.queue.toFixed(1)}${s.gqMode === 'hold' ? ' <i>limit</i>' : ''}` : ''}`;
   $('dc').innerHTML = `<i>draws</i> ${s.calls} <i>tris</i> ${kfmt(s.tris)} <i>meshes</i> ${s.meshes}`;
   $('mem').innerHTML = `<i>geo</i> ${s.geo} <i>tex</i> ${s.tex} <i>prog</i> ${s.prog}`;
   $('ents').innerHTML = `<i>mobs</i> ${s.mobs}${s.players ? ` <i>players</i> ${s.players}` : ''}`;
