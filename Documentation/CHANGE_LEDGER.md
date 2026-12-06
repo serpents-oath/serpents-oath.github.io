@@ -22,7 +22,13 @@ what changed, why, verification. Keep entries to a few lines; details belong in 
   card then a place, drag to the bar (here or the HUD), attunement, safe-moment rule. Ids kept (`#dpwin`, `.dps` x20, `.dpo`).
 - **Not changed (text that still says temples teach skills, left for Roy):** the temple door label "The temple (skills)" and the acolyte's line
   "The priest is inside, if you need skills" (`poi.js`), the temple shop title "The temple: skills and draughts" (`shops.js`), all shared with online.
-- **Verified:** see the commit; shots `/mnt/project-files/serpents-oath/shots-0612/` first-skill-he, k-window-he, k-online-compare.
+- **Verified:** divine_paths 58/0 (start pick due / validate / old saves, gate 1 three AOE of three elements, gate 2 mixed, the start ->
+  chapter 5 schedule), camp_nolevels 15/0, sidequests 43/0, quest_parallel 26/0, questmap 10/0, questmarks 41/0, playtest1 45/1 (the satchel
+  preview, failing on master too, which also fails its 2 Charge-at-the-temple checks); as on master: quest_exp 43/2, quest_ui 66/1, hudbar 26/1
+  (save/load: on both trees the HUD level drops 12 -> 5 about 3 s after Continue, hiding the fold arrow; master passed by timing). New, from the
+  extra start-pick card (balance, not changed): `CHECK=1 camp_ttk2` 196/1, Kampe HERO 4.94 min (< 5; master 5.02, the model now counts the start
+  pick), camp_stamina 48/1, L10 "typical" skill is now CP-043 (14 st, burst 4.7 s < 6; master 49/0). Shots `/mnt/project-files/serpents-oath/
+  shots-0612/` first-skill-he, k-window-he, k-online-compare.
 ## 2026-12-06 — Black dress, auto-equip at the start, Space stays the roll, Charge later (Roy 06.12; branch `autoequip`; CAMPAIGN ONLY except as noted)
 - **Black dress left her naked:** `shops.js tutApply` ran `setOutfit(rig,'war')`, which ends in `setDress(rig, rig.dressKind)`; her empty body slot had left
   `dressKind` 'bare', so the battle dress was hidden again (11 of 73 parts visible, bare body + loincloth) and, unarmed, nothing put it back
