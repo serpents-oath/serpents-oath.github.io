@@ -3,6 +3,26 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-12-06 — First skill at the start, no temple; K window in the online window's look (Roy 06.12; branch `firstskill`; CAMPAIGN ONLY)
+- **Asked (Roy 06.12):** "No need to go through the temple to buy a skill: the first skill comes before the first chapter, or right from the
+  start"; "K should open our skills, and that window should look in the game's design language, very like the ONLINE skills window."
+- **First skill:** the campaign morning (`story.js morning`) no longer lists the temple: `tutStart(g, g.divine ? null : STARTER(), ...)`, so the
+  list is sword, shield, dress (purse 340, was 540), the priest wears no "!" and says no "Your first skill: Thrust" line. Removed for the campaign:
+  the list item "a skill" in the objective "Buy in town: ...", the temple's 200-drachma Charge offer, and the end tip's "and skills" ("Towns sell
+  better weapons, gear and skills" -> "Towns sell better weapons and gear"). Charge (CP-001) was already hers and on the bar from a new game
+  (`state.js fresh`); now its card shows once at the end of the morning, before chapter 1 (`runtime.js firstSkill`: the draft window with one marked
+  card, "Your first skill" / "Take the skill", then the quiet "Joins your skills" card); saved as `record.divine.intro`. Old saves: nothing granted
+  again (the starter is never added twice); a save already past the morning never sees the card. Online's prologue (dev start) is unchanged.
+- **K window:** K already opened the Divine Paths window (`main.js openSkillsWin -> draft.js togglePaths`). Restyled after the online skills window
+  (`style.css #skillwin`, uilang `--gw-*` tokens; scoped CSS in `draft.js`, no online code loaded): plum plate + gold hairline, gold title, head line
+  (collection count, K chip, attunement chips, round close), the loadout as dark rounded cells with gold key chips (mobility + 2 rows of 10),
+  a tab rail (All + roles with counts), the collection as element-ringed tiles on a dark well (key chip when on the bar), the chosen card's sheet
+  beside it (role / element chips, where it sits and whether its passive works, Active, Passive, numbers, source, key). Same functions: pick a
+  card then a place, drag to the bar (here or the HUD), attunement, mobility slot, safe-moment rule. Ids kept (`#dpwin`, `.dps` x21, `.dpo`).
+- **Not changed (text that still says temples teach skills, left for Roy):** the temple door label "The temple (skills)" and the acolyte's line
+  "The priest is inside, if you need skills" (`poi.js`), the temple shop title "The temple: skills and draughts" (`shops.js`), all shared with online.
+- **Verified:** see the commit; shots `/mnt/project-files/serpents-oath/shots-0612/` first-skill-he, k-window-he, k-online-compare.
+
 ## 2026-12-06 — G2 corner smoothing (Roy 06.12; branch `g2corners`; campaign and online)
 - Every existing rounded-rectangle corner in the UI (windows, panels, buttons, cards, tooltips, slots, HUD) gets a gentle continuous-curvature
   profile: one block at the end of `style.css`, `* { corner-shape: superellipse(1.3) }` (Chromium 139+, so also the launcher's Electron 43; an

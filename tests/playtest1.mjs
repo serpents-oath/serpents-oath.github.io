@@ -3,7 +3,9 @@
 //   2. no square of light round her: what her rig adds to the frame is her own silhouette, nothing wider (home clothes and armed)
 //   3. a new journey's V owns no weapon (nothing in the hand slot or the satchel, no fighting) until the morning's sword; the
 //      dev start with a later chapter keeps its spear
-//   4. Charge is learnt and on the bar from the start (the temple is off the morning's list), and castable once she is armed
+//   4. Charge is learnt and on the bar from the start (the temple is off the morning's list), and castable once she is armed.
+//      Campaign (Roy 06.12, Divine Paths): Charge (CP-001) is hers and on the bar from the start, the temple is off the list, and its card
+//      (the draft window, one card) shows once when the list is done, before chapter 1; online's prologue keeps Charge at the temple
 //   5. Settings > Display: "Unlimited" or a limit of her own (30-360, slider and number field), stored (so_prefs) and used by the
 //      main loop's gate; the V-Sync note (browser / launcher, on / off); he, en, es; the same layout in every language
 //   6. no square of light round the artificer (online's crafter) beside Elaia's weaponsmith: every flame on a villager keeps
@@ -74,8 +76,8 @@ await section('campaign', async () => {
   ok('3. a new journey: no weapon (bare), nothing in the hand slot or the satchel', h.bare && h.weapons.length === 0 && h.equipped === null && h.invWeapons.length === 0, h);
   ok('3. her save keeps it: bare, no weapons', h.saved.bare === true && h.saved.weapons.length === 0, { bare: h.saved.bare, weapons: h.saved.weapons });
   ok('3. no fighting before the sword (rig unarmed: no swing, no guard, no skill)', h.unarmed);
-  ok('4. Charge is not hers yet: bought in the temple, as ever (Roy 05.11)', !h.skills.includes('charge'), { skills: h.skills, slots: h.slots });
-  ok('4. the morning list: sword and shield (weaponsmith), dress (clothier), Charge (the temple)', ['sword','shield','dress','charge'].every((k) => h.want.includes(k)), { want: h.want, purse: h.purse });
+  ok('4. campaign: Charge (CP-001) is hers and on the bar from the start (Roy 06.12)', h.skills.includes('CP-001') && h.slots[0] === 'CP-001', { skills: h.skills, slots: h.slots });
+  ok('4. campaign: the morning list is sword, shield, dress; no skill from the temple (Roy 06.12)', ['sword','shield','dress'].every((k) => h.want.includes(k)) && !h.want.includes('charge') && h.purse === 340, { want: h.want, purse: h.purse });
   const f0 = await heroFootprint(page);
   ok('2. home clothes: what she adds to the frame is her own silhouette (no square of light round her)', f0.w > 8 && f0.w < 60 && f0.h < 110 && f0.fill > .25, f0);
 
@@ -98,12 +100,16 @@ await section('campaign', async () => {
   ok('3. the sword is her first weapon: in her hand, in the hand slot', !h.bare && h.weapon === 'set_hunt_sword1' && h.weapons.join() === 'set_hunt_sword1' && h.equipped === 'set_hunt_sword1', { bare: h.bare, w: h.weapon, ws: h.weapons });
   ok('1. the dress stays on', h.body === 'battle_dress');
   ok('3. the shield bought', await buy(page, 'shield'));
-  ok('4. Charge bought in the temple', await buy(page, 'charge'));
-  h = await hero(page);
-  ok('4. Charge learnt and on the bar once bought', h.skills.includes('charge'), { skills: h.skills, slots: h.slots });
   await page.waitForFunction(() => __g.flags.tutShop.done, null, { timeout: 300000 });
+  await page.waitForSelector('#dpdraft .dpcard', { timeout: 300000 });
+  const card = await page.evaluate(() => ({ n: document.querySelectorAll('#dpdraft .dpcard').length, id: document.querySelector('#dpdraft .dpcard')?.dataset.id, ready: !document.querySelector('#dpdraft .go').disabled, intro: __g.divine.state.intro }));
+  ok('4. campaign: the first skill\'s card shows once the list is done (one card, Charge, ready to take)', card.n === 1 && card.id === 'CP-001' && card.ready && !card.intro, card);
+  await page.evaluate(() => document.querySelector('#dpdraft .go').click());
+  await page.waitForFunction(() => !document.querySelector('#dpdraft'), null, { timeout: 60000 });
+  const after = await page.evaluate(() => ({ intro: __g.divine.state.intro, owned: __g.divine.state.owned.slice(), paused: __g.paused }));
+  ok('4. campaign: taken once (saved), nothing granted twice, the game runs on', after.intro === true && after.owned.join() === 'CP-001' && !after.paused, after);
   await page.evaluate(() => { __g.godmode = true; __g.townPeace = false; }); await frames(page, 2);
-  const cast = await page.evaluate(() => { const g = __g, p = g.player; g.hero.mp = g.hero.maxMp; p.rig.unarmed = false; const T = g.townAt; g.townAt = () => null; g.townPeace = false; const r = g.castSkillId('charge'); g.townAt = T; return { r: !!r, armed: !p.rig.unarmed }; });
+  const cast = await page.evaluate(() => { const g = __g, p = g.player; g.hero.mp = g.hero.maxMp; p.rig.unarmed = false; const T = g.townAt; g.townAt = () => null; g.townPeace = false; const r = g.castSkillId('CP-001'); g.townAt = T; return { r: !!r, armed: !p.rig.unarmed }; });
   ok('4. Charge casts once she is armed', cast.r, cast);
   const f1 = await heroFootprint(page);
   ok('2. armed and dressed: still only her silhouette', f1.w > 8 && f1.w < 70 && f1.h < 120 && f1.fill > .2, f1);

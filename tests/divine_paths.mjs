@@ -94,6 +94,9 @@ ok('picker: the same seed, the same offers (deterministic)', JSON.stringify(P.of
   ok('a v1 loadout moves in: 5 active places -> cells 0-4, the potion -> cell 6, 4 passive sockets -> cells 7-10', v1.load.bar[0] === 'CP-001' && v1.load.bar[2] === 'CP-002' && v1.load.bar[6] === 'a:potion0' && v1.load.bar[7] === 'CP-003' && v1.load.bar[9] === 'CP-004' && !('act' in v1.load));
   const bad2 = ST.validate({ owned: ['CP-001', 'SKL-005', 'whirl', 'CP-004'], load: { act: ['CP-004', 'CP-004', 'whirl'], mob: 'CP-004', pas: [] }, gates: { 2: { ids: ['x'] } } });
   ok('a stored state is repaired (unknown ids dropped, places unique, mob only a mobility card)', bad2.owned.join() === 'CP-001,CP-004' && bad2.load.bar.filter((v) => /^CP-/.test(v || '')).join() === 'CP-004' && bad2.load.mob === null && !bad2.gates[2]); }
+{ // Roy 06.12: the first skill at the start (no temple): a new game owns Charge on the bar's first cell; its card is shown once (intro)
+  const F = ST.fresh('s'), V0 = ST.validate({ ...F, intro: undefined }), V1 = ST.validate({ ...F, intro: true });
+  ok('first skill: a new game owns Charge, on the bar, its card not yet shown; intro survives a save, an old save reads as not shown', F.owned.join() === 'CP-001' && F.load.bar[0] === 'CP-001' && F.intro === false && V0.intro === false && V1.intro === true && V1.owned.join() === 'CP-001'); }
 { const L7 = ST.migrateLegacy('old', ST.chaptersDone({ ch: 'ch8', done: [] }));
   ok('legacy save in chapter 8 (7 done): Charge + the rewards of chapters 1-7, exactly once', L7.owned.join() === ['CP-001', ...Array.from({ length: 7 }, (_, i) => 'CP-' + String(i + 2).padStart(3, '0'))].join() && Object.keys(L7.rewards).length === 7 && !ST.grantReward(L7, 3));
   ok('legacy: the missed picks wait, oldest first (gates 2..8)', ST.pendingGates(L7, 7).join() === '2,3,4,5,6,7,8');

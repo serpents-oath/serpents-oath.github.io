@@ -22,6 +22,11 @@ sha256 `bb6a8945a8169f80…` = `js/divine/cpdata.js SPEC_SHA`). The online skill
 - **Skills window**: `ui.openSkills` showed branch tabs incl. the Path of Ascent (96 catalog skills, `skillcat.js`) = the "section of
   ~96 at the end". In the campaign K now opens the Divine Paths window (`js/divine/draft.js openPaths`); the old window is online only.
 - **Shops**: temples sold `campv4data.js LESSONS`, wandering traders one skill (`shops.js`). Campaign now sells none.
+- **First skill (Roy 06.12):** no temple. The morning's shopping list (`story.js morning`, `shops.js tutStart`) has no skill in the campaign; Charge
+  (CP-001) is hers and on the bar from a new game, and its card (the draft window, one marked card) shows once at the end of the morning, before
+  chapter 1 (`runtime.js firstSkill`, saved as `divine.intro`). Online's prologue keeps Charge at the temple.
+- **K window (Roy 06.12):** the Divine Paths window in the online skills window's look (scoped CSS in `draft.js`, the `--gw-*` tokens): head line,
+  loadout cells (mobility + 2 x 10), tab rail by role, collection tiles, the chosen card's sheet. Functions as before.
 
 ## 2. The system (stages 2-3)
 Files: `js/divine/cpdata.js` (generated from the JSON + Hebrew), `registry.js` (ids, names, REWARDS binding), `picker.js` (offers),

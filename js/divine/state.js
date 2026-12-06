@@ -3,7 +3,8 @@
 //   { v, seed, owned: [CP ids in the order she got them], rewards: {ch: id} (one receipt per completed chapter), gates: {gate: {tx, ids,
 //     pick, log}} (the persisted offer: written and saved BEFORE the cards are shown; a reload shows the same three), exp: {id: times
 //     shown}, last: [previous offer], aff: null|'light'|'dark' (locked by the first drafted overlay), att: base element (attunement),
-//     load: { bar: [20], mob: id|null (null: the plain roll) }, legacy: {from, ch} | null }
+//     load: { bar: [20], mob: id|null (null: the plain roll) }, legacy: {from, ch} | null, intro: true once the first skill's card was
+//     shown (Roy 06.12: the first skill comes at the start, no temple; a card shows it once, runtime.js firstSkill) }
 // Loadout (Roy 06.12, later: "make up to 10 slots, and an arrow that opens 10 more ... no need to limit"; replaces spec 2.1's 5 active
 // + 4 passive places, v1): the campaign's skill bar IS the loadout: 20 cells (0-9 the HUD's bar, 10-19 the bar the arrow opens), each a
 // skill id (a CP card, or RISE), an item 'i:<item id>', an action 'a:<action id>' ('a:potion0': the health potion key, its draught as
@@ -20,7 +21,7 @@ export const VERSION = 2;
 export const CELLS = 20, ROW = 10, POTION_CELL = 6;
 const freshBar = () => { const b = Array(CELLS).fill(null); b[0] = STARTER; b[POTION_CELL] = 'a:potion0'; return b; };
 export const fresh = (seed) => ({ v: VERSION, seed: String(seed), owned: [STARTER], rewards: {}, gates: {}, exp: {}, last: [], aff: null, att: null,
-  load: { bar: freshBar(), mob: null }, legacy: null });
+  load: { bar: freshBar(), mob: null }, legacy: null, intro: false });
 const isThing = (v) => typeof v === 'string' && /^[ia]:[\w.-]{1,64}$/.test(v); // an item or an action on the bar
 const isOtherSkill = (v) => typeof v === 'string' && !isCP(v) && !isThing(v) && /^[\w-]{1,48}$/.test(v); // (RISE: runtime.js checks she owns it)
 
@@ -42,7 +43,7 @@ export function validate(D) {
   }
   const gates = {}; for (const [k, x] of Object.entries(D.gates || {})) if (Array.isArray(x?.ids) && x.ids.length === 3 && x.ids.every(isCP)) gates[k] = { tx: x.tx, ids: x.ids.slice(), pick: x.ids.includes(x.pick) ? x.pick : null, log: x.log || [] };
   return { v: VERSION, seed: String(D.seed ?? 'x'), owned, rewards: { ...(D.rewards || {}) }, gates, exp: { ...(D.exp || {}) }, last: (D.last || []).filter(isCP),
-    aff: OVERLAY.includes(D.aff) ? D.aff : null, att: BASE.includes(D.att) ? D.att : null, load: { bar, mob }, legacy: D.legacy || null };
+    aff: OVERLAY.includes(D.aff) ? D.aff : null, att: BASE.includes(D.att) ? D.att : null, load: { bar, mob }, legacy: D.legacy || null, intro: !!D.intro };
 }
 
 const own = (D, id) => { if (!D.owned.includes(id)) D.owned.push(id); };

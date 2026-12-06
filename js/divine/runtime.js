@@ -24,6 +24,7 @@
 //              skill or uses its thing (thingAt). A save's old quick slots (quickbar.js g.flags.quick) move into free cells (adoptQuick)
 //   ROLL       the mobility slot replaces the roll on the roll's key (main.js dodge hook): the same i-frames (0.36 s), the moves stop
 //              at walls, water and edges (Player.moveBy), never in a cutscene; until the first drafted mobility, the plain roll
+//   FIRST      Roy 06.12: the first skill at the start, no temple (story.js morning -> firstSkill: its card once, D.intro)
 //   CHAPTERS   story.js run: after each chapter, its reward (once), then the next gate's pick before the story goes on (draft.js);
 //              a legacy save's missed picks wait for the next safe moment (no fight, no scene, not dead), oldest first. Roy 06.12: the
 //              pick is mandatory (the window has no Later; the null paths below stay as guards), and the reward and "joins your
@@ -519,6 +520,19 @@ function watch() {
   if (!pend.length) return;
   present(pend[0]).then((r) => { if (!r) retryAt = now() + 20; });
 }
+// Roy 06.12 ("no need to go through the temple to buy a skill: the first skill comes before the first chapter starts, or right from
+// the start"): story.js morning, once she is armed and ready, before chapter 1: the first skill (the starter, Charge, hers and on the
+// bar from the new game on: state.js fresh) shown on a card in the draft window, then the quiet "joins your skills" card. Once per
+// save (D.intro); a save that is past the start never sees it and nothing is granted twice (the starter is already hers)
+async function firstSkill() {
+  if (!D || D.intro) return null;
+  if (!D.owned.includes(STARTER)) D.owned.unshift(STARTER);
+  const ui = await import('./draft.js');
+  const id = await ui.showDraft(G, D, 1, { ids: [STARTER] }, { sub: ui.TXT.first, confirm: ui.TXT.take, marked: true });
+  D.intro = true; save(); syncHero();
+  try { G.ui?.itemGet?.({ name: BY.get(id).n, icon: ICON(id), rarity: 'epic', id, sub: L('נוסף לכישורים שלך', 'Joins your skills'), ms: 4500 }); } catch { /* the skills window shows it */ }
+  return id;
+}
 // story.js run(): chapter n is over. Its reward, then every pick due, before the story goes on (the gate cannot be passed unpicked)
 async function chapterDone(n) {
   if (!D || n < 1) return;
@@ -583,7 +597,7 @@ export async function installDivine(g, sv = {}) {
     if (qs.get('dpui') !== '1') for (const gt of ST.pendingGates(D, ST.chaptersDone(sv.story))) { try { const x = ST.openGate(D, gt); ST.confirmPick(D, gt, x.ids[0]); } catch (e) { console.warn('divine dev pick', e); break; } }
   }
   g.divine = {
-    get state() { return D; }, BY, isCP, safe: () => safe(g), chapterDone, dodge, syncHero: () => syncHero(g), clearAll, bossEcho,
+    get state() { return D; }, BY, isCP, safe: () => safe(g), chapterDone, firstSkill, dodge, syncHero: () => syncHero(g), clearAll, bossEcho,
     record: () => JSON.parse(JSON.stringify(D)),
     // a card joining or leaving the bar (its passive turning on or off) waits for a safe moment; a move along the bar, an item or an action does not
     equip: (id, kind, i) => {
