@@ -32,8 +32,8 @@ Hooks: `main.js` (install, saveRecord, dodge, K window), `story.js run` (chapter
 
 - Loadout: 5 active (keys Q E R X Z = hero slots 0 1 2 4 5) + mobility (roll key) + 4 passive sockets; a passive works only in one of
   the ten places. Changes only at a safe moment (no fight, no scene, alive).
-- Stamina per skill (`cpdata.js sta`): 6 + 2.2 x coef + .35 x cd; buffs 10 + .3 x cd; ultimates 40 + cd/20; each + its element's weight (wind -1, water/neutral 0, fire/light +1,
-  lightning/dark +2, earth +3: Roy 03.12 "every skill a somewhat different amount"; 14 distinct costs 11-26, ultimates 44-45). Cooldowns as the spec.
+- Stamina per skill (`cpdata.js sta`): 3 + 2 x coef + .3 x cd; buffs 8 + .3 x cd; ultimates 40 + cd/20; each + its element's weight (wind -1, water/neutral 0, fire/light +1,
+  lightning/dark +2, earth +3: Roy 03.12 "every skill a somewhat different amount"; 14 distinct costs 7-21 (on campsta.js's scale: a typical early skill ~10 of a 120 pool), ultimates 44-45). Cooldowns as the spec.
 - Marks 6 s (one base + one overlay), reactions +12% with a shared 6 s per-target ICD, bonus groups max-per-group, +35% cap.
 - Picker: hard rules + bounded feasibility lookahead (6 adversaries, memoised); throws DesignBug rather than break a hard rule.
 - Legacy saves: Charge + the reward of each completed chapter; missed picks one at a time at the next safe moment.
@@ -67,12 +67,15 @@ q_gaia 2500 + 5 · q_void 3000 + 6 relics.
 ## 6. Balance (stage 5; `CHECK=1 tests/camp_ttk2.mjs`, HERO, the stated fight model)
 Model: Charge + the rewards of the chapters before the boss + the picks of gates 2..ch (first card, fixed seed); the mobility card and
 the 5 damaging actives with the best damage a stamina; buffs, utility, passives, marks and reactions not counted (the safe side).
-The CP skills deal 13-27% of a boss fight (the v4 skills more), so BOSS_K came down to keep the lengths:
-| Boss | BOSS_K was -> now | HERO min | MORTAL / DEMIGOD / TITAN min |
-|---|---|---:|---|
-| ch3 Kampe | 7.29 -> 5.35 | 5.04 | 3.13 / 5.5 / 6.1 |
-| ch4 Echo | 9.47 -> 6.74 | 5.44 | 3.35 / 5.94 / 6.61 |
-| ch5-ch11 | 8.58..9.64 -> 6.1, 5.52, 5.84, 5.61, 6.69, 6.61, 6.53 | 5.95 .. 7.43 | |
-| ch12-ch19 | 11..16.19 -> 6.23, 6.26, 5.68, 10.62, 8.95, 10.3, 8.45, 8.49 | 7.68 .. 9.48 | |
-| ch20 Zeus | 24.28 -> 13.38 | 19.84 | 12.59 / 21.6 / 23.83 |
-Regular monsters unchanged (5.7-6.7 blows, HERO). Online hash = master.
+The CP skills deal 17-32% of a boss fight (the v4 skills more), so BOSS_K came down to keep the lengths (was -> now):
+kampe 7.29 -> 5.62, isleEcho 9.47 -> 7.08, c5 8.58 -> 6.41, c6 7.83 -> 5.82, c7 8.37 -> 6.19, c8 8.06 -> 5.95, c9 9.74 -> 7.1,
+c10 9.72 -> 7.04, c11 9.64 -> 6.96, c12 11 -> 6.67, c13 11.23 -> 6.73, c14 10.31 -> 6.12, c15 19.47 -> 11.45, c16 16.39 -> 9.63,
+c17 19.26 -> 11.12, c18 16.02 -> 9.16, c19 16.19 -> 9.18, c20 24.28 -> 14.51.
+| Boss | HERO min | skills share | MORTAL / DEMIGOD / TITAN min |
+|---|---:|---:|---|
+| ch3 Kampe | 5.08 | 17% | 3.09 / 5.56 / 6.16 |
+| ch4 Echo | 5.5 | 17% | 3.32 / 6.01 / 6.69 |
+| ch5 .. ch11 | 5.99 .. 7.49 (+.25 a chapter) | 19-24% | |
+| ch12 .. ch19 | 7.75 .. 9.5 | 26-32% | ch19 5.94 / 10.36 / 11.47 |
+| ch20 Zeus | 19.98 | 32% | 12.65 / 21.8 / 24.06 |
+Regular monsters unchanged (5.7-6.7 blows, HERO). Online hash = master. `CHECK=1 tests/camp_ttk2.mjs` 197/0.

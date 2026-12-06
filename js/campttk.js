@@ -107,9 +107,9 @@ export const BOSS_K = { // (x its HP as the game makes it; tests/camp_ttk2.mjs p
   // deal a smaller share of a boss fight than the v4 skills did; every boss re-fitted to the same lengths; was kampe 7.29,
   // isleEcho 9.47, c5 8.58, c6 7.83, c7 8.37, c8 8.06, c9 9.74, c10 9.72, c11 9.64, c12 11, c13 11.23, c14 10.31, c15 19.47,
   // c16 16.39, c17 19.26, c18 16.02, c19 16.19, c20 24.28
-  kampe: 5.35, isleEcho: 6.74,
-  c5_hound: 6.1, c6_warden: 5.52, c7_oracle: 5.84, c8_asterion: 5.61, c9_charon: 6.69, c10_cerberus: 6.61, c11_erinyes: 6.53, c12_hades: 6.23,
-  c13_deucalion: 6.26, c14_sentinel: 5.68, c15_hermes: 10.62, c16_colossus: 8.95, c17_hera: 10.3, c18_ares: 8.45, c19_eagle: 8.49, c20_zeus: 13.38,
+  kampe: 5.62, isleEcho: 7.08,
+  c5_hound: 6.41, c6_warden: 5.82, c7_oracle: 6.19, c8_asterion: 5.95, c9_charon: 7.1, c10_cerberus: 7.04, c11_erinyes: 6.96, c12_hades: 6.67,
+  c13_deucalion: 6.73, c14_sentinel: 6.12, c15_hermes: 11.45, c16_colossus: 9.63, c17_hera: 11.12, c18_ares: 9.16, c19_eagle: 9.18, c20_zeus: 14.51,
 };
 // the HP factor of a monster as it spawns (entities.js): type, its level, whether it is a boss of any kind
 export const hpK = (type, L, bossy) => (bossy ? (BOSS_K[type] ? BOSS_K[type] * (TIER_BOSS[G?.camp?.id] ?? 1) : 1) : regK(L));

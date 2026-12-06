@@ -306,14 +306,14 @@ function field(s, cast, p, c, tier) {
 function aoeFx(s, i, n, pos, a, pt, list, tier) {
   const g = G, c = col(s), y = g.player.pos.y;
   if (pt) { g.skillFx.smash?.(V3(pt.x, g.world.ground(pt.x, pt.z), pt.z), 2.2 + tier * .3); g.skillFx.ring(V3(pt.x, y, pt.z), { r0: .4, r1: s.range * .5, color: c, life: .4 }); }
-  else if (s.shape === 'bolt') for (const e of list) g.skillFx.skyBolt?.(e.pos.clone());
+  else if (s.shape === 'bolt') list.forEach((e, k) => { if (!k) g.skillFx.skyBolt?.(e.pos.clone()); else if (k < 4) g.skillFx.ring(e.pos, { r0: .2, r1: 1.2, color: c, life: .3 }); }); // (one sky bolt a tick, ~40 draws; the others a ring: PERFORMANCE_RULES draw budget)
   else if (s.role === 'ULTIMATE' || s.shape === 'spiral' || s.shape === 'dome') { g.skillFx.ring(V3(pos.x, y, pos.z), { r0: .5, r1: s.range, color: c, life: .55 }); if (tier >= 3 && i === n - 1) g.skillFx.beam?.(V3(pos.x, y, pos.z), .6, c); }
   else g.skillFx.cone?.(g.player, s.range, s.shape === 'spikes' ? 1.1 : 2.1, c, .35);
   if (list.length) { sfx(HIT_SND[s.el]); g.shake?.(i === n - 1 ? .2 + tier * .04 : .08); }
 }
 function bossFx(s, e, tier, i) {
   const g = G, c = col(s), at = V3(e.pos.x, e.pos.y, e.pos.z);
-  if (s.el === 'lightning') g.skillFx.skyBolt?.(at.clone());
+  if (s.el === 'lightning' && i === Math.max(1, s.ticks) - 1) g.skillFx.skyBolt?.(at.clone()); // (the last blow's only: a sky bolt is ~40 draws)
   g.skillFx.ring(at, { r0: .2, r1: 1.4 + tier * .2, color: c, life: .3 });
   if (s.shape === 'beam' || s.shape === 'spear' || s.shape === 'sun') g.skillFx.beam?.(at, .35, c);
   g.fx.spawn(V3(at.x, at.y + 1, at.z), 6 + tier * 3, { colors: [c, '#ffffff'], speed: 4, life: .4, gravity: 6 });
@@ -534,11 +534,11 @@ export async function installDivine(g, sv = {}) {
   // the save's state: its own, else a legacy save's migration (Charge + the completed chapters' rewards; missed picks wait), else new
   D = ST.validate(sv.divine);
   if (!D) D = sv.hero ? ST.migrateLegacy(divineSeed(), ST.chaptersDone(sv.story)) : ST.fresh(divineSeed());
-  // a developer / test start at a chapter (?story=chN, no saved Divine Paths): the chapters before it count as done, and their picks are
+  // a developer / test start at a chapter (?story=chN, no saved Divine Paths; seed 'dev' or ?dpseed=): the chapters before it count as done, and their picks are
   // made at once (the first card of each persisted offer) so no draft window pauses a test; ?dpui=1 leaves them to the draft window
   const qs = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
   if (!sv.divine && qs?.get('story')) {
-    D = ST.migrateLegacy(qs.get('dpseed') || divineSeed(), ST.chaptersDone(sv.story), 'dev');
+    D = ST.migrateLegacy(qs.get('dpseed') || 'dev', ST.chaptersDone(sv.story), 'dev');
     if (qs.get('dpui') !== '1') for (const gt of ST.pendingGates(D, ST.chaptersDone(sv.story))) { try { const x = ST.openGate(D, gt); ST.confirmPick(D, gt, x.ids[0]); } catch (e) { console.warn('divine dev pick', e); break; } }
   }
   g.divine = {
