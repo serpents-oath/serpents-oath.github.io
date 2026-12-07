@@ -3,6 +3,47 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-12-07 — Divine Paths: a cast drawn like an ONLINE skill (Roy 07.12; branch `skillanim`, not merged; CAMPAIGN ONLY)
+- **Asked (Roy 07.12):** "The skills don't look, in animation, like the ONLINE ones. The animation needs to be more realistic; you
+  already managed this in the past."
+- **Found (frame strips, same camera and foes, `shots-0712/anim/anim-*.png`: online / campaign before / campaign after):** online has
+  the glow machinery of `js/skillsv4/glow.js` (a crescent that sweeps with the swing, a beam, a ring wall, physical particles in one
+  draw, a lamp), no 2D layer on a cast, and a stroke sized to the blow; the campaign drew flat stepped shapes that grow in place under
+  the fx2d rune ring and pixel stars, and played one pose once per cast whatever the skill did (a buff: none).
+- **Done:** `js/divine/glowfx.js` (new): the pooled way of CALLING glow.js (6 crescents + 6 beams + 4 walls made once from
+  `glowSamples`, its shared particle draw through one scratch record, its lamp pool, a particle ribbon on the blade's real edge).
+  `js/divine/choreo.js` (new): a pose sequence per shape over the cast's own time, laid on the engine's pose from the cast's tick
+  (strokes on the blows' ticks; backhand and rising cuts are poses run backwards; a buff's pose on her upper body while she walks).
+  `js/divine/vfxshapes.js`: all 31 shapes redrawn on those, recoloured per element, thicker per tier, ultimates larger.
+  `js/divine/vfx.js`: 9 flat kinds and their helpers removed (125 -> 51 pooled pieces; scorch / cracks / pool / rock / shards / bolt
+  kept). `js/divine/runtime.js`: the per-frame hook (pose + blade light), the dash's wake, the buff's pose, glow install + warm,
+  `GL.clear` with `clearAll`, no fx2d cast layer or hit star for a CP cast / blow (this page only). Mapping per shape:
+  `CAMPAIGN_SKILLS.md` section 11.
+- **Removed from 06.12's look:** the closing rune rings and turning ground stars of the gather, flat wave / shock rings, the fan under
+  a cut, flat stepped crescents, spiral arms, columns, octahedron lances and panes, camera-facing stars and rings, box speed lines,
+  half-sphere domes, the engine's ribbon mesh on a cast (`g.cfx.trail`, 6 draws), and on a CP cast the fx2d rune ring / motifs / star.
+- **Not changed:** damage, hit moments, ranges, hitboxes, cooldowns, stamina, targeting, durations, cast lengths (the engine's
+  `skillT` / `skillDur` are read, never written); `models.js` (poses), `skills.js`, `entities.js`, `fx2d.js`; everything online
+  (`git diff 876c6c5f --stat`: only `js/divine/*`, two tests, two docs).
+- **Cost (world view `renderer.info.render.calls` via `renderHooks.post`, high tier):** `tests/divine_vfx.mjs`, one foe, scene at
+  rest 46-52: a cast adds +1..+9 at its peak (was +2..+13): 3 casts +1, 13 +2, 12 +3, 14 +4, 6 +5, 7 +6, 3 +7, 1 +8, 1 +9; heaviest
+  CP-011 (triple) 46 -> 55. Four foes struck, scene at rest 42-46, master -> now (both include the engine's damage-number sprites):
+  CP-001 +42 -> +8, CP-003 +18 -> +14, CP-023 +20 -> +16, CP-011 +20 -> +15, CP-006 +10 -> +6, CP-024 +12 -> +7, CP-033 +18 -> +12,
+  CP-014 +20 -> +14, CP-043 +21 -> +18, CP-021 +20 -> +17, CP-059 +20 -> +15, CP-002 +2 -> +2. A cast's own draws: 1 (the
+  particle draw, whatever the count) + 1 per live glow piece (1-3) + the ground pieces' batched run. Pools: 67 pieces made at
+  install, most alive at once 31 (CP-033). Programs: the four glow programs are linked at install (program count at rest 104 -> 108);
+  casting arc / beam / wall / ultimates compiled none of them (the first blow of a session still links the engine's own `fxrun`
+  programs, as on master). Per frame: no allocation in `choreo.js`, `glowfx.js` step / blade, `vfxshapes.js` frame / wake.
+  Frame times not measured (headless software GL here); not measured at 3440x1440 4x MSAA: the glow pieces are premultiplied
+  translucent quads sized to the stroke, an ultimate's wall the largest.
+- **Verified (one headless Chromium, each under `flock /tmp/chrome.lock`):** `CHECK=1 tests/camp_ttk2.mjs` 197 / 0 (online hash
+  1433092162 = master), `tests/divine_paths.mjs` 60 / 0, `tests/divine_vfx.mjs` 9 / 0 (expectations follow the pools: cap 67;
+  new: every cast poses her body), `tests/knockback.mjs` 82 / 0, `tests/gpuq.mjs` 31 / 0, `tests/motion_even.mjs` 46 / 0,
+  `tests/hideui.mjs` 32 / 0, online `tests/skills_wa.mjs war cast` (6 warrior skills) 8 / 0. By eye: the nine strips.
+- **Weaker than online, honestly:** on pale sand the amber / warm-white strokes have less contrast than online's on grass; the lamp is
+  held at .28 of online strength (it whited the view out); the slam and the ultimates are quieter than the tier-5 online ones
+  they are compared with; prism's lances and the wings are faint; the blade's ribbon leaves a short remnant where the stroke ended.
+  Not seen on Roy's PC or a phone.
 ## 2026-12-06 — The campaign skills' pictures: 60 hand-drawn emblems, on the card and as the icons (Roy 06.12; branch `skillicons`; CAMPAIGN ONLY)
 - **Asked (Roy 06.12):** "just make a beautiful icon for the skill ... it doesn't have to show Val at all, it can be only the skill itself,
   it just has to be an impressive picture." After the first two: "It looks excellent ... keep them inside, so the picture makes sense ...
