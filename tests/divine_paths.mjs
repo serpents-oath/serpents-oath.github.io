@@ -223,7 +223,7 @@ async function camp(q, label) {
     A.bar.cells && A.bar.row1 === 10 && A.bar.row2 === 10 && A.bar.potHidden && A.bar.row2Hidden0 && A.bar.open && A.bar.above && A.bar.closed && A.bar.cell6 === 'a:potion0'
     && A.bar.keys === 'Digit1,Digit2,Digit4,Digit5,Digit0,KeyC,KeyB' && A.bar.potionKey === 'Numpad1' && A.bar.drank && A.bar.itemDrop && A.bar.swap, A.bar);
   ok('the arrow is hidden until hovered; the first full HUD row shows the hint once (kept in flags)', A.bar.hintAtLoad && A.bar.arrowHidden && A.bar.noHint0 && A.bar.hint && A.bar.hintOnce, A.bar);
-  ok('the skill effects are pooled: pieces made <= the cap (36), none per cast', A.vfx.made > 0 && A.vfx.made <= A.vfx.cap && A.vfx.cap === 36, A.vfx);
+  ok('the skill effects are pooled: pieces made <= the cap (125: Roy 06.12, the look), none per cast', A.vfx.made > 0 && A.vfx.made <= A.vfx.cap && A.vfx.cap === 125, A.vfx);
   ok('no page errors (campaign, chapter 7)', !errors.length, errors[0]?.slice(0, 300));
   await ctx.close();
 }
