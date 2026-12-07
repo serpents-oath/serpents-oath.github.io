@@ -50,7 +50,7 @@ Hooks: `main.js` (install, saveRecord, dodge, K window), `story.js run` (chapter
 - Dev start `?story=chN`: earlier chapters done, their picks auto-made (first card) unless `?dpui=1`.
 - Ultimates (CP-021, CP-052, CP-059): marked `.ult` like the old ultimates, so a roll cannot cut one and no other skill cuts it once
   its impact began (skills.js skillNoRoll / skillLocked); they still sit in an active place of the loadout; RISE keeps F unchanged.
-- Effects: `js/divine/vfx.js` (the pooled pieces) and `js/divine/vfxshapes.js` (what each shape draws): section 10. No mesh /
+- Effects: `js/divine/glowfx.js` (the online glow pieces, pooled), `js/divine/vfx.js` (the ground pieces), `js/divine/choreo.js` (her body) and `js/divine/vfxshapes.js` (what each shape draws): section 11 (section 10: the first pass, superseded). No mesh /
   material per cast.
 
 ## 3. Chapter rewards = the boss's skill (Roy 05.12, second note)
@@ -284,7 +284,7 @@ Regular monsters unchanged (5.7-6.7 blows, HERO). Online hash = master. `CHECK=1
   One call per event (`cardSfx`), none per frame; `CARD_SFX_LOG` counts the calls (the test reads it). No deal / flip sounds under
   reduced motion (nothing is dealt or turned there).
 
-## 10. The look of a cast (Roy 06.12: "improve how the skills actually look, really the animation ... at a high level"; CAMPAIGN ONLY)
+## 10. The look of a cast, first pass (Roy 06.12; SUPERSEDED by section 11 on 07.12: kept as the record of what was replaced) (Roy 06.12: "improve how the skills actually look, really the animation ... at a high level"; CAMPAIGN ONLY)
 Visuals only: no damage, hit time, range, hitbox, cooldown, stamina or target changed (`runtime.js` calls the recipes at the moments
 the old effects were called).
 - **Engine, `js/divine/vfx.js`**: 14 kinds of piece, 125 in all (`SIZES`: ring 22, wave 8, disc 10, fan 4, crescent 10, swirl 4,
@@ -325,3 +325,61 @@ the old effects were called).
 - **Not done**: no new pose for Val (`models.js` poses untouched), no scene light flash (ground flash discs only).
 - **Test**: `tests/divine_vfx.mjs` casts all 60 once: no page error, live pieces back to 0 after each cast, pieces made <= 125, the
   peak draw calls of the world view <= 100.
+
+## 11. A cast drawn like an ONLINE skill (Roy 07.12: "the skills don't look, in animation, like the ONLINE ones ... more realistic"; CAMPAIGN ONLY)
+Visuals only: no damage, hit time, range, hitbox, cooldown, stamina, target or duration changed (`CHECK=1 tests/camp_ttk2.mjs`
+unchanged). ONLINE is untouched: its modules are only imported and called.
+- **What online had and the campaign lacked** (frame strips, same camera, same foes: `shots-0712/anim/anim-*.png`):
+  1. the soft glow machinery of `js/skillsv4/glow.js`: a crisp crescent that SWEEPS with the swing, a beam, a ring wall, and sparks
+     / smoke / ground light as particles with a velocity, gravity and a motion trail that land on the ground, all in ONE draw; a
+     real lamp flash. The campaign drew flat stepped shapes (rings, discs, spirals, fans, columns) that grow and fade in place;
+  2. no 2D layer on a cast: an online v4 cast skips `fx2d.js`; a campaign cast stacked the rune ring and pixel motifs on top;
+  3. the body: the pose set is the same (`models.js skillPose`), but the campaign played ONE pose once per cast whatever the skill
+     did (three blows during one swing; a thrust, a rising cut and a mark were all the overhead chop; a buff had no pose);
+  4. restraint: an online stroke is sized to the blow and gone in .2-.6 s.
+- **Body, `js/divine/choreo.js`** (new): per shape a row list `[from, to, pose, a, b, cut]` over the cast's own time; `runtime.js
+  castOf` calls `CH.pose` from the cast's tick, which rewrites `p.anim.skill.id / .t` in place (entities.js sets it just before the
+  tick; nothing allocated, `models.js` untouched). `a > b` plays a pose backwards (the backhand return cut, the rising cut). The
+  stroke of each blow sits on the blow's own tick. A BUFF (cast on the move, no cast pose) gets its pose on her arms and torso
+  for .7 s while her legs keep walking (`CH.upper`), never over a swing, a roll or another skill.
+- **Light, `js/divine/glowfx.js`** (new): the campaign's pooled way of calling `glow.js`: 6 crescents, 6 beams, 4 walls made once
+  from `glowSamples` (the same three programs), animated as `glowArc / glowBeam / glowWall` animate theirs (plus a hold, a spin,
+  a follow); every particle through `emit` into the shared draw from one scratch record; `lamp` for a flash (at .28 of the online
+  strength: the campaign's pale ground whites out otherwise); `blade()`: a ribbon of glows on the blade's real edge path each
+  frame it strikes (`models.js edgeAt`), 0 draws (the engine's trail mesh on a cast, 6 draws, is no longer used). Warmed at
+  install (`GL.warm`: `compileAsync` of the three pieces and the particle draw).
+- **Ground pieces, `js/divine/vfx.js`**: kept on merit, 5 kinds, 51 pieces (disc 10, crack 5, zig 6, spike 16, shard 14): the
+  scorch and its cooling cracks, the pool, rock spikes, flying shards, the forked bolt. Removed: ring, wave, fan, crescent, swirl,
+  rays, beam, streak, dome (74 pieces) and their helpers.
+- **No 2D layer on a CP cast**: `installDivine` wraps `g.fx2d.cast` / `.hit` on this page for CP ids / CP blows only.
+- **Per shape** (pose sequence -> light):
+
+| shape (role) | body (`choreo.js`) | light (`vfxshapes.js`) |
+|---|---|---|
+| dash, portal (MOBILITY) | `dash`: in, the lunge held blade-first, out | band of light and speed streaks along her way, element trail every .55 m, dust at the push-off; stops into a crescent (portal: a ring wall where she leaves) |
+| arc (AOE, 1 or 3 ticks) | `sweep`; three ticks: across, backhand (sweep run back), across | a crescent per tick in the cut's direction, sparks off its edge, hit flares, ground mark |
+| wave | `sweep` across, held, back | crescent low over the ground, streaks of water running out, drops, mist, wet ground |
+| triple | `sweep`, backhand, then `smash` | two crescents, then a vertical one and a ground impact with scorch |
+| prism, sun (BOSS) | `smash` and held | prism: a lance (beam) per tick left / middle / right; sun: a chop and a ray from the sky per tick, wider each |
+| bolt, cage | `summon`: blade raised | sky beam + forked bolt + flash + scorch; cage: a standing wall of light |
+| spikes, hammer, maze, roots, anvil | `slam`: the blade driven into the ground on the first tick | rock rows / broken ground / thread of light with pegs / roots / a burning rim with a falling ray per tick |
+| fang | `smash`, raised again, `smash` | two vertical crescents, the second with two fangs of rock and a scorch |
+| chainbreak | `smash` run backwards (a rising cut), `sweep`, backhand | vertical rising crescent, two crescents, the last throws links and sparks |
+| chains | `sweep` | a crescent, then a band of wind round the foe per tick |
+| mark | `chargeHold` (blade drawn back), `dash` lunge | the thrust's line through the foe, a mark burning over it |
+| beam | `chargeHold`, lunge, two more thrusts | a ray from the blade through the foe per thrust, wider each, sparks driven out behind |
+| spear | `throw` overhand x3 | a streak crossing the gap with a thin beam, burst on the foe |
+| mirror (BOSS) | `chargeHold`, `sweep` held | her crescent, then its echo from each side of the foe |
+| vortex, spiral | `whirl`, two turns | bands of the element wheeling (field: for its life; spiral: round her), drops thrown off |
+| fountain, mirror (UTILITY) | `rise` / `sweep` | a standing ray with rising motes / a pane of light |
+| phalanx | `summon`, then `throw` (the blade pointed ahead) | ranks of stone spears advancing |
+| sun, dome (ULTIMATE) | `ult`: raised, held, brought down on the first pulse / `summon` | a wall of fire to the full reach, a sun's glow overhead, pulses, rays on foes / a standing wall of night, rings closing inward |
+| shield, ring, dome, knot, halo, fountain, wings (BUFF) | upper body: `aegis` / `thunder` / `summon` / `sweep` / `chargeHold` / `thunder` / `rise` | a ring wall round her / three ground rings / a wall to its reach / two crossing bands / a climbing mantle / thrown water / two wings of air |
+
+- **Elements** (same pieces, recoloured, own matter): fire sparks + rising embers + dark smoke + scorch; water heavy drops + mist
+  + ripples; earth rock + dust + cracks (its light is amber: brown does not read as light); wind fast thin sparks + pale motes;
+  lightning forked bolt + very fast sparks + flash; light flares + rising motes + warm ground light; dark slow violet smoke + matter
+  drawn inward. **Tier** (chapters 5 / 9 / 13 / 17): thicker stroke (`GL.tierK`). **Ultimates**: larger, a lamp, the engine's own
+  shake / hit-stop / slow motion as before.
+- **Cost and tests**: CHANGE_LEDGER 2026-12-07.
+
