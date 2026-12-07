@@ -18,12 +18,12 @@ what changed, why, verification. Keep entries to a few lines; details belong in 
 - **Cost (measured; `tests/divine_vfx.mjs`, the world view's `renderer.info.render.calls` through `renderHooks.post`, high tier,
   one foe, scene at rest 45-52 draws):** a cast adds at its peak +2..+4 (buffs, no blade trail), +7..+13 (the rest; of these
   ~6 are the engine's weapon trail, 1-3 the pooled pieces: one `fxrun.js` run per render-order band); master on the same stage:
-  +0..+6 (a subset of 10). With `?cptrail=0`: +2..+8. Heaviest: MEASURED_HEAVY. Most pieces alive at once: 41 of 125 (CP-034).
+  +0..+6 (a subset of 10). With `?cptrail=0`: +2..+8. Heaviest of the 60: CP-023 (arc), 46 at rest, 59 at its peak (+13); 27 of the 60 add 8, 14 add 9. Most pieces alive at once: 41 of 125 (CP-034).
   First cast of a session: was +23 / +30 for a frame (each geometry drawn alone until `fxrun.js` had it in its atlas); with the
   warm-up +7 / +9. No allocation per frame (the updater works on numbers of preallocated records); per cast no mesh, geometry or material, only a few short-lived literal arrays in the recipes' loops; no new shader program
   (`pxfx1`), no texture. Not measured: frame time on a real GPU (headless software GL here), the busiest campaign fight (~85
   draws at rest: a +13 cast would read 98).
-- **Verified:** MEASURED_TESTS. Pictures: `/mnt/project-files/serpents-oath/shots-0612/vfx/vfx-<shape>-before.png` / `-after.png`
+- **Verified:** `tests/divine_vfx.mjs` (new) 8 / 0 (60 casts: no page error, live pieces back to 0 after each, made 125 of 125, peak <= 100, no cast over +20); `divine_paths` 60 / 0, `knockback` 82 / 0, `gpuq` 31 / 0, `motion_even` 46 / 0, `CHECK=1 camp_ttk2` 197 / 0 (online hash 1433092162 = master). Not run: `hitreact` (it needs a static server on its port, which this session was not allowed to start). Pictures: `/mnt/project-files/serpents-oath/shots-0612/vfx/vfx-<shape>-before.png` / `-after.png`
   (36 pairs, three frames each: anticipation, release, aftermath; 960x600, high tier, sand at noon).
 - **Open for Roy:** the blade trail's cost (keep / `cptrail=0` as the default); slow motion on the three ultimates (taste); no new
   pose for Val and no scene light flash (not done).
