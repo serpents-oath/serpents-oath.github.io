@@ -11,8 +11,8 @@
 //   ULTIMATES  the three ULTIMATE cards are ultimates as the old ones were (record .ult): a roll cannot cut one, nor another skill once
 //              its impact began (skills.js skillNoRoll / skillLocked); they sit in the loadout's active places (rpg.js assign,
 //              main.js bindSkill let a campaign CP ultimate into a regular place); RISE keeps place 3 (F)
-//   EFFECTS    pooled (vfx.js): rings, a cone's fan, columns and streaks made once and reused, at most 36 draws in all; nothing
-//              made or disposed per cast or per frame
+//   EFFECTS    pooled (vfx.js the pieces, vfxshapes.js what each of the 31 shapes draws: Roy 06.12, the look): 125 pieces made once
+//              and reused, a cast's pieces drawn as one batched run (fxrun.js); nothing made or disposed per cast or per frame
 //   MARKS      Scorch/Wet/Fracture/Exposed/Charged (base) and Radiant/Umbral (overlay), 6 s, one base and one overlay per enemy,
 //              applied after the impact; reactions (+12%, a shared 6 s per-target ICD, overlay first, never on the same event)
 //   BONUSES    next-cast, marked-boss, element mantle, field combo, reaction, conditional: the highest of each group, summed, capped

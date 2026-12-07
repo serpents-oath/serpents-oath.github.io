@@ -50,8 +50,8 @@ Hooks: `main.js` (install, saveRecord, dodge, K window), `story.js run` (chapter
 - Dev start `?story=chN`: earlier chapters done, their picks auto-made (first card) unless `?dpui=1`.
 - Ultimates (CP-021, CP-052, CP-059): marked `.ult` like the old ultimates, so a roll cannot cut one and no other skill cuts it once
   its impact began (skills.js skillNoRoll / skillLocked); they still sit in an active place of the loadout; RISE keeps F unchanged.
-- Effects: `js/divine/vfx.js`, pooled (ring 18, fan 4, column 4, streak 10 = at most 36 draws), made once and reused; the sky bolt is
-  4 pieces (was ~40 boxes), a dash trail a ring + 2 speed lines, the after-image a camera-facing ring. No mesh / material per cast.
+- Effects: `js/divine/vfx.js` (the pooled pieces) and `js/divine/vfxshapes.js` (what each shape draws): section 10. No mesh /
+  material per cast.
 
 ## 3. Chapter rewards = the boss's skill (Roy 05.12, second note)
 | Ch | Boss (type) | Signature move (unchanged telegraph/damage) | Reward |
@@ -283,3 +283,43 @@ Regular monsters unchanged (5.7-6.7 blows, HERO). Online hash = master. `CHECK=1
   dark a minor third, neutral an octave), `dp_confirm` (a strummed D major chord over a low impact), `dp_leave` (a soft falling whoosh).
   One call per event (`cardSfx`), none per frame; `CARD_SFX_LOG` counts the calls (the test reads it). No deal / flip sounds under
   reduced motion (nothing is dealt or turned there).
+
+## 10. The look of a cast (Roy 06.12: "improve how the skills actually look, really the animation ... at a high level"; CAMPAIGN ONLY)
+Visuals only: no damage, hit time, range, hitbox, cooldown, stamina or target changed (`runtime.js` calls the recipes at the moments
+the old effects were called).
+- **Engine, `js/divine/vfx.js`**: 14 kinds of piece, 125 in all (`SIZES`: ring 22, wave 8, disc 10, fan 4, crescent 10, swirl 4,
+  rays 5, crack 5, zig 6, beam 6, streak 12, spike 16, shard 14, dome 3), each made once at load with its own `pxGlow` material (the
+  game's stepped five-tone glow, dithered fade; no new shader program, no texture). One updater animates the live ones from numbers on
+  the piece's record: delay, life, place (fixed / thrown under gravity / following her or the foe / on the blade's tip / a speed
+  line that drops a wake), size on an ease (out, back = pop with overshoot, in = gather), spin or camera-facing, a colour that
+  cools, the tone lift, an opacity envelope. A busy pool hands over its oldest piece. Nothing is allocated per cast or per frame.
+- **Recipes, `js/divine/vfxshapes.js`**: every cast has three beats. *Anticipation* (`castStart`): the element gathers at her feet
+  (a closing ring, inward motes, a glint on the blade; more with the chapter's tier). *Release* (`aoe` / `boss` / `dash` / `buff` /
+  `fieldOpen`): a bright core, the element's body, a soft outer ring, thrown particles. *Aftermath*: what the element leaves on the
+  ground, fading over 1-2.5 s. Element identity (`EL`, `scar`): fire = embers and a scorch that cools from orange to ink; water =
+  ripples and a pool; earth = spikes, thrown rock and a crack; wind = white crescents and a swirl; lightning = a forked bolt
+  that flickers between three shapes, a white flash and a branded mark; light = rays and a gold star; dark = violet wisps drawn
+  inward. Large flat pieces are laid on the terrain's slope.
+- **Per shape**: dash = speed lines at both shoulders, a wake of chevrons and the element's marks, a burst on arrival; portal = the
+  dash's look and a flash ring where she left; arc = a blade of light sweeping to its reach over a faint fan, the element thrown off its edge;
+  triple = three cuts, each wider and hotter; wave = a crest, a second behind it, the wet ground after; spiral = arms of water
+  turning round her; anvil = a hammer of fire falling on a rune anvil each tick; phalanx / spikes = rock rising with an overshoot,
+  holding, sinking; bolt = a forked sky bolt on the first foe, smaller ones on the others; prism = a crystal's flash and three
+  lances; shield = a ward that pops out and holds; ring = three echo rings; dome = the boundary's line and flash; knot = two
+  crossed rings turning; halo = a halo and a mantle (fire) or small bolts (lightning); fountain = a column and thrown water;
+  wings = two wings of air and falling feathers; mark = a turning star and crossed blades over the foe; fang = two burning teeth
+  closing through the foe; chains = hoops of wind tightening tick by tick; chainbreak = the last cut throws links and splinters;
+  beam = a lance from blade to foe and a star where it strikes; spear = a thrown spear with rings of air on its path; hammer = a
+  heavy blow, broken ground and two aftershocks; sun (boss) = a column from the sky, wider each tick; mirror = panes of light
+  beside the foe; maze = a thread on the ground; vortex = two layers of spiral arms, a pull ring each tick; roots / cage /
+  fountain (field) = roots through the ground / posts of light on the ring / a soft column over a turning star.
+- **Ultimates** (sun CP-021 / CP-052, dome CP-059): a longer build-up, the game's own shake / hit-stop / slow motion on the first
+  and the last tick (`g.shake`, `g.hitstop`, `g.slowmo`: the calls `camphit.js` uses; no new time effect), a longer afterglow. The
+  large translucent pieces are few and short (the release only).
+- **The blade's trail**: one `g.cfx.trail` per cast (the engine's weapon trail, as a sword swing has); `?cptrail=0` casts without it.
+- **Warm-up**: `installDivine -> warmFx` shows one piece of each kind far below the ground for 3 s at load and warms `fxrun.js`'s
+  batched material, so a first cast compiles nothing.
+- **Cost** (measured, `tests/divine_vfx.mjs`, 960x600, high tier): see CHANGE_LEDGER 2026-12-06 "Divine Paths: the look of a cast".
+- **Not done**: no new pose for Val (`models.js` poses untouched), no scene light flash (ground flash discs only).
+- **Test**: `tests/divine_vfx.mjs` casts all 60 once: no page error, live pieces back to 0 after each cast, pieces made <= 125, the
+  peak draw calls of the world view <= 100.
