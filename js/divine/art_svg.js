@@ -106,9 +106,9 @@ function bk(el, o = {}) { const e = E[el], s = o.seed || 1; let m = sky(o.sk || 
 // THE SWORD (a hoplite's xiphos: leaf blade, short guard, bound grip, round pommel), drawn point up, 100 long from the guard,
 // the guard at (x, y); rot degrees clockwise, s scale. blade: a gradient id ('hb' the element's, 'st' steel); glow: a colour
 const BLADE = 'M-6.3 0V-14C-6.3-36-7.9-56-7.5-70C-6.8-84-3.2-94 0-100C3.2-94 6.8-84 7.5-70C7.9-56 6.3-36 6.3-14V0Z';
-const sword = (x, y, rot = 0, s = 1, blade = 'hb', glow = '') => `<g transform="translate(${n1(x)} ${n1(y)}) rotate(${rot}) scale(${s})">${glow ? `<path d="${BLADE}" fill="${glow}" stroke="${glow}" stroke-width="10" stroke-opacity=".6" fill-opacity=".6" filter="url(#b)"/>` : ''}
+const sword = (x, y, rot = 0, s = 1, blade = 'hb', glow = '') => `<g transform="translate(${n1(x)} ${n1(y)}) rotate(${rot}) scale(${s})"><g transform="scale(1.3 1)">${glow ? `<path d="${BLADE}" fill="${glow}" stroke="${glow}" stroke-width="10" stroke-opacity=".6" fill-opacity=".6" filter="url(#b)"/>` : ''}
 <path d="${BLADE}" fill="url(#${blade})" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/><path d="M0-3V-97" stroke="#fff" stroke-opacity=".9" stroke-width="1"/><path d="M-4.2-4V-14C-4.2-36-5.7-56-5.3-70C-4.8-81-2.8-89-1.4-92" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width=".8"/>
-<path d="M-3.4 3H3.4V22H-3.4Z" fill="${G5}" stroke="${INK}" stroke-width="1.5"/><path d="M-3.4 7.5H3.4M-3.4 12.5H3.4M-3.4 17.5H3.4" stroke="${G3}" stroke-width="1.1"/>
+</g><path d="M-3.4 3H3.4V22H-3.4Z" fill="${G5}" stroke="${INK}" stroke-width="1.5"/><path d="M-3.4 7.5H3.4M-3.4 12.5H3.4M-3.4 17.5H3.4" stroke="${G3}" stroke-width="1.1"/>
 <path d="M-19-3Q0-8.5 19-3Q21 1.5 17.5 5Q0 .5-17.5 5Q-21 1.5-19-3Z" fill="url(#gd)" stroke="${INK}" stroke-width="1.7" stroke-linejoin="round"/><path d="M-16-2.2Q0-6.4 16-2.2" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width=".8"/><circle cx="0" cy="-.6" r="2.6" fill="${G1}" stroke="${G5}" stroke-width=".7"/>
 <circle cx="0" cy="27" r="5.6" fill="url(#gd)" stroke="${INK}" stroke-width="1.7"/><circle cx="-1.4" cy="25.4" r="1.7" fill="#fff" fill-opacity=".8"/></g>`;
 // the sword's ghost: its outline in one colour (an after-image, an echo, a reflection)
@@ -193,565 +193,273 @@ const burst = (x, y, r, c, a0 = 190, a1 = 350) => halo(x, y, r * .7, c, .8) + ra
 
 // ------------------------------------------------------------------ the pictures
 const ART = {};
-Object.assign(ART, {
-  // FORKED SKY (lightning, area): the sword raised, three branching arcs called down
-  'CP-043': () => {
-    const e = E.lightning, O = [128, 36], A = boltPts(O, [54, 200], 11, 6, .1), C = boltPts(O, [202, 198], 29, 6, .1), M = boltPts(O, [128, 112], 5, 4, .08);
-    const a1 = boltPts(A[3], [34, 152], 3, 3, .12), a2 = boltPts(A[4], [88, 206], 8, 3, .14), c1 = boltPts(C[3], [222, 150], 6, 3, .12), c2 = boltPts(C[4], [168, 206], 2, 3, .14);
-    return icon('lightning', grad('cl', [[0, '#0d0a2a'], [.6, '#211c5e'], [1, '#3d369c']]),
-      bk('lightning', { seed: 2, con: [2, 3], box: [8, 64, 248, 176], glows: [[128, 40, 130, .8], [128, 208, 110, .5, '#8a8aff']], rays: [128, 36, .1, 14, '#c9c4ff', 20, 160] }),
-      cloud([[14, 26, 26], [56, 30, 24], [98, 34, 20], [158, 34, 20], [200, 30, 24], [242, 26, 26]], 0, 'url(#cl)', '#a9a3ff', 1, 1),
-      cloud([[-6, 44, 22], [34, 50, 16], [78, 52, 13], [178, 52, 13], [222, 50, 16], [262, 44, 22]], 0, 'url(#cl)', '#8f88f0', .9, 1),
-      halo(128, 38, 24, '#fff', .95),
-      ground([[0, 216], [26, 206], [50, 209], [78, 217], [104, 212], [128, 216], [152, 212], [180, 217], [206, 207], [232, 204], [256, 214]], e.gr, e.ed, .7), temple(226, 205, .5, e.gr),
-      glow(`<ellipse cx="54" cy="202" rx="28" ry="9" fill="#cfc9ff"/><ellipse cx="202" cy="200" rx="28" ry="9" fill="#cfc9ff"/>`, .9),
-      bolts([[A, 6.4], [C, 6.4], [M, 6], [a1, 2.8], [a2, 2.8], [c1, 2.8], [c2, 2.8]], e.k),
-      rings(54, 202, 15, 4, 2, '#fff', 1.7, 1.8) + rings(202, 200, 15, 4, 2, '#fff', 1.7, 1.8),
-      rays(54, 202, 24, 7, '#fff', .8, 3, 200, 340, 8), rays(202, 200, 24, 7, '#fff', .8, 3, 200, 340, 8),
-      glow(`<circle cx="128" cy="112" r="20" fill="#fff"/><path d="M128 116V204" stroke="#a9a3ff" stroke-width="24"/>`, .75),
-      sword(128, 206, 0, .95, 'hb', '#b9b4ff'), flare(128, 111, 20),
-      sparks(7, 22, [70, 96, 186, 196], ['#fff', '#cfcaff', G2], 1.6));
-  },
-  // EMBERSTRIDE (fire, mobility): a flame-lunge down a short lane; the sword as the head of a comet of fire
-  'CP-022': () => {
-    const e = E.fire, T = bez([52, 206], [80, 190], [108, 166], [204, 86]), lay = (k) => brush(T, 26, (t) => comet(t) * 32 * k + .2);
-    const lick = (t, side, h, w) => { const p = T(t), a = dirAt(T, t) + 90; return `<path transform="translate(${P(p[0], p[1])}) rotate(${n1(a + 180 + side * 34)}) translate(${n1(side * comet(t) * 32 * .62)} 0)" d="${flameD(0, 0, h, w, side * 7)}"/>`; };
-    const streak = (x, y, l, o) => `<path d="M${x} ${y}l${n1(l * .76)} ${n1(-l * .65)}" stroke-opacity="${o}"/>`;
-    return icon('fire', grad('fl', [[0, '#ff7a2a'], [1, '#b3201a']]),
-      bk('fire', { seed: 4, con: 0, box: [4, 8, 250, 110], glows: [[150, 128, 120, .6], [60, 216, 70, .5, '#ff7a2a']] }),
-      ground([[0, 196], [30, 204], [70, 198], [120, 212], [170, 204], [200, 190], [228, 184], [256, 192]], e.hz, '#ff8a3a', .5), temple(218, 188, .6, e.hz),
-      ground([[0, 226], [40, 236], [92, 232], [150, 240], [206, 232], [256, 238]], e.gr, e.ed, .7),
-      `<g fill="#ffb03a"><ellipse cx="70" cy="238" rx="15" ry="3.4" fill-opacity=".9"/><ellipse cx="118" cy="242" rx="12" ry="2.6" fill-opacity=".6"/><ellipse cx="160" cy="244" rx="9" ry="2" fill-opacity=".4"/></g>`,
-      `<g stroke="#ffd9a0" stroke-width="1.3" stroke-linecap="round">${streak(96, 96, 44, .5)}${streak(60, 132, 30, .35)}${streak(150, 200, 50, .5)}${streak(196, 176, 30, .35)}${streak(128, 62, 26, .3)}</g>`,
-      glow(`<path d="${lay(1.25)}" fill="#ff5a1f"/>`, .85),
-      `<g fill="url(#fl)" stroke="${e.k[0]}" stroke-width="1">${lick(.36, 1, 30, 14)}${lick(.52, 1, 42, 18)}${lick(.68, 1, 48, 20)}${lick(.82, 1, 38, 17)}${lick(.42, -1, 28, 14)}${lick(.6, -1, 40, 18)}${lick(.75, -1, 44, 19)}${lick(.88, -1, 30, 14)}</g>`,
-      `<path d="${lay(1)}" fill="${e.k[1]}" stroke="${e.k[0]}" stroke-width="1.3"/><path d="${lay(.76)}" fill="${e.k[2]}"/><path d="${lay(.52)}" fill="${e.k[3]}"/><path d="${lay(.3)}" fill="${e.k[4]}"/>`,
-      `<g fill="#ff8a2a">${lick(.46, 1, 24, 11)}${lick(.62, 1, 30, 12)}${lick(.78, 1, 30, 12)}${lick(.54, -1, 24, 11)}${lick(.7, -1, 30, 12)}${lick(.83, -1, 24, 10)}</g>`,
-      sword(120, 156, 55, 1.02, 'hb', '#fff3a8'),
-      `<path d="${brush(spiral(150, 126, 68, 68, -66, -6), 12, (t) => leaf(t) * 3.2)}" fill="${G1}"/><path d="${brush(spiral(150, 126, 77, 77, -56, -16), 10, (t) => leaf(t) * 1.8)}" fill="#ffd27a" fill-opacity=".8"/>`,
-      star4(203, 87, 13, '#fff'), sparks(9, 30, [36, 120, 150, 226], ['#ffe89a', '#ff9a3a', '#fff'], 2.2), sparks(4, 12, [150, 40, 226, 150], ['#ffe89a', '#fff'], 1.6));
-  },
-  // GAIA'S BASTION (earth, buff): a guard with the sword that raises a shield; the aspis before the planted blade, the crags risen round it
-  'CP-035': () => icon('earth', rgrad('sh', [[0, '#f0dca6'], [.6, '#c2a468'], [1, '#7a5e34']], 'cx=".38" cy=".32" r=".8"') + rgrad('gm', [[0, '#c8f08a'], [.5, '#5f9a48'], [1, '#234a26']], 'cx=".4" cy=".35" r=".75"') + grad('au', [[0, '#f4ffb0'], [1, '#7fae5a']]),
-    bk('earth', { seed: 5, con: 1, box: [6, 8, 250, 96], glows: [[128, 134, 125, .7], [128, 236, 90, .4, '#8fbe5a']], rays: [128, 134, .13, 18, G2] }),
-    crag(20, 262, 150, 62, 10, '#7c6640', '#382a18'), crag(236, 262, 150, 62, -10, '#7c6640', '#382a18'), crag(62, 262, 190, 66, 10, '#b89a62', '#544024'), crag(194, 262, 190, 66, -10, '#b89a62', '#544024'), crag(100, 262, 96, 50, 4, '#9c8252', '#463420'), crag(156, 262, 96, 50, -4, '#9c8252', '#463420'),
-    halo(128, 136, 58, '#e8f0a0', .6),
-    sword(128, 66, 180, 1.36, 'st'),
-    shield(128, 138, 52, 'sh', G5, boss(128, 138, 23, 'gm', `<path d="M109 149L120 131L124.5 138L132 124L147 149Z" fill="url(#gd)" stroke="${INK}" stroke-width="1.2" stroke-linejoin="round"/><path d="M132 124L128.4 133L133 136.6L135.6 131Z" fill="#fff" fill-opacity=".85"/>`)),
-    `<g fill="none" stroke="url(#au)"><circle cx="128" cy="138" r="66" stroke-width="1.6" stroke-opacity=".9"/><circle cx="128" cy="138" r="72" stroke-width=".8" stroke-opacity=".5" stroke-dasharray="3 5"/></g>`,
-    seq(6, (i) => star4(128 + 66 * cos(i * 60 - 30), 138 + 66 * sin(i * 60 - 30), 5, '#f4ffb0')),
-    shard(50, 90, 1.5, -20) + shard(206, 84, 1.3, 25) + shard(42, 156, 1, 30) + shard(216, 150, 1.1, -30) + shard(88, 52, .9, 10) + shard(172, 60, 1, -14),
-    crag(38, 270, 62, 60, -8, '#c8aa6c', '#5a4428'), crag(218, 270, 62, 60, 8, '#c8aa6c', '#5a4428'),
-    `<g fill="none" stroke="#9fd06a" stroke-width="1.6" stroke-linecap="round"><path d="M20 238Q26 226 36 220M58 240Q52 230 44 224M198 240Q204 230 212 224M236 238Q230 226 220 220"/></g>`,
-    sparks(5, 24, [40, 40, 216, 230], ['#f4ffb0', G2, '#fff'], 1.6)),
-  // STYX PASSAGE (water, mobility): a lunge along a short spectral current; the sword through a ring of the dark river, its ghosts behind it
-  'CP-010': () => {
-    const ring = (r0, r1, a, span, w, c, o = 1) => `<path d="${brush(spiral(128, 122, r0, r1, a, a + span), 18, (t) => leaf(t) * w)}" fill="${c}" fill-opacity="${o}"/>`;
-    const wisp = (x, y, h, a) => `<g transform="translate(${x} ${y}) rotate(${a})"><path d="${flameD(0, 0, h, h * .42, h * .2)}" fill="#a8f4ec" fill-opacity=".75"/><circle cx="0" cy="${n1(-h * .2)}" r="${n1(h * .1)}" fill="#fff"/></g>`;
-    return icon('water', rgrad('pt', [[0, '#f4fffd'], [.35, '#a8f4ec', .9], [.75, '#2aa8ac', .55], [1, '#0f5560', 0]]),
-      bk('water', { seed: 3, con: -1, stars: 14, box: [10, 60, 246, 190], sk: [[0, '#03090d'], [.5, '#07262e'], [1, '#0d4f5a']], glows: [[128, 122, 120, .55]], rays: [128, 122, .1, 16, '#a8f4ec'] }),
-      `<path d="M0 0H256V24L240 38L228 20L212 58L198 24L182 32L166 16L152 44L134 18L114 30L98 14L80 50L62 22L44 34L28 16L12 42L0 24Z" fill="#041014" stroke="#3ac8c8" stroke-opacity=".45" stroke-width="1"/>`,
-      `<circle cx="128" cy="122" r="66" fill="url(#pt)"/>`,
-      glow(`<circle cx="128" cy="122" r="62" fill="none" stroke="#3ac8c8" stroke-width="14"/>`, .8),
-      ring(70, 60, 150, 200, 9, '#0f6f78') + ring(66, 58, 330, 190, 9, '#178a92') + ring(64, 60, 200, 160, 6, '#3ac8c8') + ring(62, 58, 20, 150, 6, '#3ac8c8') + ring(60, 56, 250, 120, 3.2, '#c8fff6') + ring(60, 57, 70, 110, 3, '#c8fff6') + ring(74, 70, 290, 80, 2, '#a8f4ec', .8) + ring(75, 72, 110, 70, 2, '#a8f4ec', .8),
-      ground([[0, 204], [256, 204]], '#04161b', '', 0), `<ellipse cx="128" cy="226" rx="70" ry="9" fill="#5fe6d8" fill-opacity=".28"/><ellipse cx="128" cy="240" rx="40" ry="4" fill="#a8f4ec" fill-opacity=".25"/>`,
-      scrolls(206, '#a8f4ec'),
-      wisp(40, 176, 24, -14) + wisp(216, 168, 22, 12) + wisp(58, 96, 16, -30) + wisp(204, 84, 14, 24),
-      `<path d="${brush(bez([30, 160], [72, 122], [118, 166], [216, 100]), 20, (t) => comet(t) * 7)}" fill="#a8f4ec" fill-opacity=".55"/>`,
-      ghost(46, 145, 76, 1.04, '#5fe6d8', .22) + ghost(70, 139, 76, 1.04, '#a8f4ec', .42),
-      sword(94, 133, 76, 1.04, 'hb', '#a8f4ec'),
-      `<path d="${brush(bez([32, 128], [80, 166], [128, 96], [208, 104]), 20, (t) => comet(t) * 5)}" fill="#e4fffb" fill-opacity=".75"/>`,
-      star4(196, 108, 14, '#fff'), sparks(3, 26, [30, 60, 226, 196], ['#c8fff6', '#fff', '#5fe6d8'], 1.7));
-  },
-  // AEOLUS' BREATH (wind, buff): the sword raised to the wind, the wind's wings on it
-  'CP-040': () => {
-    const curl = (x, y, r, dir, w) => `<path d="${brush(spiral(x, y, r, 2, dir > 0 ? 200 : -20, dir > 0 ? 200 + 520 : -20 - 520), 26, (t) => (1 - t) * w + .3)}"/>`;
-    return icon('wind', grad('f1', [[0, '#ffffff'], [1, '#aee9dc']], 'x1="0" y1="0" x2="1" y2="0"') + grad('f2', [[0, '#f2fffb'], [1, '#86d6c8']], 'x1="0" y1="0" x2="1" y2="0"') + grad('f3', [[0, G1], [1, G2]], 'x1="0" y1="0" x2="1" y2="0"') + grad('cw', [[0, '#ffffff'], [1, '#9fe0d2']]),
-      bk('wind', { seed: 8, con: 0, box: [6, 6, 250, 70], glows: [[128, 76, 120, .75]], rays: [128, 70, .11, 18, '#fff'] }),
-      cloud([[-10, 186, 30], [30, 196, 24], [62, 216, 16], [84, 236, 12]], 256, '#2c8a90', '#c8fff0', .55), cloud([[172, 236, 12], [194, 216, 16], [226, 196, 24], [266, 186, 30]], 256, '#2c8a90', '#c8fff0', .55),
-      `<g fill="#fff" fill-opacity=".8">${curl(66, 86, 13, -1, 2.6)}${curl(190, 86, 13, 1, 2.6)}</g>`,
-      `<path d="${brush(spiral(128, 124, 50, 26, 160, 380, .42), 22, (t) => leaf(t) * 4.6)}" fill="#fff" fill-opacity=".75"/>`,
-      glow(`<path d="M128 70V172" stroke="#fff" stroke-width="30"/>`, .7),
-      wings(128, 168, 1.1, ['url(#f1)', 'url(#f2)', 'url(#f3)'], '#17505e'),
-      sword(128, 168, 0, 1, 'st', '#ffffff'),
-      `<path d="${brush(spiral(128, 134, 40, 18, 10, 200, .4), 20, (t) => leaf(t) * 4.6)}" fill="#fff" fill-opacity=".92" stroke="#62c6b8" stroke-width=".8"/><path d="${brush(spiral(128, 98, 27, 11, -10, 190, .4), 18, (t) => leaf(t) * 3.4)}" fill="#fff" fill-opacity=".92" stroke="#62c6b8" stroke-width=".8"/>`,
-      cloud([[10, 236, 28], [52, 244, 24], [96, 250, 20], [160, 250, 20], [204, 244, 24], [246, 236, 28]], 256, 'url(#cw)', '#ffffff', .96),
-      feather(60, 56, 30, 16, 4, '#fff', '#1f6475') + feather(192, 48, 140, 14, 3.6, '#fff', '#1f6475') + feather(206, 190, 200, 12, 3, '#fff', '#1f6475'),
-      star4(128, 68, 15, '#fff'), sparks(8, 22, [34, 36, 222, 206], ['#fff', G1, '#d4fff0'], 1.5));
-  },
-  // THE LAST FIRE (fire, ULTIMATE): the sword raised to the dawn, a vast dawn wave in six pulses
-  'CP-021': () => {
-    const e = E.fire, fl = [[2, 150, 30, -10], [30, 118, 30, 14], [58, 100, 26, -12], [84, 66, 22, 10], [104, 44, 16, -6]];
-    return icon('fire', blade2('hu', '#ffffff', G1, '#ffc24a', '#e8741c') + rgrad('sn', [[0, '#ffffff'], [.45, '#fff6c8'], [.8, '#ffd45a'], [1, '#ffab2e']]) + grad('pu', [[0, G1], [1, '#ff9a2a']]),
-      bk('fire', { seed: 6, con: [0, 1], box: [6, 6, 250, 56], sk: [[0, '#2a0711'], [.26, '#8a1a14'], [.48, '#e2581a'], [.64, '#ffb840'], [.74, '#fff0b0'], [1, '#ffcf5a']], glows: [[128, 166, 150, .9, '#fff3c0']] }),
-      rays(128, 166, 230, 26, G1, .19, 3.3, 180, 360, 40),
-      cloud([[-4, 120, 20], [26, 126, 15], [50, 132, 9]], 138, '#a8281a', '#ffd27a', .7), cloud([[206, 132, 9], [228, 124, 16], [258, 118, 20]], 138, '#a8281a', '#ffd27a', .7), cloud([[40, 98, 11], [60, 102, 8]], 106, '#c23a1a', '#ffe89a', .6), cloud([[198, 100, 9], [216, 96, 11]], 105, '#c23a1a', '#ffe89a', .6),
-      halo(128, 166, 70, '#fff6c8', .9), `<circle cx="128" cy="166" r="62" fill="url(#sn)"/><circle cx="128" cy="166" r="62" fill="none" stroke="#fff" stroke-opacity=".8" stroke-width="1.4"/>`,
-      seq(6, (i) => star4(128 + 90 * cos(-150 + i * 24), 166 + 90 * sin(-150 + i * 24), i === 2 || i === 3 ? 7 : 5.5, '#fff')),
-      ground([[0, 172], [30, 168], [60, 174], [92, 178], [128, 180], [164, 178], [196, 174], [226, 168], [256, 172]], '#4a0f12', '#ffd27a', .8), temple(44, 170, .62, '#4a0f12'), temple(210, 170, .5, '#4a0f12'),
-      `<path d="M0 180H256V256H0Z" fill="url(#pu)" fill-opacity=".35"/>`,
-      rings(128, 208, 44, 9, 3, G1, 1.62, 4.4),
-      glow(`<ellipse cx="128" cy="208" rx="60" ry="14" fill="#fff"/><path d="M128 78V196" stroke="#fff3a8" stroke-width="30"/>`, .8),
-      fire(fl.flatMap(([x, h, w, l]) => [[x, 266, h, w, l], [256 - x, 266, h, w, -l]]), e.k),
-      sword(128, 198, 0, 1.2, 'hu', '#fff3a8'), flare(128, 78, 24),
-      sparks(6, 40, [20, 60, 236, 240], [G1, '#ffd27a', '#fff'], 2));
-  },
-});
-Object.assign(ART, {
-  // CHARGE (neutral, mobility): a lunge with the sword down a short lane; bronze and dust
-  'CP-001': () => { const e = E.neutral, k = [G5, G4, G3, G2, G1], d = dash(k, 122, 160, 58, 1, [44, 200], 20, 'st');
-    return icon('neutral', '', bk('neutral', { seed: 1, con: 0, glows: [[160, 120, 120, .55]], hz: 192, temple: [70, 190, .5], gr: 224 }),
-      cloud([[52, 214, 11], [70, 208, 10], [88, 213, 8], [102, 216, 5]], 215, '#c8a46a', G1, .75),
-      streaks(58, [[90, 100, 40, .5], [56, 140, 28, .35], [150, 204, 46, .5], [190, 180, 26, .35], [130, 66, 24, .3]], G1), d.back, d.front,
-      laurel(128, 128, 96, 100, 60, 4, G3, INK, 13), sparks(1, 22, [40, 120, 160, 224], [G1, G2, '#fff'], 1.8)); },
-  // ECHO'S REFRAIN (neutral, buff): the sword raised, a small rally pulse from the blade (heals, steadies)
-  'CP-005': () => { const e = E.neutral, arc = (r, w, o) => `<path d="${brush(spiral(128, 124, r, r, -32, 32), 12, (t) => leaf(t) * w)}${brush(spiral(128, 124, r, r, 148, 212), 12, (t) => leaf(t) * w)}" fill="${G1}" fill-opacity="${o}" stroke="${G4}" stroke-width=".8"/>`;
-    return icon('neutral', '', bk('neutral', { seed: 3, con: 4, glows: [[128, 124, 120, .7]], rays: [128, 124, .1, 16, G1], gr: 226 }),
-      halo(128, 124, 40, G1, .7), arc(40, 3.2, 1), arc(58, 2.8, .85), arc(76, 2.4, .65),
-      laurel(128, 136, 88, 35, 84, 5, G3, INK, 15), laurel(128, 136, 88, 145, 96, 5, G3, INK, 15),
-      sword(128, 186, 0, 1.06, 'st', G1), flare(128, 80, 16),
-      `<path d="M84 76h4v-4h4v4h4v4h-4v4h-4v-4h-4zM164 92h3v-3h3v3h3v3h-3v3h-3v-3h-3zM96 168h3v-3h3v3h3v3h-3v3h-3v-3h-3zM170 160h4v-4h4v4h4v4h-4v4h-4v-4h-4z" fill="#b8f08a" stroke="#3f6a3a" stroke-width=".8"/>`,
-      sparks(5, 18, [50, 50, 206, 200], [G1, '#fff', '#b8f08a'], 1.5)); },
-  // HEARTHGUARD (fire, buff): the sword raised in a guard wreathed in embers; the hearth's shield
-  'CP-002': () => { const e = E.fire;
-    return icon('fire', rgrad('sh', [[0, '#ffd89a'], [.55, '#d2601e'], [1, '#6a1410']], 'cx=".38" cy=".32" r=".8"') + rgrad('gm', [[0, '#5a1414'], [1, '#2a0a0e']]),
-      bk('fire', { seed: 2, con: 1, glows: [[128, 140, 120, .6]], rays: [128, 138, .1], hz: 204 }),
-      fire([[62, 238, 84, 22, -8], [96, 242, 124, 26, 8], [160, 242, 124, 26, -8], [194, 238, 84, 22, 8]], e.k),
-      halo(128, 138, 58, '#ffb03a', .7), sword(102, 178, 35, 1.36, 'hb', '#fff3a8'),
-      shield(128, 138, 52, 'sh', '#6a1410', boss(128, 138, 23, 'gm', `<path d="${flameD(128, 153, 28, 18, 3)}" fill="${e.k[2]}" stroke="${INK}" stroke-width="1.2"/><path d="${flameD(128, 152, 17, 10, 1)}" fill="${e.k[4]}"/>`)),
-      seq(10, (i) => { const a = i * 36 + 10, x = 128 + 68 * cos(a), y = 138 + 68 * sin(a); return `<path d="M${P(x, y - 5)}L${P(x + 3, y)}L${P(x, y + 5)}L${P(x - 3, y)}Z" fill="${i % 2 ? e.k[4] : e.k[3]}" stroke="${e.k[0]}" stroke-width=".7"/>`; }),
-      fire([[110, 250, 40, 14, -5], [146, 250, 40, 14, 5]], e.k, 1), sparks(2, 26, [36, 40, 220, 220], [e.k[4], e.k[3], '#fff'], 1.8)); },
-  // HOUNDBREAKER (fire, boss): a heavy overhead chop in two hits; the blade comes down between two fangs of flame
-  'CP-006': () => { const e = E.fire, tp = tipOf(150, 76, 201, 1.2);
-    return icon('fire', '', bk('fire', { seed: 6, con: 2, glows: [[110, 190, 110, .7]], hz: 190, gr: 204 }),
-      cracks([108, 206], [[56, 222], [84, 244], [140, 246], [176, 224]], e.k[3], 2.2),
-      horn(bez([58, 110], [44, 150], [72, 182], [104, 200]), 15, [e.k[0], e.k[2], e.k[3], G1, '#fff'], .6), horn(bez([196, 126], [192, 162], [158, 188], [114, 202]), 13, [e.k[0], e.k[2], e.k[3], G1, '#fff'], .6),
-      streaks(201, [[176, 40, -40, .5], [128, 44, -30, .4], [190, 80, -30, .35]], '#ffd9a0'),
-      sword(150, 76, 201, 1.2, 'hb', '#fff3a8'), burst(tp[0], tp[1] + 6, 42, '#ffb03a'),
-      fire([[78, 214, 30, 9, -5], [142, 216, 34, 10, 6]], e.k, 1), sparks(6, 26, [50, 110, 190, 220], [e.k[4], e.k[3], '#fff'], 2)); },
-  // THREEFOLD ROAR (fire, area): three slashes, three cones of flame from the same facing
-  'CP-011': () => { const e = E.fire, cone = (a, q) => `<g transform="rotate(${a} 128 196) translate(128 196) scale(${q}) translate(-128 -196)">${fire([[128, 196, 128, 28, 0], [112, 192, 78, 15, -10], [144, 192, 78, 15, 10]], e.k)}</g>`;
-    return icon('fire', '', bk('fire', { seed: 11, con: [0, 1], glows: [[128, 140, 125, .65]], hz: 206, gr: 228 }),
-      halo(128, 180, 44, '#ffb03a', .8), cone(-44, .86), cone(44, .86), cone(0, 1),
-      `<g fill="none" stroke="${G1}" stroke-linecap="round" stroke-opacity=".9"><path d="${line(spiral(128, 196, 58, 58, -128, -52), 10)}" stroke-width="2.2"/><path d="${line(spiral(128, 196, 84, 84, -122, -58), 10)}" stroke-width="1.6"/></g>`,
-      sword(128, 216, 0, .9, 'hb', '#fff3a8'), flare(128, 126, 13), sparks(11, 30, [40, 50, 216, 200], [e.k[4], e.k[3], '#fff'], 2)); },
-  // FORGE OF UNMAKING (fire, area): the sword slammed into a molten anvil rune; three fissures erupt
-  'CP-017': () => { const e = E.fire;
-    return icon('fire', grad('an', [[0, '#5a4048'], [.3, '#2e2026'], [1, '#150c12']]),
-      bk('fire', { seed: 17, con: 3, glows: [[128, 170, 120, .7]], gr: 208 }),
-      glow(`<path d="M128 214L44 238M128 214V250M128 214L212 238" stroke="#ff6a22" stroke-width="12" fill="none"/>`, .9),
-      cracks([128, 212], [[46, 236], [128, 250], [210, 236]], e.k[4], 3, 5), fire([[46, 240, 34, 9, -5], [128, 254, 30, 9, 0], [210, 240, 34, 9, 5]], e.k, 1),
-      `<path d="M80 168H168L190 174L168 180H150C146 192 150 200 164 206V214H92V206C106 200 110 192 106 180H80Z" fill="url(#an)" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/><path d="M82 169.5H168L186 174" fill="none" stroke="#ffb03a" stroke-width="1.6"/>`,
-      `<circle cx="128" cy="194" r="9" fill="none" stroke="${e.k[4]}" stroke-width="1.8"/><path d="M128 187V201M122 191L134 197M134 191L122 197" stroke="${e.k[4]}" stroke-width="1.4"/>`,
-      halo(128, 168, 26, '#ffe89a', .9), sword(128, 60, 180, 1.07, 'hb', '#fff3a8'), rays(128, 168, 56, 11, '#fff', .85, 2.6, 196, 344, 10),
-      sparks(17, 34, [60, 80, 196, 170], [e.k[4], e.k[3], '#fff'], 2.2)); },
-  // CINDER FAN (fire, area): a swing that throws a fan of three burning crescents
-  'CP-023': () => { const e = E.fire;
-    return icon('fire', '', bk('fire', { seed: 23, con: 0, glows: [[140, 130, 125, .6]], hz: 204, temple: [206, 200, .5], gr: 226 }),
-      glow(`<path d="${brush(spiral(74, 196, 112, 112, -80, -8), 14, (t) => leaf(t) * 30)}" fill="#ff5a1f"/>`, .7),
-      cres(74, 196, 138, -72, -16, 11, e.k), cres(74, 196, 110, -76, -12, 9.5, e.k), cres(74, 196, 82, -80, -8, 8, e.k),
-      sword(74, 196, 36, .92, 'hb', '#fff3a8'), sparks(23, 30, [80, 60, 220, 200], [e.k[4], e.k[3], '#fff'], 2.2), star4(128, 122, 10, '#fff')); },
-  // HELIOS NEEDLE (fire, boss): a focused solar thrust, three hits on one target
-  'CP-024': () => { const e = E.fire, L = lance(e.k, 88, 128, 90, .9, 46, 9);
-    return icon('fire', rgrad('sn', [[0, '#ffffff'], [.5, '#fff0a8'], [1, '#ffab2e']]),
-      bk('fire', { seed: 24, con: 1, glows: [[70, 140, 110, .7, '#ffd27a']], hz: 200, gr: 226 }),
-      `<g transform="rotate(-16 128 128)">${rays(64, 128, 70, 16, G1, .5, 5, 0, 360, 30)}${halo(64, 128, 34, '#fff3c0', .9)}<circle cx="64" cy="128" r="27" fill="url(#sn)" stroke="${e.k[0]}" stroke-width="1.4"/>${L.back}${sword(88, 128, 90, .9, 'hb', '#fff3a8')}${L.rings}</g>`,
-      sparks(24, 22, [60, 70, 220, 180], [e.k[4], '#fff'], 1.8)); },
-  // HESTIA'S MANTLE (fire, buff): a warm flame mantle runs up the sword; the hearth's brazier and its halo
-  'CP-025': () => { const e = E.fire, wrap = (y, r, w) => `<path d="${brush(spiral(128, y, r, r * .5, 10, 200, .4), 18, (t) => leaf(t) * w)}" fill="${e.k[4]}" stroke="${e.k[2]}" stroke-width="1"/>`;
-    return icon('fire', '', bk('fire', { seed: 25, con: 2, glows: [[128, 120, 120, .65, '#ffb86a']], rays: [128, 70, .09, 16, G1], gr: 226 }),
-      halo(128, 130, 44, '#ffb03a', .8), `<path d="${brush(spiral(128, 138, 44, 22, 170, 372, .4), 20, (t) => leaf(t) * 5)}" fill="${e.k[2]}" fill-opacity=".85"/>`,
-      fire([[104, 200, 76, 17, -8], [152, 200, 76, 17, 8], [128, 200, 50, 16, 0]], e.k),
-      sword(128, 190, 0, 1.08, 'hb', '#fff3a8'), wrap(150, 36, 5), wrap(116, 26, 4), wrap(90, 16, 3),
-      `<path d="M86 196H170Q164 226 128 228Q92 226 86 196Z" fill="url(#gd)" stroke="${INK}" stroke-width="2"/><path d="M82 192H174V199H82Z" fill="url(#gd)" stroke="${INK}" stroke-width="1.6"/><path d="M104 226L96 246M152 226L160 246M128 228V244" stroke="${INK}" stroke-width="5.5" stroke-linecap="round"/><path d="M104 226L96 246M152 226L160 246M128 228V244" stroke="${G3}" stroke-width="3" stroke-linecap="round"/><path d="M96 206Q128 214 160 206" fill="none" stroke="${G5}" stroke-width="1.3"/>`,
-      glow(`<ellipse cx="128" cy="66" rx="30" ry="8" fill="none" stroke="${G1}" stroke-width="6"/>`, .9), `<ellipse cx="128" cy="66" rx="30" ry="8" fill="none" stroke="${INK}" stroke-width="5"/><ellipse cx="128" cy="66" rx="30" ry="8" fill="none" stroke="url(#gd)" stroke-width="3"/>`,
-      sparks(25, 24, [60, 40, 196, 190], [e.k[4], e.k[3], '#fff'], 1.8)); },
-  // ASHEN VORTEX (fire, utility): a spin with the sword makes a fire whirl that draws foes in
-  'CP-026': () => { const e = E.fire, lv = [[204, 24], [178, 36], [150, 50], [120, 64], [90, 78]];
-    return icon('fire', '', bk('fire', { seed: 26, con: 0, glows: [[128, 150, 120, .6]], hz: 206, gr: 222 }),
-      halo(128, 206, 50, '#ff6a22', .8), lv.map(([y, r]) => `<path d="${brush(spiral(128, y, r, r, 190, 350, .3), 14, (t) => leaf(t) * (3 + r * .07))}" fill="${e.k[1]}" stroke="${e.k[0]}" stroke-width="1"/>`).join(''),
-      sword(128, 200, 10, 1.02, 'hb', '#fff3a8'),
-      lv.map(([y, r], i) => cres(128, y, r, 12 + i * 6, 168 + i * 6, 3.6 + r * .08, e.k, .3)).join(''),
-      rings(128, 214, 30, 6, 2, e.k[4], 1.7, 2.2),
-      `<g fill="#5a4a4a" stroke="${INK}" stroke-width=".6">${seq(12, (i) => { const r = rnd(i * 13 + 5), x = 34 + r() * 188, y = 70 + r() * 130, s = 2 + r() * 3; return `<path d="M${P(x, y)}l${n1(s)} ${n1(-s * .6)}l${n1(s * .4)} ${n1(s)}l${n1(-s)} ${n1(s * .5)}z"/>`; })}</g>`,
-      sparks(26, 28, [40, 50, 216, 210], [e.k[4], e.k[3], '#fff'], 2)); },
-});
-// drops of water: [x, y, size, lean]
 const drops = (list, c, ln) => list.map(([x, y, s, a]) => `<g transform="translate(${x} ${y}) rotate(${a || 0})"><path d="M0 ${-s}C${n1(s * .1)} ${n1(-s * .4)} ${n1(s * .6)} ${n1(s * .1)} ${n1(s * .6)} ${n1(s * .45)}A${n1(s * .6)} ${n1(s * .6)} 0 1 1 ${n1(-s * .6)} ${n1(s * .45)}C${n1(-s * .6)} ${n1(s * .1)} ${n1(-s * .1)} ${n1(-s * .4)} 0 ${-s}Z" fill="${c}" stroke="${ln}" stroke-width="1"/><circle cx="${n1(-s * .2)}" cy="${n1(s * .4)}" r="${n1(s * .16)}" fill="#fff"/></g>`).join('');
 // foam: white dots along a curve
 const foam = (fn, n, r = 2.4, seed = 1) => { const q = rnd(seed); return `<g fill="#fff" stroke="#0f6f78" stroke-width=".6">${seq(n, (i) => { const p = fn((i + .5) / n); return `<circle cx="${n1(p[0] + (q() - .5) * 5)}" cy="${n1(p[1] + (q() - .5) * 5)}" r="${n1(r * (.6 + q() * .8))}"/>`; })}</g>`; };
-Object.assign(ART, {
-  // TIDE REVERSAL (water, area): a wide crest of water slashed across the foes, two waves that push them away
-  'CP-007': () => { const e = E.water, W = 'M0 256V186C36 170 62 138 96 110C128 84 168 86 184 110C196 130 186 150 168 148C180 140 180 126 170 118C148 104 126 132 122 168C118 200 160 214 256 208V256Z';
-    return icon('water', grad('wv', [[0, '#3ac8c8'], [.5, '#127888'], [1, '#062a3a']]) + grad('wb', [[0, '#1c8a98'], [1, '#07303e']]),
-      bk('water', { seed: 7, con: 0, glows: [[150, 120, 120, .5]] }), moon(196, 60, 15, '#e4fffb', -30),
-      `<g transform="translate(-30 -24) scale(1.25 1)"><path d="${W}" fill="url(#wb)" stroke="${INK}" stroke-width="2"/></g>`,
-      `<path d="${W}" fill="url(#wv)" stroke="${INK}" stroke-width="2.2" stroke-linejoin="round"/><path d="M14 196C50 176 76 146 106 122C130 104 158 100 172 112" fill="none" stroke="#a8f4ec" stroke-width="2.4" stroke-linecap="round"/><path d="M30 222C70 196 90 170 112 150M60 236C86 216 100 200 110 184" fill="none" stroke="#a8f4ec" stroke-opacity=".5" stroke-width="1.6" stroke-linecap="round"/>`,
-      foam(bez([96, 108], [128, 82], [172, 84], [186, 112]), 9, 3.4, 3), foam(bez([186, 112], [198, 134], [184, 152], [166, 148]), 5, 2.6, 5), foam(bez([60, 118], [80, 96], [110, 78], [140, 76]), 6, 2.2, 9),
-      sword(196, 206, -56, .98, 'hb', '#a8f4ec'), `<path d="${brush(spiral(150, 170, 74, 74, 178, 262), 14, (t) => leaf(t) * 4)}" fill="#f4fffd" fill-opacity=".9"/>`,
-      drops([[206, 96, 6, 20], [222, 128, 5, 30], [150, 60, 5, 0], [112, 58, 4, -10]], '#a8f4ec', '#0f6f78'), sparks(7, 18, [40, 50, 220, 200], ['#fff', '#a8f4ec'], 1.6)); },
-  // FLOODBORN MERCY (water, area): a spin with the sword whips a spiralling flood round her, four hits
-  'CP-014': () => { const e = E.water;
-    return icon('water', '', bk('water', { seed: 14, con: 4, glows: [[128, 134, 125, .6]], rays: [128, 134, .08] }),
-      halo(128, 134, 60, '#3ac8c8', .7), vortex(128, 136, 16, 92, .86, e.k, 4, 250, 9, 20),
-      foam(spiral(128, 136, 88, 96, 0, 360, .86), 16, 2.4, 2),
-      sword(128, 180, 0, .96, 'hb', '#e4fffb'), `<path d="${brush(spiral(128, 150, 30, 14, 10, 200, .4), 16, (t) => leaf(t) * 4)}" fill="#f4fffd" stroke="#3ac8c8" stroke-width=".8"/>`,
-      drops([[128, 40, 7, 0], [218, 134, 7, 90], [128, 226, 7, 180], [38, 134, 7, 270]], '#a8f4ec', '#0f6f78'), flare(128, 84, 13), sparks(14, 20, [40, 40, 216, 216], ['#fff', '#a8f4ec'], 1.6)); },
-  // RIPTIDE STEP (water, mobility): a lunge riding a ribbon of water off the blade
-  'CP-027': () => { const e = E.water, d = dash(e.k, 116, 146, 66, .98, [40, 206], 17, 'hb', -.2);
-    return icon('water', '', bk('water', { seed: 27, con: 0, glows: [[160, 120, 120, .5]], sea: 214 }), moon(70, 56, 13, '#e4fffb', 20),
-      `<path d="${brush(spiral(58, 186, 26, 4, 60, -330), 22, (t) => (1 - t) * 6 + .4)}" fill="${e.k[2]}" stroke="${e.k[0]}" stroke-width="1.2"/>`,
-      streaks(66, [[96, 92, 40, .5], [150, 190, 44, .45], [190, 168, 26, .35]], '#e4fffb'), d.back, foam(d.T, 10, 2.2, 4), d.front,
-      drops([[76, 134, 6, -40], [104, 196, 5, -60], [60, 160, 4, -50]], '#a8f4ec', '#0f6f78'), sparks(27, 20, [40, 110, 170, 210], ['#fff', '#a8f4ec'], 1.6)); },
-  // AEGEAN BREAKER (water, area): two crescent waves of water slashed from the blade
-  'CP-028': () => { const e = E.water;
-    return icon('water', '', bk('water', { seed: 28, con: 1, glows: [[110, 130, 125, .5]], sea: 216, temple: [48, 214, .5] }),
-      `<g transform="translate(256 0) scale(-1 1)">${glow(`<path d="${brush(spiral(74, 200, 112, 112, -84, -6), 14, (t) => leaf(t) * 28)}" fill="#3ac8c8"/>`, .6)}${cres(74, 200, 136, -74, -14, 13, e.k)}${foam(spiral(74, 200, 147, 147, -70, -18), 9, 2.6, 2)}${cres(74, 200, 98, -80, -8, 11, e.k)}${foam(spiral(74, 200, 107, 107, -74, -14), 7, 2.4, 6)}${sword(74, 200, 38, .92, 'hb', '#a8f4ec')}</g>`,
-      drops([[60, 80, 6, -30], [40, 128, 5, -50], [108, 52, 5, -10]], '#a8f4ec', '#0f6f78'), sparks(28, 18, [40, 50, 200, 200], ['#fff', '#a8f4ec'], 1.6)); },
-  // NEREID'S THRUST (water, boss): a compressed lance of water from the point, three pressure hits
-  'CP-029': () => { const e = E.water, L = lance(e.k, 82, 184, 43, .86, 62, 10), ax = seg([82, 184], L.end), coil = (t) => { const p = ax(t), w = Math.sin(t * Math.PI * 5) * 13 * (1 - t * .5); return [p[0] + w * cos(43), p[1] + w * sin(43)]; };
-    return icon('water', '', bk('water', { seed: 29, con: 2, glows: [[150, 110, 120, .55]], sea: 218 }),
-      L.back, `<path d="${line(coil, 40)}" fill="none" stroke="${e.k[0]}" stroke-width="5" stroke-linecap="round"/><path d="${line(coil, 40)}" fill="none" stroke="${e.k[4]}" stroke-width="2.6" stroke-linecap="round"/>`,
-      sword(82, 184, 43, .86, 'hb', '#a8f4ec'), L.rings,
-      drops([[196, 120, 6, 130], [150, 60, 5, -40], [210, 150, 4, 120]], '#a8f4ec', '#0f6f78'), sparks(29, 20, [60, 50, 210, 190], ['#fff', '#a8f4ec'], 1.6)); },
-  // SPRING OF ASCLEPIUS (water, buff): the sword raised calls up a spring that heals; his serpent round the blade
-  'CP-030': () => { const e = E.water, jet = (m) => { const f = bez([128, 196], [128 + m * 16, 108], [128 + m * 62, 112], [128 + m * 70, 196]); return `<path d="${brush(f, 18, (t) => leaf(t) * 5 + 1.4)}" fill="${e.k[2]}" stroke="${e.k[0]}" stroke-width="1.2"/><path d="${brush(f, 18, (t) => leaf(t) * 2 + .4)}" fill="${e.k[4]}"/>`; };
-    const coil = (y, r, w) => `<path d="${brush(spiral(128, y, r, r, 8, 200, .42), 16, (t) => w)}" fill="#7fc86a" stroke="${INK}" stroke-width="1.3"/><path d="${brush(spiral(128, y - 1, r, r, 40, 150, .42), 10, (t) => w * .3)}" fill="#d8f8a0"/>`;
-    return icon('water', grad('bs', [[0, '#f4fffd'], [1, '#6ab8c0']]), bk('water', { seed: 30, con: 1, glows: [[128, 120, 120, .6]], rays: [128, 80, .09, 16, '#e4fffb'] }),
-      halo(128, 150, 50, '#5fe6d8', .7), jet(-1), jet(1), sword(128, 190, 0, 1.04, 'hb', '#e4fffb'),
-      coil(164, 13, 3.4), coil(140, 13, 3.2), coil(116, 12, 3), `<path d="M134 102C146 96 150 86 142 80C136 76 128 80 130 88" fill="none" stroke="${INK}" stroke-width="8.6" stroke-linecap="round"/><path d="M134 102C146 96 150 86 142 80C136 76 128 80 130 88" fill="none" stroke="#7fc86a" stroke-width="6" stroke-linecap="round"/><circle cx="133" cy="84" r="1.5" fill="${INK}"/><path d="M128 90L122 94M128 90L124 86" stroke="#ff6a6a" stroke-width="1.2"/>`,
-      `<path d="M80 194H176Q170 222 128 224Q86 222 80 194Z" fill="url(#bs)" stroke="${INK}" stroke-width="2"/><path d="M74 190H182V198H74Z" fill="url(#bs)" stroke="${INK}" stroke-width="1.6"/><path d="M112 224H144L150 238H106Z" fill="url(#bs)" stroke="${INK}" stroke-width="1.6"/><path d="M90 204Q128 214 166 204" fill="none" stroke="#2a9aa2" stroke-width="1.3"/>`,
-      drops([[60, 150, 5, 0], [196, 150, 5, 0], [84, 92, 4, 0], [172, 92, 4, 0]], '#a8f4ec', '#0f6f78'),
-      `<path d="M52 96h4v-4h4v4h4v4h-4v4h-4v-4h-4zM196 104h3v-3h3v3h3v3h-3v3h-3v-3h-3z" fill="#b8f08a" stroke="#3f6a3a" stroke-width=".8"/>`, sparks(30, 18, [40, 50, 216, 190], ['#fff', '#a8f4ec'], 1.6)); },
-  // UNDERTOW WELL (water, utility): the sword spun opens a pool that slows and drags
-  'CP-031': () => { const e = E.water;
-    return icon('water', rgrad('wl', [[0, '#020a10'], [.5, '#06303c'], [1, '#127080', 0]]), bk('water', { seed: 31, con: 3, glows: [[128, 170, 120, .5]] }),
-      ground([[0, 150], [256, 150]], '#06222c', e.ed, .4), `<ellipse cx="128" cy="176" rx="100" ry="46" fill="url(#wl)"/>`,
-      vortex(128, 176, 12, 96, .44, e.k, 3, 320, 8, 40), `<ellipse cx="128" cy="176" rx="15" ry="6.6" fill="#020a10" stroke="${e.k[3]}" stroke-width="1.4"/>`,
-      foam(spiral(128, 176, 92, 98, 20, 160, .44), 9, 2.4, 3),
-      sword(128, 70, 180, 1, 'hb', '#a8f4ec'), rings(128, 172, 20, 7, 2, '#f4fffd', 1.5, 2),
-      `<path d="${brush(spiral(128, 108, 30, 16, 170, 372, .4), 16, (t) => leaf(t) * 3.4)}" fill="#f4fffd" fill-opacity=".85"/>`,
-      drops([[80, 128, 5, 0], [182, 122, 6, 0], [150, 96, 4, 0]], '#a8f4ec', '#0f6f78'), sparks(31, 18, [40, 60, 216, 210], ['#fff', '#a8f4ec'], 1.6)); },
-});
 const EK = ['#3e2e1a', '#7c6640', '#b89a62', '#e8d49a', '#fff6d0'], RK = ['#2a1c10', '#5a3e22', '#8a6438', '#c8a070', '#e8d49a'];
-Object.assign(ART, {
-  // PILGRIM'S CLEAVE (earth, area): the sword swept in a broad arc close to the ground
-  'CP-003': () => { const e = E.earth;
-    return icon('earth', '', bk('earth', { seed: 3, con: 0, glows: [[128, 160, 125, .6]], hz: 150, temple: [200, 148, .5] }),
-      ground([[0, 168], [256, 168]], '#2a1e12', e.ed, .5), cracks([128, 178], [[60, 206], [110, 236], [170, 232], [212, 200]], '#1a120a', 1.4, 9),
-      glow(`<path d="${brush(spiral(128, 172, 90, 90, 8, 172, .42), 14, (t) => leaf(t) * 16)}" fill="#f0cf78"/>`, .7),
-      cres(128, 172, 88, 4, 176, 12, [EK[0], EK[1], G3, G2, G1], .42),
-      sword(86, 150, 112, .96, 'st', G1),
-      crag(40, 214, 26, 22, -6, EK[2], EK[0]) + crag(216, 212, 24, 20, 6, EK[2], EK[0]) + crag(128, 238, 22, 24, 0, EK[2], EK[0]),
-      shard(60, 150, 1.5, -30) + shard(96, 122, 1.2, 10) + shard(200, 150, 1.4, 30) + shard(160, 118, 1.1, -20) + shard(128, 104, 1, 0),
-      cloud([[40, 190, 9], [56, 186, 8], [200, 188, 8], [216, 190, 9]], 190, '#c8aa6c', G1, .6), sparks(3, 22, [40, 90, 216, 220], [G1, G2, '#fff'], 1.7)); },
-  // LABYRINTH THREAD (earth, utility): the sword planted, a safe line traced over the ground (the maze and its thread)
-  'CP-009': () => { const e = E.earth, wall = (r, gap) => `<ellipse cx="128" cy="170" rx="${r}" ry="${n1(r * .46)}" fill="none" stroke-dasharray="${n1(r * 2.2)} ${gap}" stroke-dashoffset="${r}"/>`, th = bez([134, 96], [200, 110], [70, 150], [190, 206]);
-    return icon('earth', '', bk('earth', { seed: 9, con: 1, glows: [[128, 170, 125, .6]], hz: 130 }),
-      ground([[0, 136], [256, 136]], '#2e2214', e.ed, .5), `<ellipse cx="128" cy="170" rx="100" ry="46" fill="#4a3820" stroke="${INK}" stroke-width="2"/>`,
-      `<g stroke="${INK}" stroke-width="6" stroke-linecap="round">${wall(92, 12)}${wall(72, 11)}${wall(52, 10)}${wall(32, 9)}</g><g stroke="${EK[3]}" stroke-width="3.4" stroke-linecap="round">${wall(92, 12)}${wall(72, 11)}${wall(52, 10)}${wall(32, 9)}</g>`,
-      `<path d="M128 170V124M128 170H40M128 216V200" stroke="${INK}" stroke-width="6" stroke-linecap="round"/><path d="M128 170V124M128 170H40M128 216V200" stroke="${EK[3]}" stroke-width="3.4" stroke-linecap="round"/>`,
-      halo(128, 166, 18, G2, .9), sword(128, 72, 180, .94, 'st', G1),
-      `<path d="${line(th, 30)}" fill="none" stroke="${INK}" stroke-width="5" stroke-linecap="round"/><path d="${line(th, 30)}" fill="none" stroke="#ff5a4a" stroke-width="2.6" stroke-linecap="round"/><path d="${line(th, 30)}" fill="none" stroke="#ffd0b0" stroke-width=".8" stroke-linecap="round"/>`,
-      `<circle cx="194" cy="210" r="12" fill="#e2483a" stroke="${INK}" stroke-width="1.8"/><path d="M184 206Q194 198 204 208M183 212Q194 204 205 214M188 202Q198 210 200 220M190 220Q186 210 196 199" fill="none" stroke="#ffb0a0" stroke-width="1.2"/>`,
-      sparks(9, 18, [50, 60, 206, 200], [G1, G2, '#fff'], 1.5)); },
-  // SENTINEL'S LESSON (earth, buff): the sword held in an angular guard; a block, then the answer
-  'CP-015': () => { const e = E.earth, tp = tipOf(92, 184, 40, 1.16);
-    return icon('earth', grad('pl', [[0, '#e8d49a'], [.5, '#b89a62'], [1, '#6a5230']]) + grad('pd', [[0, '#a08656'], [1, '#463420']]),
-      bk('earth', { seed: 15, con: 4, glows: [[128, 130, 125, .6]], rays: [128, 130, .1, 16, G2], gr: 222 }),
-      column(46, 218, 96, 18, EK[2], EK[1]), column(210, 218, 96, 18, EK[2], EK[1]),
-      halo(128, 132, 56, '#f0cf78', .6),
-      `<path d="M128 62L180 86V150L128 200L76 150V86Z" fill="url(#gd)" stroke="${INK}" stroke-width="2.4" stroke-linejoin="round"/><path d="M128 72L172 92V146L128 188Z" fill="url(#pd)"/><path d="M128 72L84 92V146L128 188Z" fill="url(#pl)"/><path d="M128 72L172 92V146L128 188L84 146V92Z" fill="none" stroke="${G5}" stroke-width="1.5" stroke-linejoin="round"/><path d="M128 72V188" stroke="${G5}" stroke-width="1.2"/>`,
-      `<path d="M108 158L128 100L148 158" fill="none" stroke="${INK}" stroke-width="10" stroke-linejoin="miter"/><path d="M108 158L128 100L148 158" fill="none" stroke="url(#gd)" stroke-width="6" stroke-linejoin="miter"/>`,
-      sword(92, 184, 40, 1.16, 'st', ''), burst(150, 116, 30, G1, 0, 360), flare(150, 116, 14),
-      sparks(15, 20, [50, 50, 206, 210], [G1, G2, '#fff'], 1.6)); },
-  // WAR WITHOUT WITNESS (earth, area): the sword raised calls a short-lived bronze phalanx that advances and strikes three times
-  'CP-019': () => { const e = E.earth, sp = (x, y, l) => `<path d="M${x} ${y}l${n1(l * .34)} ${n1(-l * .94)}" stroke="${INK}" stroke-width="4.6" stroke-linecap="round"/><path d="M${x} ${y}l${n1(l * .34)} ${n1(-l * .94)}" stroke="${G4}" stroke-width="2.4" stroke-linecap="round"/><path transform="translate(${n1(x + l * .34)} ${n1(y - l * .94)}) rotate(20)" d="M0-16L5-2L0 2L-5-2Z" fill="url(#st)" stroke="${INK}" stroke-width="1.3"/>`;
-    const lam = (x, y, s) => `<path d="M${x - 8 * s} ${y + 10 * s}L${x} ${y - 11 * s}L${x + 8 * s} ${y + 10 * s}" fill="none" stroke="${INK}" stroke-width="${6.4 * s}"/><path d="M${x - 8 * s} ${y + 10 * s}L${x} ${y - 11 * s}L${x + 8 * s} ${y + 10 * s}" fill="none" stroke="url(#gd)" stroke-width="${3.6 * s}"/>`;
-    return icon('earth', rgrad('sh', [[0, '#f0c890'], [.6, '#b87a3a'], [1, '#6a3c1a']], 'cx=".38" cy=".32" r=".8"') + rgrad('gm', [[0, '#7a2a1e'], [1, '#3a100c']]),
-      bk('earth', { seed: 19, con: [0, 1], glows: [[128, 120, 125, .65]], rays: [128, 60, .12, 16, G2], gr: 214 }),
-      sp(58, 190, 104) + sp(92, 190, 116) + sp(150, 190, 116) + sp(184, 190, 104), halo(128, 70, 30, G1, .8), sword(128, 150, 0, .98, 'st', G1), flare(128, 54, 14),
-      shield(70, 172, 30, 'sh', '#6a3c1a', boss(70, 172, 13, 'gm', lam(70, 172, .6))), shield(186, 172, 30, 'sh', '#6a3c1a', boss(186, 172, 13, 'gm', lam(186, 172, .6))), shield(128, 182, 36, 'sh', '#6a3c1a', boss(128, 182, 16, 'gm', lam(128, 182, .75))),
-      cloud([[44, 216, 9], [62, 212, 8], [196, 212, 8], [214, 216, 9]], 216, '#c8aa6c', G1, .6), sparks(19, 20, [40, 40, 216, 140], [G1, G2, '#fff'], 1.6)); },
-  // FAULTSTEP (earth, mobility): a burst forward, sword first, on a stone ridge that erupts under her
-  'CP-032': () => { const e = E.earth, d = dash(EK, 108, 128, 53, .96, [44, 180], 15, 'st');
-    return icon('earth', '', bk('earth', { seed: 32, con: 0, glows: [[150, 110, 120, .55]], hz: 204 }),
-      streaks(53, [[84, 70, 40, .5], [40, 112, 28, .35], [190, 150, 30, .4]], G1),
-      crag(50, 262, 46, 34, 8, EK[1], EK[0]) + crag(84, 262, 66, 40, 12, EK[2], EK[0]) + crag(122, 262, 88, 44, 16, EK[2], '#544024') + crag(162, 262, 112, 46, 20, EK[3], '#544024') + crag(200, 262, 80, 38, 14, EK[2], EK[0]),
-      d.back, d.front, shard(70, 190, 1.4, -30) + shard(116, 168, 1.2, 20) + shard(206, 150, 1.3, 40) + shard(150, 190, 1, 0),
-      cloud([[36, 236, 10], [58, 232, 9], [220, 232, 9]], 236, '#c8aa6c', G1, .5), sparks(32, 20, [40, 60, 216, 200], [G1, G2, '#fff'], 1.6)); },
-  // TITAN'S QUARRY (earth, area): the sword driven into the floor erupts three rows of stone
-  'CP-033': () => { const e = E.earth, row = (m) => crag(128 + m * 34, 204, 34, 24, m * 8, EK[2], EK[0]) + crag(128 + m * 60, 222, 54, 32, m * 13, EK[2], '#544024') + crag(128 + m * 88, 242, 76, 40, m * 16, EK[3], '#544024');
-    return icon('earth', '', bk('earth', { seed: 33, con: 1, glows: [[128, 170, 125, .65]], hz: 160 }),
-      ground([[0, 176], [256, 176]], '#2a1e12', e.ed, .5), cracks([128, 190], [[70, 200], [128, 240], [186, 200], [40, 186], [216, 186]], '#f0cf78', 1.6, 4),
-      row(-1), row(1), sword(128, 92, 180, .98, 'st', G1), burst(128, 190, 40, '#f0cf78'),
-      crag(128, 232, 34, 28, 0, EK[3], EK[1]) + crag(128, 262, 46, 38, 0, EK[3], '#544024'),
-      shard(84, 130, 1.4, -20) + shard(172, 124, 1.3, 25) + shard(60, 160, 1, 30) + shard(198, 158, 1.1, -30), sparks(33, 22, [50, 70, 206, 200], [G1, G2, '#fff'], 1.7)); },
-  // ATLAS STRIKE (earth, boss): one heavy blow with the weight of the ground, then two short shocks
-  'CP-034': () => { const e = E.earth;
-    return icon('earth', rgrad('gl', [[0, '#e8d49a'], [.55, '#8a7248'], [1, '#3a2a18']], 'cx=".36" cy=".3" r=".85"'), bk('earth', { seed: 34, con: 3, glows: [[128, 170, 125, .65]], gr: 226 }),
-      cres(128, 186, 62, 150, 210, 7, [EK[0], EK[1], G3, G2, G1]) + cres(128, 186, 62, -30, 30, 7, [EK[0], EK[1], G3, G2, G1]) + cres(128, 186, 84, 156, 204, 5, [EK[0], EK[1], G3, G2, G1]) + cres(128, 186, 84, -24, 24, 5, [EK[0], EK[1], G3, G2, G1]),
-      halo(128, 186, 44, '#f0cf78', .7), `<circle cx="128" cy="188" r="38" fill="url(#gl)" stroke="${INK}" stroke-width="2.2"/><g fill="none" stroke="${G3}" stroke-width="1.3"><ellipse cx="128" cy="188" rx="38" ry="13"/><ellipse cx="128" cy="188" rx="15" ry="38"/><path d="M92 176Q128 190 164 176M96 206Q128 218 160 206"/></g>`,
-      cracks([128, 152], [[110, 190], [128, 224], [150, 196]], G1, 1.8, 2),
-      sword(128, 50, 180, 1.04, 'st', G1), burst(128, 152, 34, G1),
-      shard(84, 140, 1.5, -30) + shard(172, 138, 1.4, 30) + shard(70, 196, 1.1, 20) + shard(190, 200, 1.2, -20), sparks(34, 22, [50, 60, 206, 220], [G1, G2, '#fff'], 1.7)); },
-  // ROOT OF OLYMPUS (earth, utility): the sword planted, roots rise round it and hold
-  'CP-036': () => { const e = E.earth, lf = (x, y, a) => feather(x, y, a, 15, 4.6, '#8fbe5a', '#234a26');
-    return icon('earth', '', bk('earth', { seed: 36, con: 2, glows: [[128, 150, 125, .55], [128, 220, 90, .4, '#8fbe5a']], gr: 220 }),
-      horn(bez([58, 232], [40, 170], [96, 168], [80, 108]), 9, RK), horn(bez([198, 232], [216, 170], [160, 168], [176, 108]), 9, RK),
-      sword(128, 84, 180, .94, 'st', '#d8f8a0'),
-      horn(bez([92, 236], [80, 190], [150, 186], [140, 138]), 8, RK), horn(bez([164, 236], [176, 196], [108, 176], [118, 128]), 7, RK), horn(bez([128, 240], [120, 210], [136, 200], [128, 180]), 6, RK),
-      lf(80, 108, -120) + lf(80, 108, -40) + lf(176, 108, -60) + lf(176, 108, -140) + lf(140, 138, -20) + lf(118, 128, -160) + lf(62, 160, 200) + lf(194, 160, -20),
-      `<g fill="#2a3a1a" stroke="${INK}" stroke-width=".8"><ellipse cx="72" cy="124" rx="3" ry="4.4"/><ellipse cx="184" cy="124" rx="3" ry="4.4"/></g>`,
-      rings(128, 230, 40, 7, 2, '#b8f08a', 1.6, 2), sparks(36, 20, [50, 60, 206, 220], ['#d8f8a0', G2, '#fff'], 1.6)); },
-});
 const IK = ['#17505e', '#5aa8c0', '#bfeaf4', '#eafcff', '#ffffff'];
 // a wind curl: a spiral ribbon ending in its eye
 const curl = (x, y, r, dir, w, c = '#fff', o = .85) => `<path d="${brush(spiral(x, y, r, 2, dir > 0 ? 200 : -20, dir > 0 ? 720 : -540), 24, (t) => (1 - t) * w + .3)}" fill="${c}" fill-opacity="${o}"/>`;
-Object.assign(ART, {
-  // KAMPE'S STING (wind, boss): one focused strike that marks its target (her scorpion's tail over the mark)
-  'CP-004': () => { const e = E.wind, tail = bez([44, 168], [26, 84], [108, 34], [150, 76]), mk = [150, 124];
-    return icon('wind', '', bk('wind', { seed: 4, con: 3, glows: [[150, 124, 110, .6]], hz: 210 }),
-      seq(7, (i) => { const p = tail(i / 7.4), r = 12 - i * .9; return `<circle cx="${n1(p[0])}" cy="${n1(p[1])}" r="${n1(r)}" fill="#2c6a58" stroke="${INK}" stroke-width="1.6"/><path d="M${P(p[0] - r * .6, p[1] - r * .4)}A${n1(r)} ${n1(r)} 0 0 1 ${P(p[0] + r * .3, p[1] - r * .8)}" fill="none" stroke="#9fe0b0" stroke-width="1.4" stroke-linecap="round"/>`; }),
-      horn(bez([146, 68], [168, 64], [172, 92], [156, 108]), 6.5, [INK, '#7a1a2a', '#e2483a', '#ffb0a0', '#fff']),
-      halo(mk[0], mk[1], 30, '#fff', .7), `<g fill="none" stroke="${INK}" stroke-width="5"><circle cx="150" cy="124" r="30"/><circle cx="150" cy="124" r="17"/><path d="M150 84V98M150 150V164M110 124H124M176 124H190"/></g><g fill="none" stroke="url(#gd)" stroke-width="2.6"><circle cx="150" cy="124" r="30"/><circle cx="150" cy="124" r="17"/><path d="M150 84V98M150 150V164M110 124H124M176 124H190"/></g>`,
-      sword(74, 190, 49, 1, 'hb', '#fff'), `<path d="M150 116L156 124L150 132L144 124Z" fill="#e2483a" stroke="${INK}" stroke-width="1.2"/>`,
-      curl(204, 190, 12, 1, 2.4) + curl(40, 60, 9, -1, 2), sparks(4, 20, [60, 50, 216, 200], ['#fff', '#d4fff0', G2], 1.6)); },
-  // OATH OF THE FURIES (wind, boss): a strike, then three spectral oath ribbons round the target
-  'CP-012': () => { const e = E.wind, rb = (a) => { const f = spiral(132, 122, 78, 34, a, a + 215, .9); const p = f(0); return `<path d="${brush(f, 22, (t) => leaf(Math.pow(t, .7)) * 7 + .3)}" fill="${e.k[3]}" stroke="${e.k[0]}" stroke-width="1.3"/><path d="${brush(f, 22, (t) => leaf(Math.pow(t, .7)) * 2.4 + .1)}" fill="#e2483a" fill-opacity=".85"/>`; };
-    return icon('wind', rgrad('ob', [[0, '#ffffff'], [.5, '#d4fff0'], [1, '#2c8a90']]), bk('wind', { seed: 12, con: 0, glows: [[132, 122, 115, .6]], rays: [132, 122, .08] }),
-      rb(20), rb(140), halo(132, 122, 26, '#fff', .9), `<circle cx="132" cy="122" r="17" fill="url(#ob)" stroke="${INK}" stroke-width="1.8"/>`,
-      sword(78, 184, 41, 1.02, 'hb', '#fff'), rb(260),
-      seq(3, (i) => { const p = spiral(132, 122, 78, 34, 20 + i * 120, 235 + i * 120, .9)(0); return star4(p[0], p[1], 8, '#fff'); }),
-      feather(206, 66, -30, 15, 4, '#fff', '#17505e') + feather(48, 96, 200, 13, 3.6, '#fff', '#17505e'), sparks(12, 20, [50, 50, 216, 206], ['#fff', '#d4fff0', '#ffb0a0'], 1.6)); },
-  // HERMES' RELAY (wind, mobility): two lunges between two safe points, one hit a leg
-  'CP-016': () => { const e = E.wind, A = [64, 200], B = [192, 172], d = dash(e.k, 148, 132, -48, .9, B, 15, 'hb', .1);
-    return icon('wind', grad('f1', [[0, '#ffffff'], [1, '#aee9dc']], 'x1="0" y1="0" x2="1" y2="0"') + grad('f3', [[0, G1], [1, G2]], 'x1="0" y1="0" x2="1" y2="0"'),
-      bk('wind', { seed: 16, con: 1, glows: [[128, 120, 120, .6]], hz: 216 }),
-      rings(A[0], A[1], 13, 4, 2, '#fff', 1.6, 2.2) + rings(B[0], B[1] + 4, 13, 4, 2, '#fff', 1.6, 2.2) + star4(A[0], A[1] - 2, 7, G2) + star4(B[0], B[1] + 2, 7, G2),
-      trail(bez(A, [100, 206], [150, 196], B), 11, e.k, 16, (t) => leaf(t) * .9 + .1), d.back,
-      wings(148, 134, .4, ['url(#f1)', 'url(#f1)', 'url(#f3)'], '#17505e'), d.front,
-      curl(214, 80, 11, 1, 2.2) + curl(52, 110, 9, -1, 2), `<path d="M62 214h4v12h-4zM194 190h4v12h-4zM201 190h4v12h-4z" fill="${G1}" stroke="${INK}" stroke-width=".8"/>`,
-      sparks(16, 20, [50, 50, 216, 200], ['#fff', '#d4fff0', G2], 1.6)); },
-  // BROKEN CHAIN (wind, boss): a rising blow that splits the chain, then two wing-shaped cuts
-  'CP-020': () => { const e = E.wind, L = bez([34, 118], [60, 150], [94, 154], [112, 144]), R = bez([222, 118], [196, 150], [162, 154], [144, 144]);
-    return icon('wind', '', bk('wind', { seed: 20, con: 4, glows: [[128, 140, 120, .65]], rays: [128, 140, .09], hz: 220 }),
-      cres(128, 168, 84, 196, 254, 10, e.k) + cres(128, 168, 84, -74, -16, 10, e.k) + cres(128, 168, 60, 190, 244, 7, e.k) + cres(128, 168, 60, -64, -10, 7, e.k),
-      chain(L, 5, '#c8ccd8', '#7a8098', 1.15), chain(R, 5, '#c8ccd8', '#7a8098', 1.15),
-      halo(128, 142, 26, '#fff', .9), sword(128, 204, 0, 1.12, 'hb', '#fff'), rays(128, 142, 40, 12, '#fff', .9, 3, 0, 360, 12),
-      `<g fill="none" stroke-linecap="round"><path d="M106 110a8 5 -30 0 1 12 -8M150 116a8 5 30 0 0 -10 -10" stroke="${INK}" stroke-width="5.5"/><path d="M106 110a8 5 -30 0 1 12 -8M150 116a8 5 30 0 0 -10 -10" stroke="#c8ccd8" stroke-width="3"/></g>`,
-      flare(128, 90, 13), sparks(20, 22, [50, 50, 206, 200], ['#fff', '#d4fff0', G2], 1.7)); },
-  // ZEPHYR BLINK (wind, mobility): vanish into wind with a lunge, reappear ahead
-  'CP-037': () => { const e = E.wind, d = dash(e.k, 146, 124, 62, .84, [104, 150], 12, 'hb');
-    return icon('wind', '', bk('wind', { seed: 37, con: 0, glows: [[160, 110, 115, .6]], hz: 214 }),
-      `<g stroke-dasharray="3 4">${ghost(58, 174, 62, .84, '#d4fff0', .22, '#ffffff')}</g>`, ghost(76, 164, 62, .84, '#d4fff0', .12),
-      `<g fill="#fff" fill-opacity=".8">${[[70, 150, 150, 126], [84, 176, 160, 150], [60, 128, 130, 104]].map(([a, b, c, d2]) => `<path d="${brush(bez([a, b], [a + 30, b - 26], [c - 30, d2 + 22], [c, d2]), 14, (t) => leaf(t) * 2.6)}"/>`).join('')}</g>`,
-      curl(92, 196, 14, -1, 2.8) + curl(56, 96, 11, 1, 2.2) + curl(120, 84, 8, -1, 1.8),
-      streaks(62, [[110, 70, 40, .5], [150, 186, 40, .45]], '#fff'), d.back, d.front,
-      feather(96, 132, 20, 14, 3.6, '#fff', '#17505e') + feather(196, 160, 150, 12, 3, '#fff', '#17505e'), sparks(37, 22, [40, 60, 200, 200], ['#fff', '#d4fff0'], 1.6)); },
-  // BOREAS CRESCENT (wind, area): three sweeping blades of the north wind
-  'CP-038': () => { const e = E.wind, fl = (x, y, r) => `<path d="M${x - r} ${y}H${x + r}M${x} ${y - r}V${y + r}M${n1(x - r * .7)} ${n1(y - r * .7)}L${n1(x + r * .7)} ${n1(y + r * .7)}M${n1(x - r * .7)} ${n1(y + r * .7)}L${n1(x + r * .7)} ${n1(y - r * .7)}" stroke="#fff" stroke-width="1.3" stroke-linecap="round"/>`;
-    return icon('wind', '', bk('wind', { seed: 38, con: 1, sk: [[0, '#0a1630'], [.45, '#1c4a78'], [.8, '#6ab4d8'], [1, '#e4f8ff']], glows: [[140, 128, 120, .6]], hz: 214, temple: [208, 210, .5] }),
-      glow(`<path d="${brush(spiral(40, 132, 110, 110, -40, 40), 12, (t) => leaf(t) * 34)}" fill="#bfeaf4"/>`, .6),
-      cres(30, 132, 172, -24, 24, 9, IK), cres(26, 132, 136, -32, 32, 11, IK), cres(22, 132, 98, -40, 40, 12, IK),
-      sword(58, 204, 28, .9, 'hb', '#fff'), fl(84, 70, 6) + fl(196, 60, 5) + fl(176, 190, 6) + fl(118, 204, 4) + fl(214, 150, 4),
-      sparks(38, 22, [50, 50, 216, 206], ['#fff', '#eafcff'], 1.6)); },
-  // ANEMOI'S LUNGE (wind, boss): a compressed lance of air from the point, three pressure hits
-  'CP-039': () => { const e = E.wind, L = lance(e.k, 176, 186, -45, .86, 58, 11);
-    return icon('wind', '', bk('wind', { seed: 39, con: 1, glows: [[110, 110, 120, .6]], hz: 216 }),
-      cloud([[196, 120, 14], [216, 116, 12]], 122, '#2c8a90', '#d4fff0', .55), cloud([[40, 176, 13], [60, 172, 11]], 178, '#2c8a90', '#d4fff0', .55),
-      streaks(-45, [[200, 120, 44, .5], [150, 204, 40, .45], [110, 190, 26, .35]], '#fff'), L.back, sword(176, 186, -45, .86, 'hb', '#fff'), L.rings,
-      curl(60, 120, 11, 1, 2.2) + curl(120, 50, 9, -1, 2), sparks(39, 20, [50, 50, 206, 200], ['#fff', '#d4fff0'], 1.6)); },
-  // CYCLONE OF THE ISLES (wind, utility): the sword spun raises a cyclone that draws foes in
-  'CP-041': () => { const e = E.wind, lv = [[202, 16, 0], [180, 26, 5], [156, 38, -4], [130, 52, 6], [104, 66, -3], [80, 80, 2]];
-    return icon('wind', grad('cw', [[0, '#ffffff'], [1, '#9fe0d2']]), bk('wind', { seed: 41, con: -1, stars: 10, glows: [[128, 120, 120, .55]], sea: 212 }),
-      `<path d="M0 213V206L20 203L44 199L62 207L78 213ZM184 213L204 202L228 198L256 205V213Z" fill="${e.hz}" stroke="${e.ed}" stroke-opacity=".5"/>` + temple(40, 201, .42, e.hz),
-      lv.map(([y, r, x]) => `<path d="${brush(spiral(128 + x, y, r, r, 190, 350, .3), 14, (t) => leaf(t) * (3 + r * .06))}" fill="${e.k[1]}" stroke="${e.k[0]}" stroke-width="1"/>`).join(''),
-      sword(128, 198, 0, 1, 'hb', '#fff'),
-      lv.map(([y, r, x], i) => cres(128 + x, y, r, 10 + i * 5, 170 + i * 5, 3.4 + r * .07, e.k, .3)).join(''),
-      cloud([[62, 66, 16], [90, 58, 20], [128, 54, 22], [166, 58, 20], [194, 66, 16]], 62, 'url(#cw)', '#fff', .95),
-      rings(128, 212, 26, 5, 2, '#fff', 1.7, 2), sparks(41, 22, [40, 80, 216, 206], ['#fff', '#d4fff0'], 1.6)); },
-});
-Object.assign(ART, {
-  // THUNDERSTEP (lightning, mobility): a blink with a lunge along a path of lightning
-  'CP-042': () => { const e = E.lightning, g = [116, 152], tp = tipOf(116, 152, 42, .96), B = boltPts([50, 208], [124, 142], 4, 5, .16);
-    return icon('lightning', '', bk('lightning', { seed: 42, con: 0, glows: [[150, 120, 120, .6]], hz: 216 }),
-      rings(50, 210, 15, 4, 2, '#fff', 1.7, 2), bolts([[B, 10], [boltPts(B[2], [40, 150], 6, 3, .16), 3], [boltPts(B[3], [136, 204], 9, 3, .16), 3]], e.k),
-      streaks(42, [[90, 80, 40, .5], [160, 196, 40, .45], [196, 170, 24, .35]], '#fff'),
-      sword(116, 152, 42, .96, 'hb', '#b9b4ff'), bow(tp, 42, '#fff', e.k[3]), flare(tp[0], tp[1], 13),
-      bolts([[boltPts(tp, [206, 110], 2, 3, .18), 2.4], [boltPts(tp, [150, 56], 8, 3, .18), 2.4]], e.k), sparks(42, 22, [40, 60, 216, 210], ['#fff', '#cfcaff', G2], 1.6)); },
-  // KERAUNOS PIN (lightning, boss): the sword thrust into one target, pinned by three controlled strikes
-  'CP-044': () => { const e = E.lightning;
-    return icon('lightning', grad('cl', [[0, '#0d0a2a'], [.6, '#211c5e'], [1, '#3d369c']]), bk('lightning', { seed: 44, con: [2, 3], box: [8, 60, 248, 150], glows: [[128, 176, 120, .65]], gr: 186 }),
-      cloud([[30, 30, 24], [70, 24, 26], [128, 20, 28], [186, 24, 26], [226, 30, 24]], 0, 'url(#cl)', '#a9a3ff', 1, 1),
-      `<g fill="none" stroke="${INK}" stroke-width="5"><ellipse cx="128" cy="184" rx="44" ry="11"/><path d="M128 166V172M128 196V203M74 184H88M168 184H182"/></g><g fill="none" stroke="url(#gd)" stroke-width="2.6"><ellipse cx="128" cy="184" rx="44" ry="11"/><path d="M128 166V172M128 196V203M74 184H88M168 184H182"/></g>`,
-      bolts([[boltPts([128, 26], [128, 70], 3, 3, .1), 5], [boltPts([62, 44], [96, 184], 5, 5, .11), 6], [boltPts([194, 44], [160, 184], 7, 5, .11), 6]], e.k),
-      sword(128, 80, 180, 1.02, 'hb', '#b9b4ff'), burst(128, 182, 36, '#cfcaff'), rings(96, 186, 9, 3, 2, '#fff', 1.6, 1.6) + rings(160, 186, 9, 3, 2, '#fff', 1.6, 1.6),
-      sparks(44, 22, [50, 70, 206, 210], ['#fff', '#cfcaff', G2], 1.6)); },
-  // STORMHEART (lightning, buff): the sword charged with the storm; its heart of lightning
-  'CP-045': () => { const e = E.lightning;
-    return icon('lightning', rgrad('ob', [[0, '#ffffff'], [.4, '#dcd8ff'], [.8, '#6a5ff0'], [1, '#2a2480']]) + grad('cl', [[0, '#3d369c'], [1, '#141040']]),
-      bk('lightning', { seed: 45, con: -1, stars: 12, glows: [[128, 128, 125, .7]], rays: [128, 128, .08] }),
-      seq(16, (i) => { const a = i * 22.5, r = 16 + (i % 3) * 3; return `<circle cx="${n1(128 + 84 * cos(a))}" cy="${n1(128 + 84 * sin(a))}" r="${r}" fill="url(#cl)" stroke="${INK}" stroke-width="1.2"/>`; }),
-      seq(12, (i) => { const a = i * 30 + 8, r = 12; return `<path d="M${P(128 + 74 * cos(a - 8), 128 + 74 * sin(a - 8))}A${r} ${r} 0 0 1 ${P(128 + 74 * cos(a + 8), 128 + 74 * sin(a + 8))}" fill="none" stroke="#a9a3ff" stroke-width="1.4" stroke-linecap="round"/>`; }),
-      halo(128, 128, 44, '#b9b4ff', .9),
-      bolts(Array.from({ length: 8 }, (_, i) => [boltPts([128 + 20 * cos(i * 45 + 20), 128 + 20 * sin(i * 45 + 20)], [128 + 66 * cos(i * 45 + 20), 128 + 66 * sin(i * 45 + 20)], i * 5 + 1, 3, .2), 3]), e.k),
-      `<circle cx="128" cy="128" r="27" fill="url(#ob)" stroke="${INK}" stroke-width="1.8"/><circle cx="128" cy="128" r="27" fill="none" stroke="#cfcaff" stroke-width="1.2"/>`,
-      sword(128, 190, 0, 1.08, 'hb', '#fff'), flare(128, 82, 15), sparks(45, 20, [50, 50, 206, 206], ['#fff', '#cfcaff', G2], 1.6)); },
-  // IONIAN STORM CAGE (lightning, utility): the sword raised builds an electric cage
-  'CP-046': () => { const e = E.lightning, top = [128, 62], foot = [[52, 196], [84, 207], [128, 211], [172, 207], [204, 196]];
-    return icon('lightning', '', bk('lightning', { seed: 46, con: [2, 3], box: [8, 20, 248, 120], glows: [[128, 140, 125, .65]], gr: 214 }),
-      `<path d="M50 196A78 134 0 0 1 206 196Z" fill="#8a8aff" fill-opacity=".16"/>`,
-      bolts([[boltPts(top, [90, 186], 3, 5, .07), 3], [boltPts(top, [166, 186], 4, 5, .07), 3]], e.k),
-      halo(128, 150, 30, '#b9b4ff', .7), sword(128, 204, 0, .94, 'hb', '#b9b4ff'),
-      bolts(foot.map((f, i) => [boltPts(top, f, i * 9 + 2, 6, i === 2 ? .05 : .09), 4.4]), e.k),
-      `<g fill="none"><ellipse cx="128" cy="198" rx="78" ry="14" stroke="${INK}" stroke-width="6"/><ellipse cx="128" cy="198" rx="78" ry="14" stroke="url(#gd)" stroke-width="3.4"/><ellipse cx="128" cy="142" rx="63" ry="10" stroke="${e.k[3]}" stroke-width="1.6" stroke-opacity=".8"/><ellipse cx="128" cy="98" rx="38" ry="6" stroke="${e.k[3]}" stroke-width="1.4" stroke-opacity=".7"/></g>`,
-      `<circle cx="128" cy="60" r="8" fill="url(#gd)" stroke="${INK}" stroke-width="1.6"/>`, flare(128, 60, 16),
-      sparks(46, 22, [50, 60, 206, 206], ['#fff', '#cfcaff', G2], 1.6)); },
-});
 const sunD = (x, y, r, id = 'sn') => halo(x, y, r * 1.2, '#fff6c8', .9) + `<circle cx="${x}" cy="${y}" r="${r}" fill="url(#${id})" stroke="#fff" stroke-opacity=".8" stroke-width="1.2"/>`;
 const SN = rgrad('sn', [[0, '#ffffff'], [.45, '#fff6c8'], [.8, '#ffd45a'], [1, '#ffab2e']]);
-Object.assign(ART, {
-  // MIRROR VERDICT (light, utility): a cut in the air leaves a reflected silhouette; the next hit strikes twice
-  'CP-008': () => { const e = E.light;
-    return icon('light', rgrad('mr', [[0, '#ffffff'], [.5, '#d8e8ff'], [1, '#8a9ad8']], 'cx=".4" cy=".3" r=".9"'), bk('light', { seed: 8, con: 4, glows: [[128, 124, 120, .6]], rays: [128, 124, .09] }),
-      halo(128, 122, 60, '#fff6d0', .7), `<ellipse cx="128" cy="120" rx="62" ry="78" fill="url(#gd)" stroke="${INK}" stroke-width="2.2"/><ellipse cx="128" cy="120" rx="53" ry="69" fill="url(#mr)" stroke="${G5}" stroke-width="1.6"/>`,
-      seq(14, (i) => `<circle cx="${n1(128 + 57.5 * cos(i * 25.7))}" cy="${n1(120 + 73.5 * sin(i * 25.7))}" r="1.8" fill="${G1}" stroke="${G5}" stroke-width=".6"/>`),
-      `<path d="M96 80L120 62M100 104L142 70" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-opacity=".8"/>`,
-      `<path d="M120 196H136L140 222H116Z" fill="url(#gd)" stroke="${INK}" stroke-width="1.8"/><path d="M108 222H148V229H108Z" fill="url(#gd)" stroke="${INK}" stroke-width="1.6"/>`,
-      ghost(168, 186, -33, 1, '#6a7ac8', .55, '#ffffff'), sword(88, 186, 33, 1, 'hb', '#fff6d0'), flare(128, 124, 15),
-      sparks(8, 20, [50, 40, 206, 200], ['#fff', G1, G2], 1.6)); },
-  // UNBROKEN VOW (light, buff): a golden oath loop traced with the blade; it heals and shields
-  'CP-018': () => { const e = E.light, kn = (t) => { const a = t * Math.PI * 2, q = 1 + Math.sin(a) * Math.sin(a); return [128 + 78 * Math.cos(a) / q, 128 + 104 * Math.sin(a) * Math.cos(a) / q]; }, half = (a, b) => (t) => kn(a + (b - a) * t);
-    const rib = (f) => `<path d="${brush(f, 26, () => 7)}" fill="${INK}"/><path d="${brush(f, 26, () => 5.2)}" fill="url(#gd)"/><path d="${brush(f, 26, () => 1.2)}" fill="#fff" fill-opacity=".8"/>`;
-    return icon('light', '', bk('light', { seed: 18, con: [0, 1], glows: [[128, 128, 125, .7]], rays: [128, 128, .12, 20] }),
-      halo(128, 128, 70, '#fff6d0', .7), `<circle cx="128" cy="128" r="88" fill="none" stroke="${G1}" stroke-opacity=".7" stroke-width="1.4" stroke-dasharray="2 5"/>`,
-      rib(half(.02, .48)), sword(128, 196, 0, 1.12, 'hb', '#fff6d0'), rib(half(.52, .98)),
-      seq(6, (i) => star4(128 + 88 * cos(i * 60 + 30), 128 + 88 * sin(i * 60 + 30), 5, '#fff')),
-      `<path d="M62 70h4v-4h4v4h4v4h-4v4h-4v-4h-4zM186 178h3v-3h3v3h3v3h-3v3h-3v-3h-3z" fill="#b8f08a" stroke="#3f6a3a" stroke-width=".8"/>`,
-      flare(128, 84, 15), sparks(18, 22, [40, 40, 216, 216], ['#fff', G1, G2], 1.6)); },
-  // DAWNSTEP (light, mobility): a flash forward with the sword, out of the rising sun
-  'CP-047': () => { const e = E.light, d = dash(e.k, 124, 150, 64, 1, [66, 196], 17, 'hb');
-    return icon('light', SN, bk('light', { seed: 47, con: 0, glows: [[62, 200, 120, .8]], rays: [62, 202, .14, 20, G1, 180, 360] }),
-      sunD(62, 202, 32), ground([[0, 204], [60, 200], [128, 206], [196, 200], [256, 204]], e.gr, e.ed, .7), temple(206, 201, .5, e.gr),
-      streaks(64, [[96, 96, 44, .6], [150, 204, 40, .5], [60, 132, 30, .4], [196, 176, 26, .4]], '#fff'), d.back, d.front,
-      star4(96, 170, 6, '#fff') + star4(150, 122, 5, '#fff') + star4(176, 150, 4, '#fff'), sparks(47, 22, [40, 80, 216, 200], ['#fff', G1, G2], 1.6)); },
-  // APOLLO'S PRISM (light, area): the sword brought down splits a bright beam into three fans
-  'CP-048': () => { const e = E.light, fan = (x0, x1, c) => `<path d="M128 166L${x0} 246H${x1}Z" fill="${c}" fill-opacity=".78" stroke="#fff" stroke-opacity=".7" stroke-width="1"/>`;
-    return icon('light', grad('pa', [[0, '#ffffff'], [1, '#bfe8ff']]) + grad('pb', [[0, '#d8c8ff'], [1, '#7a8ad8']]), bk('light', { seed: 48, con: [2, 3], sk: [[0, '#140e2c'], [.5, '#3a2a5a'], [.85, '#8a5a7a'], [1, '#e8b080']], glows: [[128, 150, 120, .6]] }),
-      glow(`<path d="M128 166L30 246H226Z" fill="#fff6d0"/>`, .7), fan(34, 86, '#ffd45a') + fan(102, 154, '#ffffff') + fan(170, 222, '#8fe0ff'),
-      glow(`<path d="M128 30V124" stroke="#fff" stroke-width="18"/>`, .8),
-      sword(128, 42, 180, .82, 'hb', '#fff6d0'),
-      `<path d="M128 118L174 186H82Z" fill="url(#pa)" stroke="${INK}" stroke-width="2.2" stroke-linejoin="round"/><path d="M128 118L174 186H138Z" fill="url(#pb)"/><path d="M128 118L138 186M128 118L174 186H82Z" fill="none" stroke="${INK}" stroke-width="1.3" stroke-linejoin="round"/><path d="M122 136L96 178" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>`,
-      flare(128, 124, 16), sparks(48, 22, [40, 40, 216, 230], ['#fff', G1, '#bfe8ff'], 1.6)); },
-  // SOLAR JUDGMENT (light, boss): the sword brought down focuses a single ray, three hits on one target
-  'CP-049': () => { const e = E.light;
-    return icon('light', SN, bk('light', { seed: 49, con: [2, 3], glows: [[128, 52, 110, .8]], rays: [128, 52, .13, 22, G1], gr: 204 }),
-      sunD(128, 52, 24), glow(`<path d="M108 60H148L134 196H122Z" fill="#fff6d0"/>`, .9), `<path d="M110 62H146L133 196H123Z" fill="#fff" fill-opacity=".55"/>`,
-      `<g fill="none" stroke="${INK}" stroke-width="5"><ellipse cx="128" cy="200" rx="46" ry="11"/><ellipse cx="128" cy="200" rx="24" ry="6"/><path d="M128 182V188M128 212V219M72 200H86M170 200H184"/></g><g fill="none" stroke="url(#gd)" stroke-width="2.6"><ellipse cx="128" cy="200" rx="46" ry="11"/><ellipse cx="128" cy="200" rx="24" ry="6"/><path d="M128 182V188M128 212V219M72 200H86M170 200H184"/></g>`,
-      sword(128, 96, 180, 1, 'hb', '#fff6d0'), burst(128, 198, 36, '#fff6d0'),
-      seq(3, (i) => `<ellipse cx="128" cy="${100 + i * 26}" rx="${22 - i * 5}" ry="${5 - i}" fill="none" stroke="#fff" stroke-width="1.6" stroke-opacity=".9"/>`),
-      sparks(49, 22, [60, 60, 196, 220], ['#fff', G1, G2], 1.6)); },
-  // AEGIS OF DAWN (light, buff): the sword held in a guard of dawn light; the sun's shield
-  'CP-050': () => { const e = E.light;
-    return icon('light', SN + rgrad('sh', [[0, '#ffffff'], [.6, '#ffe9a0'], [1, '#d89a2e']], 'cx=".38" cy=".32" r=".8"') + rgrad('gm', [[0, '#fff6c8'], [1, '#ffab2e']]),
-      bk('light', { seed: 50, con: 1, glows: [[128, 136, 125, .75]], rays: [128, 136, .13, 20, G1] }),
-      cloud([[6, 222, 22], [46, 230, 18], [88, 236, 14], [128, 240, 12], [168, 236, 14], [210, 230, 18], [250, 222, 22]], 256, '#e8a070', '#fff6d0', .85),
-      halo(128, 134, 60, '#fff6d0', .8), sword(154, 176, -35, 1.36, 'hb', '#fff6d0'),
-      laurel(128, 134, 68, 30, 86, 5, G3, INK, 15), laurel(128, 134, 68, 150, 94, 5, G3, INK, 15),
-      shield(128, 134, 52, 'sh', '#ad7430', boss(128, 134, 23, 'gm', rays(128, 134, 20, 12, '#d8701e', 1, 7, 0, 360, 10) + `<circle cx="128" cy="134" r="9" fill="#fff" stroke="#d8701e" stroke-width="1.6"/>`)),
-      seq(8, (i) => star4(128 + 76 * cos(i * 45 - 100), 134 + 76 * sin(i * 45 - 100), i % 2 ? 4 : 6, '#fff')), sparks(50, 22, [40, 40, 216, 216], ['#fff', G1, G2], 1.6)); },
-  // ELYSIAN CHORUS (light, utility): the sword raised makes a field of light that strikes and heals (the lyre of Elysium)
-  'CP-051': () => { const e = E.light, arm = (m) => horn(bez([128 + m * 22, 196], [128 + m * 76, 176], [128 + m * 62, 104], [128 + m * 34, 84]), 8, [INK, G4, G2, G1, '#fff'], .35);
-    return icon('light', '', bk('light', { seed: 51, con: [0, 1], glows: [[128, 140, 125, .7]], rays: [128, 200, .12, 18, G1, 180, 360], gr: 214 }),
-      rings(128, 208, 46, 8, 3, '#fff6d0', 1.45, 3), halo(128, 150, 50, '#fff6d0', .7), arm(-1), arm(1),
-      `<path d="M86 84H170V93H86Z" fill="url(#gd)" stroke="${INK}" stroke-width="1.8" stroke-linejoin="round"/><path d="M106 90V196M117 90V198M139 90V198M150 90V196" stroke="${G1}" stroke-width="1.5"/><path d="M100 196Q128 214 156 196Q128 204 100 196Z" fill="url(#gd)" stroke="${INK}" stroke-width="1.8"/>`,
-      sword(128, 190, 0, 1.06, 'hb', '#fff6d0'), flare(128, 84, 15),
-      `<g fill="${G1}" stroke="${INK}" stroke-width=".9"><path d="M54 120a5 4 0 1 1 0 .1zM64 96V120h-2.4V100zM64 96L74 100V106L64 102ZM196 150a5 4 0 1 1 0 .1zM206 126V150h-2.4V130zM206 126L216 130V136L206 132Z"/></g>`,
-      `<path d="M190 84h4v-4h4v4h4v4h-4v4h-4v-4h-4zM50 164h3v-3h3v3h3v3h-3v3h-3v-3h-3z" fill="#b8f08a" stroke="#3f6a3a" stroke-width=".8"/>`, sparks(51, 22, [40, 50, 216, 200], ['#fff', G1, G2], 1.6)); },
-  // CROWN OF DAYBREAK (light, ULTIMATE): the sword raised and brought down summons a dawn halo, six waves
-  'CP-052': () => { const e = E.light;
-    return icon('light', SN + blade2('hu', '#ffffff', G1, '#ffd45a', '#d8801e'), bk('light', { seed: 52, con: -1, stars: 12, box: [6, 6, 250, 50], sk: [[0, '#2a1438'], [.25, '#8a3a50'], [.5, '#f0903a'], [.7, '#ffd870'], [1, '#fff6d0']], glows: [[128, 120, 150, .95, '#fff6d0']] }),
-      rays(128, 120, 240, 24, '#fff', .26, 3.6, 0, 360, 50),
-      cloud([[6, 222, 22], [46, 230, 18], [88, 236, 14], [128, 240, 12], [168, 236, 14], [210, 230, 18], [250, 222, 22]], 256, '#f0a060', '#fff6d0', .85),
-      sunD(128, 120, 46), seq(6, (i) => { const a = -150 + i * 24, c = [128 + 52 * cos(a), 120 + 52 * sin(a)]; return `<path d="M${P(c[0] + 9 * cos(a + 90), c[1] + 9 * sin(a + 90))}L${P(128 + 92 * cos(a), 120 + 92 * sin(a))}L${P(c[0] + 9 * cos(a - 90), c[1] + 9 * sin(a - 90))}Z" fill="url(#gd)" stroke="${INK}" stroke-width="1.6" stroke-linejoin="round"/><circle cx="${n1(128 + 96 * cos(a))}" cy="${n1(120 + 96 * sin(a))}" r="3.6" fill="#fff" stroke="${G4}" stroke-width="1"/>`; }),
-      `<path d="${line(spiral(128, 120, 52, 52, -170, -10), 16)}" fill="none" stroke="${INK}" stroke-width="9"/><path d="${line(spiral(128, 120, 52, 52, -170, -10), 16)}" fill="none" stroke="url(#gd)" stroke-width="5.6"/>`,
-      laurel(128, 124, 70, 20, 84, 6, G2, INK, 16), laurel(128, 124, 70, 160, 96, 6, G2, INK, 16),
-      rings(128, 212, 34, 6, 3, '#fff', 1.5, 3.2),
-      glow(`<path d="M128 84V196" stroke="#fff" stroke-width="26"/>`, .8), sword(128, 198, 0, 1.18, 'hu', '#fff6d0'), flare(128, 80, 24),
-      sparks(52, 36, [30, 30, 226, 226], ['#fff', G1, G2], 1.9)); },
-  // VOTIVE ECHO (light, boss): one focused strike, and two radiant echoes of it
-  'CP-053': () => { const e = E.light;
-    return icon('light', '', bk('light', { seed: 53, con: [2, 3], glows: [[128, 150, 125, .7]], rays: [128, 196, .12, 16, G1, 180, 360], gr: 220 }),
-      halo(128, 150, 60, '#fff6d0', .7), ghost(128, 196, -27, 1.06, '#ffe9a0', .6, '#ffffff'), ghost(128, 196, 27, 1.06, '#ffe9a0', .6, '#ffffff'),
-      `<path d="${line(spiral(128, 196, 74, 74, -124, -56), 12)}" fill="none" stroke="#fff" stroke-width="1.6" stroke-opacity=".8" stroke-dasharray="3 4"/>`,
-      sword(128, 196, 0, 1.12, 'hb', '#fff6d0'), flare(128, 84, 17), star4(tipOf(128, 196, -27, 1.06)[0], tipOf(128, 196, -27, 1.06)[1], 9, '#fff') + star4(tipOf(128, 196, 27, 1.06)[0], tipOf(128, 196, 27, 1.06)[1], 9, '#fff'),
-      `<path d="M96 226Q128 240 160 226L154 216H102Z" fill="url(#gd)" stroke="${INK}" stroke-width="1.8"/>`, fire([[128, 218, 22, 8, 2]], ['#8a5a1a', '#f0903a', '#ffd45a', '#fff6c8', '#fff'], 1),
-      sparks(53, 22, [50, 50, 206, 200], ['#fff', G1, G2], 1.6)); },
-});
 const DKW = ['#1a0b2e', '#2a1450', '#4a2488', '#9a5ad8', '#d0a8ff']; // shadow matter: darker than the element's own ramp
+
+// ------------------------------------------------------------------ v2 (Roy 07.12): THE SWORD AND ITS ELEMENT AS ONE PIECE
+// "In every skill's icon the graphics of the animation must be combined with the sword itself, really as one solid piece. Not the
+// sword at the side shooting stripes." So the motif is ONE mass: a big sword on a line of action through the middle, and the element
+// wraps it, runs along it, erupts from it, passing behind AND in front of the blade. The parts below are drawn in the SWORD'S OWN
+// FRAME (guard at 0 0, point at 0 -100, pommel at 0 27) and `fuse` puts back + sword + front on the picture as one turned group.
+const mid = (rot, s, cx = 128, cy = 128, off = 33) => [cx - sin(rot) * off * s, cy + cos(rot) * off * s]; // the guard, so that the sword's point (0, -off) sits at (cx, cy)
+const L2W = (g, rot, s, x, y) => [g[0] + (x * cos(rot) - y * sin(rot)) * s, g[1] + (x * sin(rot) + y * cos(rot)) * s];
+const fuse = (g, rot, s, back, front = '', blade = 'hb', glowc = '', m = '') => `<g transform="translate(${n1(g[0])} ${n1(g[1])}) rotate(${rot}) scale(${s})">${back}${m ? `<g mask="url(#${m})">` : ''}${sword(0, 0, 0, 1, blade, glowc)}${m ? '</g>' : ''}${front}</g>`;
+// a mask that lets the sword fade out toward its hilt (from y = a, gone, to y = b, whole)
+const fadeMask = (id, a, b) => `<linearGradient id="${id}g" gradientUnits="userSpaceOnUse" x1="0" y1="${a}" x2="0" y2="${b}"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff"/></linearGradient><mask id="${id}" maskUnits="userSpaceOnUse" x="-60" y="-120" width="120" height="170"><rect x="-60" y="-120" width="120" height="170" fill="url(#${id}g)"/></mask>`;
+// a shape in the ramp's layers: dOf(q) gives the path at size q (1 the outline, smaller the brighter cores)
+const lay = (dOf, k, st = 1.3, qs = [1, .68, .4]) => qs.map((q, i) => `<path d="${dOf(q)}" fill="${k[Math.min(4, i + 1)]}"${i ? '' : ` stroke="${k[0]}" stroke-width="${st}" stroke-linejoin="round"`}/>`).join('');
+const wrapW = (t) => Math.pow(Math.sin(Math.PI * Math.min(1, t * .97 + .03)), .5) * (1 - t * .4);
+// the element's body round the blade: from y0 (behind the guard) to y1 (past the point), half width w; wf its profile
+const aura = (k, w = 15, o = {}) => { const { y0 = 10, y1 = -116, lean = 0, wf = wrapW, qs, st } = o, fn = (t) => [lean * t * t, y0 + (y1 - y0) * t];
+  return lay((q) => brush(fn, 22, (t) => wf(t) * w * q + .2), k, st, qs); };
+// tongues leaving the blade: [x0, y0, x1, y1, half width, bulge]
+const lk = ([x0, y0, x1, y1, w, b = .25], q) => { const dx = (x1 - x0) * (.45 + .55 * q), dy = (y1 - y0) * (.45 + .55 * q); return brush(bez([x0, y0], [x0 + dx * .3 - dy * b, y0 + dy * .3 + dx * b], [x0 + dx * .7 - dy * b * .7, y0 + dy * .7 + dx * b * .7], [x0 + dx, y0 + dy]), 10, (t) => Math.pow(1 - t, .8) * w * q + .15); };
+const licks = (k, list, st, qs) => lay((q) => list.map((l) => lk(l, q)).join(''), k, st, qs);
+// n tongues along the blade, both sides by turns; dir 0 toward the point, 180 back toward the hilt; sp how far they splay out
+const flames = (k, n, len, w, dir = 0, seed = 1, y0 = -8, y1 = -98, sp = 28, x = 3) => { const r = rnd(seed), L = []; for (let i = 0; i < n; i++) { const sd = i % 2 ? 1 : -1, y = y0 + (y1 - y0) * (i + .5) / n, a = rad(dir + sd * (sp + r() * 16)), l = len * (.7 + r() * .6); L.push([sd * x, y, sd * x + Math.sin(a) * l, y - Math.cos(a) * l, w * (.8 + r() * .4), sd * .3 * (dir > 90 ? -1 : 1)]); } return licks(k, L); };
+// a ring round the blade seen from above its plane: the far half goes behind the sword, the near half in front
+const hoop = (k, y, rx, ry, w = 4, o = {}) => { const { rot = 0, st = 1.2, x = 0 } = o, half = (a0, a1, q = 1) => brush(spiral(0, 0, rx, rx, a0, a1, ry / rx), 14, (t) => (.3 + .7 * leaf(t)) * w * q), T = `transform="translate(${x} ${y}) rotate(${rot})"`;
+  return { back: `<path ${T} d="${half(180, 360)}" fill="${k[1]}" stroke="${k[0]}" stroke-width="${st}"/>`, front: `<path ${T} d="${half(0, 180)}" fill="${k[2]}" stroke="${k[0]}" stroke-width="${st}"/><path ${T} d="${half(16, 164, .42)}" fill="${k[4]}"/>` }; };
+const hoops = (k, list) => { const h = list.map((a) => hoop(k, ...a)); return { back: h.map((q) => q.back).join(''), front: h.map((q) => q.front).join('') }; };
+// a ribbon coiling round the blade from y0 to y1: radius r0 -> r1, `turns` turns; half turns alternate behind / in front
+const helix = (k, o = {}) => { const { y0 = 8, y1 = -104, turns = 3, r0 = 22, r1 = 12, w = 5, first = 1, tilt = .35, st = 1.2, x = 0 } = o, N = Math.round(turns * 2), th0 = first ? -Math.PI / 2 : Math.PI / 2; let back = '', front = '';
+  for (let i = 0; i < N; i++) { const fn = (t) => { const u = (i + t) / N, th = th0 + (i + t) * Math.PI, r = r0 + (r1 - r0) * u; return [x + r * Math.sin(th), y0 + (y1 - y0) * u + r * tilt * Math.cos(th)]; }, isF = (i % 2 === 0) === !!first, d = (q) => brush(fn, 10, (t) => (.4 + .6 * leaf(t)) * w * q);
+    if (isF) front += `<path d="${d(1)}" fill="${k[2]}" stroke="${k[0]}" stroke-width="${st}" stroke-linejoin="round"/><path d="${brush(fn, 10, (t) => leaf(t) * w * .45)}" fill="${k[4]}"/>`; else back += `<path d="${d(.86)}" fill="${k[1]}" stroke="${k[0]}" stroke-width="${st}" stroke-linejoin="round"/>`; }
+  return { back, front }; };
+// THE CUT: a crescent of the element swept about the hilt whose leading edge IS the blade (its flat end lies along the blade);
+// sweep degrees behind the blade, side 1 clockwise / -1 the other way, r its middle radius, w its half width at the blade
+const swoosh = (k, sweep = 110, o = {}) => { const { r = 58, w = 46, side = 1, pv = 12, qs = [1, .72, .46, .24], grow = .8, st } = o;
+  return lay((q) => brush(spiral(0, pv, r + w * (1 - q) * .42, r + w * (1 - q) * .42, -90 + side * sweep * (.3 + .7 * q), -90), 20, (t) => Math.pow(t, grow) * w * (.2 + .8 * q) + .15), k, st, qs); };
+// lightning on the blade (sword's frame): a jagged bolt from a to b
+const zap = (k, a, b, seed, w = 3, segs = 6, jag = .14) => bolts([[boltPts(a, b, seed, segs, jag), w]], k);
+const V = (el, o, defs, ...L) => icon(el, defs || '', bk(el, o), ...L);
 Object.assign(ART, {
-  // KING'S BOUNDARY (dark, buff): the sword raised draws a spectral boundary round her (the king of the dead's)
-  'CP-013': () => { const e = E.dark, wisp = (x, y, h) => `<path d="${flameD(x, y, h, h * .42, 2)}" fill="${e.k[3]}" stroke="${e.k[1]}" stroke-width="1"/><path d="${flameD(x, y - 1, h * .5, h * .2, 1)}" fill="#fff"/>`;
-    return icon('dark', '', bk('dark', { seed: 13, con: [2, 3], box: [8, 10, 248, 110], glows: [[128, 160, 125, .6]], gr: 212 }),
-      halo(128, 170, 60, '#9a5ad8', .6), dome(128, 200, 82, '#9a5ad8', e.k[3], .2), sword(128, 204, 0, .96, 'hb', '#d0a8ff'),
-      wisp(48, 204, 22) + wisp(88, 216, 20) + wisp(168, 216, 20) + wisp(208, 204, 22),
-      `<path d="M100 78L104 48L116 64L128 40L140 64L152 48L156 78Z" fill="url(#gd)" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/><path d="M100 78H156V86H100Z" fill="url(#gd)" stroke="${INK}" stroke-width="1.8"/><circle cx="128" cy="68" r="4" fill="${e.k[2]}" stroke="${INK}" stroke-width="1"/><circle cx="110" cy="72" r="2.4" fill="${e.k[3]}" stroke="${INK}" stroke-width=".8"/><circle cx="146" cy="72" r="2.4" fill="${e.k[3]}" stroke="${INK}" stroke-width=".8"/>`,
-      flare(128, 106, 12, '#f4e8ff'), sparks(13, 22, [40, 40, 216, 210], ['#f4e8ff', e.k[3], G2], 1.6)); },
-  // NYXSTEP (dark, mobility): a blink, sword first, through a seam of shadow
-  'CP-054': () => { const e = E.dark, d = dash(e.k, 112, 150, 62, .96, [76, 170], 13, 'hb'), S = bez([84, 40], [60, 100], [100, 150], [70, 218]);
-    return icon('dark', '', bk('dark', { seed: 54, con: 1, glows: [[90, 130, 110, .6]], hz: 214 }), moon(196, 58, 16, '#f4e8ff', -30),
-      glow(`<path d="${brush(S, 20, (t) => leaf(t) * 30)}" fill="#b07af0"/>`, .9), `<path d="${brush(S, 20, (t) => leaf(t) * 21)}" fill="${e.k[3]}"/><path d="${brush(S, 20, (t) => leaf(t) * 17)}" fill="#07040e"/>`,
-      stars(54, 12, [62, 70, 100, 190], '#fff'), streaks(62, [[120, 80, 40, .5], [160, 196, 40, .45]], '#e0c8ff'), d.back, d.front,
-      horn(bez([84, 110], [110, 96], [124, 110], [140, 96]), 4, DKW, .5) + horn(bez([80, 190], [106, 196], [118, 184], [136, 196]), 4, DKW, .5),
-      sparks(54, 22, [40, 50, 216, 210], ['#f4e8ff', e.k[3]], 1.6)); },
-  // OBSIDIAN RAKE (dark, area): three broad violet cuts through the foes
-  'CP-055': () => { const e = E.dark, cut = (o, w) => { const f = bez([196 - o, 40 + o * .3], [150 - o, 90 + o * .2], [110 - o, 140 + o * .2], [84 - o * .7, 214 - o * .4]); return glow(`<path d="${brush(f, 16, (t) => leaf(t) * w * 1.5)}" fill="#9a5ad8"/>`, .6) + `<path d="${brush(f, 16, (t) => leaf(t) * w)}" fill="${e.k[2]}" stroke="${INK}" stroke-width="1.6"/><path d="${brush(f, 16, (t) => leaf(t) * w * .55)}" fill="${e.k[3]}"/><path d="${brush(f, 16, (t) => leaf(t) * w * .2)}" fill="#fff"/>`; };
-    const ob = (x, y, s, a) => shard(x, y, s, a, '#6a4aa8', '#140a24');
-    return icon('dark', '', bk('dark', { seed: 55, con: 2, glows: [[120, 130, 125, .6]], hz: 216 }), moon(52, 60, 14, '#f4e8ff', 30),
-      cut(-34, 9), cut(8, 11), cut(50, 9), sword(190, 204, -42, .94, 'hb', '#d0a8ff'),
-      ob(60, 190, 2, -20) + ob(206, 96, 1.8, 30) + ob(150, 60, 1.4, 0) + ob(100, 216, 1.4, 20) + ob(210, 150, 1.2, -30), sparks(55, 22, [40, 40, 216, 216], ['#f4e8ff', e.k[3]], 1.6)); },
-  // THANATOS' POINT (dark, boss): a shadow lance driven from the point, three impacts (death's dark wing behind it)
-  'CP-056': () => { const e = E.dark, L = lance(e.k, 112, 104, 126, .82, 38, 10);
-    return icon('dark', grad('f1', [[0, '#3a2468'], [1, '#0e0620']], 'x1="0" y1="0" x2="1" y2="0"') + grad('f2', [[0, '#5a3a98'], [1, '#1a0b2e']], 'x1="0" y1="0" x2="1" y2="0"'), bk('dark', { seed: 56, con: 1, glows: [[150, 140, 120, .55]], hz: 218 }), moon(200, 56, 15, '#f4e8ff', -30),
-      `<g transform="translate(114 106) rotate(-152) scale(.8)">${wing(['url(#f1)', 'url(#f2)', 'url(#f2)'], '#9a5ad8')}</g>`,
-      L.back, sword(112, 104, 126, .82, 'hb', '#d0a8ff'), L.rings,
-      feather(60, 170, 60, 14, 4, '#1a0b2e', '#9a5ad8') + feather(120, 206, 20, 12, 3.4, '#1a0b2e', '#9a5ad8'), sparks(56, 22, [40, 40, 216, 216], ['#f4e8ff', e.k[3]], 1.6)); },
-  // NIGHT'S AEGIS (dark, buff): the sword held in a guard of shadow; the night's shield
-  'CP-057': () => { const e = E.dark;
-    return icon('dark', rgrad('sh', [[0, '#8a6ad0'], [.6, '#3a2070'], [1, '#140a2a']], 'cx=".38" cy=".32" r=".8"') + rgrad('gm', [[0, '#1e1040'], [1, '#07040e']]),
-      bk('dark', { seed: 57, con: 0, glows: [[128, 130, 125, .65]], rays: [128, 130, .08] }),
-      horn(bez([40, 210], [20, 150], [60, 100], [44, 60]), 9, DKW, .6) + horn(bez([216, 210], [236, 150], [196, 100], [212, 60]), 9, DKW, .6) + horn(bez([76, 226], [50, 200], [70, 170], [56, 150]), 6, DKW, .6) + horn(bez([180, 226], [206, 200], [186, 170], [200, 150]), 6, DKW, .6),
-      halo(128, 130, 58, '#9a5ad8', .7), sword(128, 196, 0, 1.24, 'hb', '#d0a8ff'),
-      shield(128, 130, 52, 'sh', '#d0a8ff', boss(128, 130, 23, 'gm', moon(126, 130, 13, '#f4e8ff', -30) + star4(140, 122, 4.4, '#fff') + star4(137, 140, 3, '#fff') + star4(144, 132, 2.4, '#fff'))),
-      flare(128, 74, 12, '#f4e8ff'), sparks(57, 22, [40, 40, 216, 216], ['#f4e8ff', e.k[3], G2], 1.6)); },
-  // LETHE POOL (dark, utility): the sword spun opens a field of void that strikes and heals (the river of forgetting)
-  'CP-058': () => { const e = E.dark, pop = (x, y, s) => `<path d="M${x} ${y}V${y + 16 * s}" stroke="#2a5a2a" stroke-width="${1.6 * s}"/><g transform="translate(${x} ${y}) scale(${s})"><path d="M0 0C-9-3-10-12-4-14C-2-10 2-10 4-14C10-12 9-3 0 0Z" fill="#e2483a" stroke="${INK}" stroke-width="1.2"/><circle cx="0" cy="-5" r="2.2" fill="${INK}"/></g>`;
-    return icon('dark', rgrad('wl', [[0, '#000000'], [.55, '#1a0b2e'], [1, '#4a2488', 0]]), bk('dark', { seed: 58, con: 3, glows: [[128, 170, 125, .6]] }),
-      ground([[0, 150], [256, 150]], '#120822', e.ed, .4), `<ellipse cx="128" cy="180" rx="98" ry="44" fill="url(#wl)"/>`,
-      vortex(128, 180, 14, 94, .44, e.k, 3, 310, 7.5, 200), `<ellipse cx="128" cy="180" rx="17" ry="7.5" fill="#000" stroke="${e.k[3]}" stroke-width="1.4"/>`,
-      halo(128, 150, 26, '#b07af0', .7), sword(128, 172, 0, .98, 'hb', '#d0a8ff'),
-      `<path d="${brush(spiral(128, 180, 22, 22, 10, 170, .44), 12, (t) => leaf(t) * 4)}" fill="${e.k[3]}" stroke="${e.k[0]}" stroke-width="1"/>`,
-      drops([[78, 120, 5, 180], [180, 110, 6, 180], [156, 84, 4, 180], [98, 78, 4, 180]], e.k[3], e.k[1]),
-      pop(38, 196, 1) + pop(220, 190, 1.1) + pop(58, 214, .8),
-      `<path d="M196 70h4v-4h4v4h4v4h-4v4h-4v-4h-4zM54 100h3v-3h3v3h3v3h-3v3h-3v-3h-3z" fill="#b8f08a" stroke="#3f6a3a" stroke-width=".8"/>`, flare(128, 74, 12, '#f4e8ff'), sparks(58, 20, [40, 50, 216, 210], ['#f4e8ff', e.k[3]], 1.6)); },
-  // ECLIPSE DOMINION (dark, ULTIMATE): the sword raised calls up a vast violet dome, six pulses
-  'CP-059': () => { const e = E.dark;
-    return icon('dark', blade2('hu', '#ffffff', '#f4e8ff', '#c090ff', '#6a3ab8') + rgrad('ec', [[0, '#000000'], [.8, '#0a0418'], [1, '#2a1450']]), bk('dark', { seed: 59, con: [0, 1], box: [6, 6, 250, 60], sk: [[0, '#07040e'], [.4, '#2a1260'], [.75, '#7a3ac8'], [1, '#e0b0ff']], glows: [[128, 96, 150, .95, '#d0a8ff']] }),
-      rays(128, 96, 240, 24, '#f4e8ff', .22, 3.4, 0, 360, 48), halo(128, 96, 58, '#fff', .95),
-      `<circle cx="128" cy="96" r="50" fill="none" stroke="#fff" stroke-width="5"/><circle cx="128" cy="96" r="47" fill="url(#ec)" stroke="${e.k[3]}" stroke-width="1.4"/>`, flare(164, 62, 16),
-      dome(128, 208, 96, '#9a5ad8', e.k[3], .16), seq(6, (i) => star4(128 + 96 * cos(-165 + i * 30), 208 + 96 * sin(-165 + i * 30), 6, '#fff')),
-      rings(128, 212, 30, 5, 3, '#f4e8ff', 1.5, 3),
-      glow(`<path d="M128 96V200" stroke="#d0a8ff" stroke-width="26"/>`, .8), sword(128, 204, 0, 1.12, 'hu', '#f4e8ff'), flare(128, 92, 20),
-      sparks(59, 36, [30, 30, 226, 226], ['#f4e8ff', e.k[3], G2], 1.9)); },
-  // SHADE OF THE UNSEEN (dark, boss): one focused strike, and two shadow echoes of it
-  'CP-060': () => { const e = E.dark;
-    return icon('dark', '', bk('dark', { seed: 60, con: [2, 3], glows: [[128, 140, 125, .65]], gr: 222 }), moon(128, 66, 30, '#3a1c6a', 0),
-      halo(128, 150, 50, '#9a5ad8', .7), ghost(90, 204, -6, 1, '#0a0514', .92, '#9a5ad8'), ghost(166, 204, 6, 1, '#0a0514', .92, '#9a5ad8'),
-      horn(bez([60, 226], [40, 200], [70, 180], [56, 150]), 6, DKW, .6) + horn(bez([196, 226], [216, 200], [186, 180], [200, 150]), 6, DKW, .6),
-      `<path d="M72 150h8M176 150h8" stroke="#f4e8ff" stroke-width="2.4" stroke-linecap="round"/>`,
-      sword(128, 198, 0, 1.12, 'hb', '#d0a8ff'), flare(128, 86, 15, '#f4e8ff'),
-      rings(128, 222, 40, 6, 2, e.k[3], 1.5, 2), sparks(60, 22, [40, 40, 216, 216], ['#f4e8ff', e.k[3]], 1.6)); },
+  // EMBERSTRIDE (fire, dash): the sword IS the comet: the blade its white core, the fire streaming back off both edges
+  'CP-022': () => { const e = E.fire, g = mid(58, 1.3, 128, 128, 26);
+    return V('fire', { seed: 3, hz: 200, glows: [[150, 110, 120, .7]], con: 1 }, '', glow(`<circle cx="150" cy="112" r="50" fill="${e.k[3]}"/>`, .8),
+      fuse(g, 58, 1.3, aura(e.k, 33, { y0: 62, y1: -113, wf: comet, qs: [1, .74, .5, .3] }) + flames(e.k, 8, 46, 11, 180, 5, -88, 20, 22, 12), flare(0, -100, 15), 'hb', e.k[4]),
+      sparks(4, 18, [30, 120, 150, 230], [e.k[4], e.k[3], '#fff'], 2)); },
+  // THUNDERSTEP (lightning, dash): the sword is the head of the bolt: one thick zigzag ends in the hilt and crawls on over the blade
+  'CP-042': () => { const e = E.lightning, g = mid(46, 1.12, 128, 128, 2), B = [[0, 24], [-30, 44], [18, 60], [-16, 82], [2, 100]];
+    return V('lightning', { seed: 5, glows: [[160, 96, 110, .75]], con: 2, hz: 210 }, '', glow(`<circle cx="166" cy="92" r="44" fill="${e.k[3]}"/>`, .8),
+      fuse(g, 46, 1.12, bolts([[B, 15]], e.k) + aura(e.k, 12, { y0: 14, y1: -112, qs: [1, .6] }), zap(e.k, [0, -106], [0, 8], 7, 2.6, 7, .1) + zap(e.k, [4, -62], [34, -86], 3, 2, 3) + zap(e.k, [-4, -34], [-36, -40], 6, 2, 3) + zap(e.k, [5, -14], [30, 4], 8, 1.6, 3) + flare(0, -102, 17), 'hb', e.k[3]),
+      sparks(8, 14, [40, 60, 220, 220], ['#fff', e.k[3]], 1.8)); },
+  // TIDE REVERSAL (water, wave): the cut is the wave: a breaking crest swept about the hilt, the blade its leading edge
+  'CP-007': () => { const e = E.water, g = [98, 196];
+    return V('water', { seed: 2, sea: 214, glows: [[140, 120, 120, .6]], con: 0 }, '',
+      fuse(g, -24, 1.22, swoosh(e.k, 112) + foam(spiral(0, 12, 106, 106, -78, 24), 9, 3, 4) + curl(84, 66, 20, 1, 5, '#fff', .9), drops([[-22, -70, 4, -20], [-28, -40, 3, -30], [-18, -100, 3, 0]], e.k[3], e.k[0]) + flare(0, -100, 12), 'hb', e.k[3])); },
+  // CINDER FAN (fire, arc): three burning crescents fan from one swing, each ending on the blade
+  'CP-023': () => { const e = E.fire, g = [70, 150];
+    return V('fire', { seed: 6, hz: 206, glows: [[140, 120, 120, .6]], con: 3 }, '',
+      fuse(g, 100, 1.15, swoosh(e.k, 118, { side: -1, r: 92, w: 15 }) + swoosh(e.k, 96, { side: -1, r: 60, w: 12 }) + swoosh(e.k, 74, { side: -1, r: 32, w: 10 }) + licks(e.k, [[-60, -70, -86, -84, 6], [-84, -30, -108, -34, 6], [-92, 8, -112, 22, 5], [-40, -96, -56, -116, 5]]), flare(0, -100, 13), 'hb', e.k[4]),
+      sparks(5, 16, [60, 30, 230, 150], [e.k[4], e.k[3]], 2)); },
+  // NEREID'S THRUST (water, spear): the water coils up the blade and leaves the point as one lance
+  'CP-029': () => { const e = E.water, g = mid(42, 1.15, 128, 128, 56), H = helix(e.k, { turns: 2.5, r0: 25, r1: 12, w: 9.5, y0: 14, y1: -92 }), R = hoops(e.k, [[-116, 15, 5, 3], [-134, 10, 3.6, 2.4]]);
+    return V('water', { seed: 4, sea: 222, glows: [[160, 96, 110, .6]], con: 1 }, '',
+      fuse(g, 42, 1.15, aura(e.k, 16, { y0: 6, y1: -108, qs: [1, .6] }) + H.back + R.back, H.front + aura(e.k, 9, { y0: -76, y1: -158, wf: (t) => Math.pow(1 - t, .7) * (.5 + .5 * Math.min(1, t * 6)), qs: [1, .62, .34, .16] }) + R.front + flare(0, -154, 10), 'hb', e.k[3]),
+      drops([[196, 120, 4, 40], [150, 60, 3, 40], [206, 86, 3, 30]], e.k[3], e.k[0])); },
+  // THANATOS' POINT (dark, spear): death's own blade: one black wing grows from the guard, shadow drills off the point
+  'CP-056': () => { const e = E.dark, g = mid(128, 1.12, 128, 128, 50), H = helix(DKW, { turns: 2, r0: 13, r1: 3, w: 4, y0: -84, y1: -146, tilt: .4 });
+    return V('dark', { seed: 3, glows: [[100, 100, 110, .6]], con: 2, hz: 214 }, '',
+      fuse(g, 128, 1.12, `<g transform="translate(4 2) rotate(-158) scale(1.2 -1.2)">${wing([DKW[1], DKW[2], DKW[3]], INK)}</g>` + aura(DKW, 17, { y0: 6, y1: -112, qs: [1, .6] }) + H.back, aura(e.k, 8, { y0: -78, y1: -152, wf: (t) => Math.pow(1 - t, .7) * (.5 + .5 * Math.min(1, t * 6)), qs: [1, .6, .3] }) + H.front + flare(0, -148, 9, e.k[4]), 'hb', e.k[2]),
+      sparks(6, 12, [120, 120, 230, 230], [e.k[3], e.k[4]], 1.8)); },
+  // GAIA'S BASTION (earth, shield): the sword stands before the earth's shield and the rock grows up its blade
+  'CP-035': () => { const e = E.earth, g = [128, 176];
+    return V('earth', { seed: 4, glows: [[128, 110, 110, .6]], rays: [128, 112, .12, 16], gr: 226, con: 0 }, rgrad('sh', [[0, '#f0dca6'], [.6, '#c2a468'], [1, '#7a5e34']], 'cx=".38" cy=".32" r=".8"'),
+      fuse(g, 0, 1.36, crag(-50, 40, 78, 34, -8, EK[2], EK[0]) + crag(50, 40, 66, 32, 9, EK[2], EK[0]) + shield(0, -44, 46, 'sh', '#6a5230'), crag(-17, 40, 66, 26, 11, EK[3], EK[1]) + crag(17, 40, 50, 24, -9, EK[3], EK[1]) + crag(0, 44, 26, 30, 0, EK[2], EK[0]) + flare(0, -100, 11), 'st', e.g),
+      sparks(3, 10, [50, 40, 206, 120], [EK[4], EK[3]], 1.8)); },
+  // AEGIS OF DAWN (light, shield): the blade held level is the horizon and the sun shield rises over it
+  'CP-050': () => { const e = E.light, g = mid(80, 1.3, 128, 138);
+    return V('light', { seed: 2, glows: [[128, 120, 120, .7]], con: 3, stars: 12 }, SN + rgrad('sf', [[0, '#fffbe6'], [.6, '#ffd45a'], [1, '#d8862a']], 'cx=".5" cy=".3" r=".8"'),
+      rays(128, 132, 108, 18, '#fff6c8', .9, 5, 0, 360, 70), shield(128, 132, 70, 'sf', '#a8641a', sunD(128, 132, 24)),
+      fuse(g, 80, 1.3, aura(e.k, 12, { y0: 8, y1: -110, qs: [1, .6] }), flare(0, -100, 14), 'hb', '#fff6c8')); },
+  // ASHEN VORTEX (fire, vortex): the blade is the axis; the fire whirl winds up it and widens
+  'CP-026': () => { const e = E.fire, g = mid(10, 1.25, 128, 132), H = helix(e.k, { turns: 3, r0: 10, r1: 44, w: 8, y0: 22, y1: -96, tilt: .3 });
+    return V('fire', { seed: 8, hz: 214, glows: [[128, 110, 120, .7]], con: 0 }, '',
+      fuse(g, 10, 1.25, aura(e.k, 17, { y0: 20, y1: -116 }) + H.back, H.front + flames(e.k, 3, 16, 4, 0, 4, -70, -100, 20, 1) + flare(0, -100, 12), 'hb', e.k[4]),
+      sparks(9, 20, [50, 30, 210, 200], [e.k[4], e.k[3], '#fff'], 2.2)); },
+  // CYCLONE OF THE ISLES (wind, vortex): rings of wind stacked round the blade, wider and wider to the top
+  'CP-041': () => { const e = E.wind, g = mid(-8, 1.25, 128, 132), R = hoops(IK, [[14, 12, 4, 3.4], [-12, 20, 6.5, 4], [-40, 30, 9, 4.6], [-68, 41, 12, 5.2], [-96, 52, 15, 5.6]]);
+    return V('wind', { seed: 5, sea: 216, glows: [[128, 110, 120, .5]], con: 2 }, '',
+      fuse(g, -8, 1.25, R.back, R.front + curl(-50, -112, 9, -1, 3) + curl(52, -80, 8, 1, 3) + flare(0, -100, 11), 'hb', '#fff'),
+      sparks(2, 12, [40, 40, 216, 200], ['#fff', IK[2]], 1.8)); },
+  // FORKED SKY (lightning, bolt): the sky's bolt strikes the raised point, runs down the blade and forks off it three ways
+  'CP-043': () => { const e = E.lightning, g = [128, 172];
+    return V('lightning', { seed: 2, con: [2, 3], glows: [[128, 50, 120, .8], [128, 200, 100, .4, '#8a8aff']], gr: 222 }, grad('cl', [[0, '#0d0a2a'], [.6, '#211c5e'], [1, '#3d369c']]),
+      cloud([[14, 22, 26], [56, 26, 24], [98, 30, 20], [158, 30, 20], [200, 26, 24], [242, 22, 26]], 0, 'url(#cl)', '#a9a3ff', 1, 1),
+      fuse(g, 0, 1.2, zap(e.k, [0, -138], [0, -98], 4, 7, 3, .2) + zap(e.k, [-3, -70], [-74, 10], 11, 6, 6, .13) + zap(e.k, [3, -70], [74, 6], 29, 6, 6, .13) + zap(e.k, [-40, -34], [-78, -40], 5, 2.4, 3) + zap(e.k, [42, -30], [80, -44], 9, 2.4, 3) + aura(e.k, 12, { y0: 8, y1: -112, qs: [1, .6] }), zap(e.k, [0, -100], [0, 6], 5, 3, 7, .1) + flare(0, -100, 20), 'hb', e.k[3]),
+      rings(40, 186, 13, 4, 2, '#fff', 1.7, 1.8) + rings(216, 180, 13, 4, 2, '#fff', 1.7, 1.8), sparks(7, 16, [50, 60, 206, 200], ['#fff', e.k[3]], 1.6)); },
+  // FORGE OF UNMAKING (fire, anvil): the blade driven into the molten anvil; the metal runs and the fire climbs the steel
+  'CP-017': () => { const e = E.fire, g = [128, 54];
+    return V('fire', { seed: 7, glows: [[128, 180, 120, .8]], con: 1, gr: 232 }, grad('an', [[0, '#5a3a34'], [1, '#1a0c10']]),
+      `<path d="M60 176H196L184 196H152L160 230H96L104 196H72Z" fill="url(#an)" stroke="${INK}" stroke-width="2.4" stroke-linejoin="round"/><path d="M64 178H192" stroke="${e.k[3]}" stroke-width="2"/>`,
+      fire([[100, 180, 60, 16, -10], [156, 180, 52, 15, 10]], e.k),
+      fuse(g, 180, 1.3, aura(e.k, 16, { y0: -40, y1: -112, qs: [1, .6] }), flames(e.k, 5, 26, 6, 180, 4, -96, -44, 22, 2), 'hb', e.k[4]),
+      cracks([128, 180], [[84, 186], [172, 184], [110, 224], [146, 226]], e.k[3], 2.6), fire([[128, 190, 34, 22, 0], [80, 184, 30, 11, -8], [176, 184, 28, 11, 8]], e.k), halo(128, 180, 14, '#fff', .9),
+      sparks(3, 20, [50, 60, 206, 180], [e.k[4], e.k[3], '#fff'], 2.2)); },
+});
+const SKN = ['#0a3a2a', '#1c7a5a', '#3ac890', '#a8f4cc', '#f4fffd'], lowClip = (y) => `<clipPath id="lo"><rect x="0" y="${y}" width="256" height="256"/></clipPath>`;
+const needle = (k, y0, y1, w, qs = [1, .62, .34, .16]) => aura(k, w, { y0, y1, wf: (t) => Math.pow(1 - t, .7) * (.5 + .5 * Math.min(1, t * 6)), qs });
+Object.assign(ART, {
+  // CHARGE (neutral, dash): the plain lunge: steel at the head of its own wake, two shock rings thrown round the blade
+  'CP-001': () => { const e = E.neutral, g = mid(30, 1.22, 128, 128, 20), R = hoops(e.k, [[-58, 24, 8, 4.4], [-14, 34, 11, 5]]);
+    return V('neutral', { seed: 1, hz: 208, glows: [[140, 100, 120, .6]], con: 1 }, '',
+      fuse(g, 30, 1.22, aura(e.k, 26, { y0: 72, y1: -112, wf: comet, qs: [1, .7, .44] }) + R.back, R.front + flare(0, -100, 15), 'st', e.k[4])); },
+  // ECHO'S REFRAIN (neutral, ring): the rally pulse rings out round the raised blade like the orbits of one note
+  'CP-005': () => { const e = E.neutral, g = mid(0, 1.3, 128, 126), A = hoop(e.k, -44, 50, 15, 6, { rot: 22 }), B = hoop(e.k, -44, 50, 15, 6, { rot: -22 }), C = hoop(e.k, -92, 20, 6, 3.4);
+    return V('neutral', { seed: 4, glows: [[128, 110, 120, .7]], rays: [128, 70, .12, 16], con: 2 }, '',
+      fuse(g, 0, 1.3, aura(e.k, 17, { y0: 12, y1: -116, qs: [1, .62] }) + A.back + B.back + C.back, A.front + B.front + C.front + flare(0, -100, 16), 'st', e.k[4]),
+      sparks(2, 12, [50, 30, 206, 160], [e.k[4], e.k[3]], 2)); },
+  // HEARTHGUARD (fire, shield): the blade held across the ember shield, the hearth's fire rising off both
+  'CP-002': () => { const e = E.fire, g = mid(-54, 1.3, 128, 134);
+    return V('fire', { seed: 2, glows: [[128, 120, 120, .7]], con: 0, hz: 214 }, rgrad('ef', [[0, '#ffe89a'], [.5, '#ff8a2a'], [1, '#8a1c12']], 'cx=".5" cy=".4" r=".75"'),
+      fire([[84, 84, 52, 15, -8], [128, 70, 60, 18, 4], [172, 84, 52, 15, 10]], e.k), shield(128, 134, 68, 'ef', '#6a140e'),
+      fuse(g, -54, 1.3, aura(e.k, 15, { y0: 8, y1: -112, qs: [1, .6] }) + flames(e.k, 6, 30, 8, 54, 3, -6, -96, 8, 5), flare(0, -100, 13), 'hb', e.k[4]),
+      sparks(5, 16, [40, 30, 216, 140], [e.k[4], e.k[3]], 2)); },
+  // HOUNDBREAKER (fire, heavy chop): one heavy crescent of fire comes down with the blade and bursts where the point lands
+  'CP-006': () => { const e = E.fire, g = [92, 100], tp = L2W(g, 140, 1.2, 0, -100);
+    return V('fire', { seed: 5, glows: [[150, 170, 120, .7]], con: 3, gr: 214 }, '',
+      cracks(tp, [[tp[0] - 60, tp[1] + 16], [tp[0] + 44, tp[1] + 10], [tp[0] - 14, tp[1] + 34], [tp[0] + 20, tp[1] + 32]], e.k[3], 2.6),
+      fuse(g, 140, 1.2, swoosh(e.k, 104, { side: -1, r: 62, w: 44 }) + licks(e.k, [[-70, -66, -96, -82, 7], [-96, -30, -122, -30, 7], [-98, 10, -118, 28, 6]]), '', 'hb', e.k[4]),
+      fire([[tp[0] - 22, tp[1] + 8, 40, 13, -12], [tp[0] + 20, tp[1] + 8, 36, 12, 12], [tp[0], tp[1] + 10, 26, 16, 0]], e.k), flare(tp[0], tp[1] - 2, 18),
+      sparks(4, 18, [90, 120, 236, 220], [e.k[4], e.k[3], '#fff'], 2.2)); },
+  // THREEFOLD ROAR (fire, triple): three cones of flame roar off the one edge, each its own tongue
+  'CP-011': () => { const e = E.fire, g = [96, 204];
+    return V('fire', { seed: 9, glows: [[150, 110, 120, .7]], con: 1, hz: 220 }, '',
+      fuse(g, -24, 1.22, aura(e.k, 15, { y0: 8, y1: -112, qs: [1, .6] }) + licks(e.k, [[4, -84, 62, -128, 15, .16], [4, -52, 96, -74, 17, .1], [4, -20, 92, -10, 15, -.14]], 1.4, [1, .72, .46, .24]), flare(0, -100, 13), 'hb', e.k[4]),
+      sparks(6, 16, [110, 30, 236, 200], [e.k[4], e.k[3]], 2.2)); },
+  // THE LAST FIRE (fire, ULTIMATE): the raised sword burns as the dawn itself: the sun behind it, the wave of fire ringing out
+  'CP-021': () => { const e = E.fire, g = [128, 190], R = hoops(e.k, [[14, 70, 17, 8], [-22, 50, 12, 6]]);
+    return V('fire', { seed: 11, sk: [[0, '#1a0610'], [.4, '#6a1414'], [.75, '#e2641f'], [1, '#ffd87a']], glows: [[128, 110, 130, .9, '#ffd87a']], rays: [128, 110, .22, 20, '#ffe89a'], con: -1, stars: 10 }, SN,
+      fuse(g, 0, 1.36, sunD(0, -52, 42) + R.back + aura(e.k, 30, { y0: 26, y1: -128, qs: [1, .72, .46, .24] }) + flames(e.k, 8, 42, 10, 0, 6, 10, -96, 22, 10), R.front + flare(0, -100, 22), 'hb', '#fff'),
+      sparks(8, 22, [30, 20, 226, 180], [e.k[4], '#fff', e.k[3]], 2.4)); },
+  // HELIOS NEEDLE (fire, beam): the sun rides the guard and the blade is its one ray, fire winding down to a needle
+  'CP-024': () => { const e = E.fire, g = mid(76, 1.1, 128, 128, 58), H = helix(e.k, { turns: 3, r0: 19, r1: 7, w: 6.5, y0: -14, y1: -100 });
+    return V('fire', { seed: 4, glows: [[80, 130, 110, .7]], con: 2, hz: 212 }, SN,
+      fuse(g, 76, 1.1, rays(0, 6, 46, 12, '#ffe89a', .9, 5, 0, 360, 24) + sunD(0, 6, 24) + aura(e.k, 14, { y0: 0, y1: -112, qs: [1, .6] }) + H.back, H.front + needle(e.k, -78, -164, 9) + flare(0, -160, 10), 'hb', e.k[4])); },
+  // HESTIA'S MANTLE (fire, halo): the warm flame runs up the sword and folds round it like a cloak
+  'CP-025': () => { const e = E.fire, g = mid(-12, 1.3, 128, 132), H = helix(e.k, { turns: 1.5, r0: 34, r1: 14, w: 13, y0: 30, y1: -64, tilt: .4 });
+    return V('fire', { seed: 6, glows: [[128, 120, 120, .8, '#ffb03a']], con: 3, hz: 216 }, '',
+      fuse(g, -12, 1.3, H.back + aura(e.k, 20, { y0: 20, y1: -122 }) + flames(e.k, 6, 30, 8, 0, 8, -20, -100, 20, 8), H.front + flare(0, -100, 13), 'hb', e.k[4]),
+      sparks(3, 16, [50, 20, 206, 150], [e.k[4], e.k[3]], 2)); },
+  // STYX PASSAGE (water, portal): the blade comes through the river's gate: spectral behind the ring, steel in front
+  'CP-010': () => { const e = E.water, g = mid(52, 1.2, 128, 128, 12), R = hoop(e.k, -16, 50, 17, 8);
+    return V('water', { seed: 6, sk: [[0, '#04060f'], [.5, '#0a2030'], [1, '#1c6a70']], glows: [[140, 110, 110, .6]], con: 0 }, '',
+      fuse(g, 52, 1.2, aura([e.k[0], e.k[0], e.k[1], e.k[2], e.k[3]], 24, { y0: 82, y1: -30, wf: comet }) + R.back + `<ellipse cx="0" cy="-16" rx="46" ry="15" fill="${e.k[3]}" fill-opacity=".4"/>`, R.front + licks(e.k, [[-8, -18, -26, -60, 6, .3], [8, -18, 24, -66, 6, -.3]]) + flare(0, -100, 14), 'hb', e.k[3]),
+      sparks(5, 12, [40, 40, 216, 216], [e.k[3], '#fff'], 1.8)); },
+  // FLOODBORN MERCY (water, spiral): the spin whips the flood round the sword in great loose loops
+  'CP-014': () => { const e = E.water, g = mid(-18, 1.25, 128, 134), H = helix(e.k, { turns: 1.5, r0: 30, r1: 54, w: 12, y0: 8, y1: -84, tilt: .42 });
+    return V('water', { seed: 3, sea: 222, glows: [[128, 110, 120, .6]], con: 2 }, '',
+      fuse(g, -18, 1.25, aura(e.k, 15, { y0: 10, y1: -112, qs: [1, .6] }) + H.back, H.front + foam(spiral(0, -84, 54, 54, 0, 150, .42), 6, 3, 2) + curl(58, -92, 12, 1, 4, '#fff', .9) + flare(0, -100, 12), 'hb', e.k[3]),
+      drops([[60, 80, 4, -30], [200, 150, 3, 30], [190, 60, 3, 20]], e.k[3], e.k[0])); },
+  // RIPTIDE STEP (water, dash): the lunge rides one long ribbon of water that winds off the blade
+  'CP-027': () => { const e = E.water, g = mid(72, 1.15, 128, 128, 20), H = helix(e.k, { turns: 1.5, r0: 26, r1: 12, w: 9, y0: 66, y1: -96, tilt: .3 });
+    return V('water', { seed: 7, sea: 216, glows: [[150, 110, 120, .6]], con: 1 }, '',
+      fuse(g, 72, 1.15, aura(e.k, 22, { y0: 80, y1: -112, wf: comet, qs: [1, .6] }) + H.back, H.front + flare(0, -100, 14), 'hb', e.k[3]),
+      drops([[210, 80, 4, 60], [196, 136, 3, 80], [60, 110, 3, 70]], e.k[3], e.k[0])); },
+  // AEGEAN BREAKER (water, wave): one cut, two crests: an outer wave and an inner one, both breaking from the blade
+  'CP-028': () => { const e = E.water, g = [164, 192];
+    return V('water', { seed: 8, sea: 220, glows: [[120, 110, 120, .6]], con: 3 }, '',
+      fuse(g, -60, 1.1, swoosh(e.k, 96, { r: 84, w: 21 }) + swoosh(e.k, 80, { r: 40, w: 20 }) + foam(spiral(0, 12, 108, 108, -80, -8), 7, 3, 3) + foam(spiral(0, 12, 63, 63, -76, -24), 4, 2.4, 5), flare(0, -100, 13), 'hb', e.k[3])); },
+  // SPRING OF ASCLEPIUS (water, fountain): the healer's serpent winds up the blade and the spring leaps from its point
+  'CP-030': () => { const e = E.water, g = [128, 186], H = helix(SKN, { turns: 2.5, r0: 17, r1: 13, w: 6.5, y0: 16, y1: -80 });
+    return V('water', { seed: 5, glows: [[128, 100, 120, .6]], con: 0, sea: 226 }, '',
+      rings(128, 222, 40, 8, 2, e.k[3], 1.5, 2.4),
+      fuse(g, 0, 1.3, licks(e.k, [[0, -104, -62, -30, 10, .55], [0, -104, 62, -30, 10, -.55], [0, -100, -34, -44, 7, .6], [0, -100, 34, -44, 7, -.6]], 1.3, [1, .66, .36]) + H.back, H.front + `<ellipse transform="translate(17 -86) rotate(-35)" rx="7.5" ry="5" fill="${SKN[2]}" stroke="${SKN[0]}" stroke-width="1.2"/><circle cx="19" cy="-88" r="1.3" fill="${INK}"/>` + flare(0, -102, 12), 'st', e.k[3]),
+      drops([[44, 150, 4, 0], [212, 150, 4, 0], [60, 176, 3, 0], [196, 176, 3, 0]], e.k[3], e.k[0])); },
+  // UNDERTOW WELL (water, vortex): the blade plunged into the pool it opened; the whirl turns round it and climbs the steel
+  'CP-031': () => { const e = E.water, g = [128, 62], vx = vortex(128, 190, 84, 8, .36, e.k, 3, 300, 9), H = helix(e.k, { turns: 1.5, r0: 9, r1: 20, w: 6, y0: -44, y1: -92 });
+    return V('water', { seed: 9, glows: [[128, 190, 110, .6]], con: 2 }, lowClip(190),
+      `<ellipse cx="128" cy="190" rx="92" ry="34" fill="${e.k[0]}" stroke="${e.k[1]}" stroke-width="2"/>`, vx,
+      fuse(g, 180, 1.24, H.back, H.front, 'hb', e.k[3]), `<g clip-path="url(#lo)"><ellipse cx="128" cy="190" rx="30" ry="11" fill="${e.k[0]}"/>${vx}</g>`,
+      licks(e.k, [[120, 190, 98, 150, 6, -.3], [136, 190, 160, 154, 6, .3]]), drops([[92, 140, 3, -20], [168, 144, 3, 20]], e.k[3], e.k[0])); },
+});
+const SH = rgrad('sh', [[0, '#f0dca6'], [.6, '#c2a468'], [1, '#7a5e34']], 'cx=".38" cy=".32" r=".8"'), GK = [G5, G4, G3, G2, G1];
+const spear = (x, y0, y1) => `<path d="M${x} ${y0}V${y1}" stroke="${INK}" stroke-width="4.4"/><path d="M${x} ${y0}V${y1}" stroke="${EK[2]}" stroke-width="2.2"/><path d="M${x - 5} ${y1 + 2}L${x} ${y1 - 20}L${x + 5} ${y1 + 2}Z" fill="${EK[3]}" stroke="${INK}" stroke-width="1.3" stroke-linejoin="round"/>`;
+Object.assign(ART, {
+  // PILGRIM'S CLEAVE (earth, arc): the broad low sweep: one thick crescent of dust and stone, the blade its front edge
+  'CP-003': () => { const e = E.earth, g = [186, 146];
+    return V('earth', { seed: 2, glows: [[120, 130, 120, .6]], con: 1, gr: 218 }, '',
+      fuse(g, -106, 1.12, swoosh(EK, 124, { r: 60, w: 42 }) + shard(60, -84, 2, 30) + shard(96, -40, 2.4, 70) + shard(104, 8, 2, 110) + shard(84, 50, 1.6, 140) + shard(30, -106, 1.6, 10), flare(0, -100, 12), 'st', e.g),
+      sparks(4, 12, [60, 30, 220, 130], [EK[4], EK[3]], 2)); },
+  // LABYRINTH THREAD (earth, maze): the planted sword is the spindle: the gold thread winds down it and runs off as the maze's line
+  'CP-009': () => { const e = E.earth, g = [128, 54], H = helix(GK, { turns: 4, r0: 13, r1: 15, w: 3.6, y0: -30, y1: -92, tilt: .3 }), M = 'M128 204H164V190H186V214H150V226H206V200H224M128 204H92V190H70V214H106V226H50V200H32';
+    return V('earth', { seed: 7, glows: [[128, 150, 120, .6]], con: 3, gr: 184 }, '',
+      `<path d="${M}" fill="none" stroke="${INK}" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/><path d="${M}" fill="none" stroke="${G2}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>`,
+      fuse(g, 180, 1.24, H.back, H.front, 'st', e.g), `<ellipse cx="128" cy="204" rx="16" ry="6" fill="${e.gr}" stroke="${G2}" stroke-width="2"/>`, halo(128, 200, 12, G1, .7)); },
+  // SENTINEL'S LESSON (earth, guard): the blade laid across the angular shield; the spark of the block on its edge
+  'CP-015': () => { const e = E.earth, g = mid(-70, 1.3, 128, 136);
+    return V('earth', { seed: 5, glows: [[128, 120, 120, .6]], con: 0 }, SH,
+      `<path d="M128 46L194 82V162L128 222L62 162V82Z" fill="url(#gd)" stroke="${INK}" stroke-width="2.6" stroke-linejoin="round"/><path d="M128 60L182 90V156L128 205L74 156V90Z" fill="url(#sh)" stroke="#6a5230" stroke-width="1.8" stroke-linejoin="round"/><path d="M100 178L128 92L156 178" fill="none" stroke="#6a5230" stroke-width="9" stroke-linejoin="round"/><path d="M100 178L128 92L156 178" fill="none" stroke="${G2}" stroke-width="4" stroke-linejoin="round"/>`,
+      fuse(g, -70, 1.3, '', rays(0, -56, 30, 9, '#fff', .9, 4, 180, 360, 8) + flare(0, -56, 16), 'st', e.g)); },
+  // WAR WITHOUT WITNESS (earth, phalanx): the sword is the front rank's own: spears level behind it, the shields locked before it
+  'CP-019': () => { const e = E.earth, g = mid(12, 1.3, 128, 120);
+    return V('earth', { seed: 3, glows: [[128, 110, 120, .6]], con: 2, gr: 230 }, SH,
+      fuse(g, 12, 1.3, spear(-46, 40, -52) + spear(-24, 40, -72) + spear(24, 40, -72) + spear(46, 40, -52), shield(-30, 34, 23, 'sh', '#6a5230') + shield(30, 34, 23, 'sh', '#6a5230') + shield(0, 46, 25, 'sh', '#6a5230') + flare(0, -100, 13), 'st', e.g)); },
+  // FAULTSTEP (earth, dash): the lunge bursts out of the ground: the ridge of stone breaks up along the blade's own line
+  'CP-032': () => { const e = E.earth, g = mid(48, 1.2, 128, 128, 16);
+    return V('earth', { seed: 6, glows: [[150, 100, 120, .6]], con: 1, gr: 224 }, '',
+      fuse(g, 48, 1.2, aura(EK, 24, { y0: 80, y1: -112, wf: comet, qs: [1, .62] }) + crag(-18, 76, 50, 22, -10, EK[2], EK[0]) + crag(16, 86, 40, 20, 10, EK[2], EK[0]) + crag(-16, 34, 50, 22, -15, EK[2], EK[0]) + crag(17, 44, 54, 22, 13, EK[2], EK[0]), crag(-13, 2, 40, 15, -12, EK[3], EK[1]) + crag(13, 8, 34, 14, 12, EK[3], EK[1]) + flare(0, -100, 14), 'st', e.g),
+      sparks(5, 12, [30, 110, 150, 230], [EK[4], EK[3]], 2.2)); },
+  // TITAN'S QUARRY (earth, spikes): the sword driven in and the stone answers: three ranks of spikes break up round the blade
+  'CP-033': () => { const e = E.earth, g = [128, 50];
+    return V('earth', { seed: 8, glows: [[128, 150, 120, .6]], con: 0, gr: 216 }, '',
+      crag(78, 214, 104, 42, -16, EK[2], EK[0]) + crag(178, 214, 96, 40, 16, EK[2], EK[0]) + crag(44, 218, 56, 30, -14, EK[2], EK[0]) + crag(212, 218, 52, 30, 14, EK[2], EK[0]),
+      fuse(g, 180, 1.26, '', '', 'st', e.g),
+      crag(102, 228, 62, 30, -9, EK[3], EK[1]) + crag(154, 228, 56, 28, 9, EK[3], EK[1]) + crag(128, 232, 36, 32, 0, EK[2], EK[0]), cracks([128, 226], [[70, 232], [186, 232]], EK[3], 2)); },
+  // ATLAS STRIKE (earth, hammer): the blow with the world's weight on it: a boulder rides the blade and the ground breaks under the point
+  'CP-034': () => { const e = E.earth, g = [106, 86], tp = L2W(g, 150, 1.16, 0, -100);
+    return V('earth', { seed: 9, glows: [[150, 170, 120, .6]], con: 3, gr: 212 }, '',
+      cracks(tp, [[tp[0] - 64, tp[1] + 14], [tp[0] + 50, tp[1] + 8], [tp[0] - 20, tp[1] + 34], [tp[0] + 24, tp[1] + 30]], EK[3], 2.6), rings(tp[0], tp[1] + 6, 30, 8, 2, EK[3], 1.6, 2.6),
+      fuse(g, 150, 1.16, aura(EK, 22, { y0: 60, y1: -40, wf: comet, qs: [1, .6] }), `<path d="M-30 -70L-10 -86L22 -80L33 -54L18 -30L-16 -28L-33 -48Z" fill="${EK[2]}" stroke="${INK}" stroke-width="1.8" stroke-linejoin="round"/><path d="M22 -80L33 -54L18 -30L4 -52Z" fill="${EK[0]}"/><path d="M-30 -70L-10 -86L4 -52L-16 -56Z" fill="${EK[3]}"/><path d="M-10 -86L22 -80L4 -52Z" fill="${EK[4]}" fill-opacity=".7"/><path d="M-30 -70L-10 -86L22 -80L33 -54L18 -30L-16 -28L-33 -48ZM-10 -86L4 -52L22 -80M4 -52L18 -30M4 -52L-16 -56L-33 -48M-16 -56L-16 -28" fill="none" stroke="${INK}" stroke-width="1.2" stroke-linejoin="round"/>`, 'st', e.g),
+      burst(tp[0], tp[1], 26, EK[4]), sparks(7, 14, [100, 150, 236, 226], [EK[4], EK[3]], 2.4)); },
+  // ROOT OF OLYMPUS (earth, roots): the planted blade takes root: living roots wind up it and spread through the ground
+  'CP-036': () => { const e = E.earth, g = [128, 52], H = helix(RK, { turns: 2.5, r0: 9, r1: 22, w: 6.5, y0: -22, y1: -94 }), rt = (m, a, b) => horn(bez([128 + m * 8, 206], [128 + m * 30, 196], [128 + m * a, 214], [128 + m * b, 204]), 7, RK, .6), lf = (x, y, a) => feather(x, y, a, 15, 5, '#8fbe5a', '#234a26');
+    return V('earth', { seed: 4, glows: [[128, 140, 120, .6, '#b8e08a']], con: 2, gr: 208 }, '',
+      rt(-1, 60, 96) + rt(1, 60, 96) + rt(-1, 40, 60) + rt(1, 40, 60),
+      fuse(g, 180, 1.24, H.back, H.front + lf(22, -60, 20) + lf(-20, -44, 160) + lf(16, -30, -20), 'st', '#b8e08a'),
+      `<ellipse cx="128" cy="210" rx="22" ry="7" fill="${RK[1]}" stroke="${INK}" stroke-width="1.4"/>` + lf(60, 200, -70) + lf(196, 200, -110)); },
+  // KAMPE'S STING (wind, mark): the sword is the sting on the monster's curled tail, driven through the mark
+  'CP-004': () => { const e = E.wind, g = [104, 112], R = hoop(GK, -90, 24, 9, 4.4);
+    return V('wind', { seed: 3, sk: [[0, '#08141e'], [.5, '#17505e'], [1, '#62c6b8']], glows: [[160, 170, 110, .6]], con: 1 }, '',
+      fuse(g, 135, 1.08, chain(spiral(30, 34, 30, 9, 180, -210), 11, IK[2], IK[1], 1.7) + R.back, R.front + flare(0, -100, 13), 'hb', '#fff')); },
+  // OATH OF THE FURIES (wind, chains): three oath ribbons bound round the one blade, their ends flying
+  'CP-012': () => { const e = E.wind, g = mid(-30, 1.25, 128, 130), RD = ['#4a0c14', '#8a1c22', '#d84a3a', '#ff9a7a', '#ffe0d0'], A = helix(IK, { turns: 2, r0: 22, r1: 14, w: 5, y0: 10, y1: -70 }), B = helix(RD, { turns: 2, r0: 21, r1: 13, w: 5, y0: -4, y1: -84 }), C = helix(GK, { turns: 2, r0: 20, r1: 12, w: 5, y0: -18, y1: -98 });
+    return V('wind', { seed: 6, sk: [[0, '#0a1420'], [.5, '#1c4a5e'], [1, '#62a6b8']], glows: [[128, 110, 120, .5]], con: 3 }, '',
+      fuse(g, -30, 1.25, A.back + B.back + C.back + licks(IK, [[14, -70, 50, -92, 5, -.4]]) + licks(RD, [[13, -84, 46, -116, 5, -.3]]) + licks(GK, [[-12, -98, -44, -112, 5, .4]]), A.front + B.front + C.front + flare(0, -100, 12), 'hb', '#fff')); },
+  // HERMES' RELAY (wind, dash): the messenger's sword: wings on its guard, the wind streaming off it
+  'CP-016': () => { const e = E.wind, g = mid(64, 1.2, 128, 128, 22);
+    return V('wind', { seed: 8, glows: [[150, 110, 120, .5]], con: 0, hz: 214 }, '',
+      fuse(g, 64, 1.2, aura(IK, 20, { y0: 76, y1: -112, wf: comet, qs: [1, .6] }) + `<g transform="scale(1 -1)">${wings(0, 2, .5, ['#ffffff', '#d4fff0', '#86d6c8'], '#17505e')}</g>`, flare(0, -100, 14), 'hb', '#fff')); },
+  // BROKEN CHAIN (wind, chainbreak): the rising blade parts the chain; the two cuts open from it like wings
+  'CP-020': () => { const e = E.wind, g = mid(16, 1.25, 128, 132), CH = ['#c8d0dc', '#5a6478'];
+    return V('wind', { seed: 4, glows: [[128, 100, 120, .5]], con: 2 }, '',
+      fuse(g, 16, 1.25, swoosh(IK, 62, { r: 74, w: 17 }) + swoosh(IK, 62, { side: -1, r: 74, w: 17 }) + chain(bez([-78, -10], [-54, -22], [-30, -40], [-10, -44]), 5, CH[0], CH[1], 1.5) + chain(bez([10, -52], [30, -60], [52, -86], [76, -80]), 5, CH[0], CH[1], 1.5), rays(0, -48, 26, 8, '#fff', .9, 4, 0, 360, 8) + flare(0, -48, 15) + flare(0, -100, 10), 'hb', '#fff')); },
+  // ZEPHYR BLINK (wind, dash): the sword leaves as wind: point and edge still steel, the hilt already gone to curls of air
+  'CP-037': () => { const e = E.wind, g = mid(58, 1.28, 128, 128, 30);
+    return V('wind', { seed: 9, glows: [[150, 100, 120, .5]], con: 1, hz: 216 }, fadeMask('fd', 24, -44),
+      fuse(g, 58, 1.28, aura(IK, 16, { y0: 30, y1: -112, qs: [1, .6] }), licks(IK, [[-7, -20, -22, 56, 6, .3], [7, -8, 20, 66, 6, -.3], [0, 0, 2, 80, 5, .1]], 1.2) + curl(-24, 62, 12, -1, 4, '#fff', .95) + curl(24, 74, 11, 1, 4, '#fff', .95) + curl(0, 90, 8, 1, 3, '#fff', .9) + flare(0, -100, 15), 'hb', '#fff', 'fd')); },
+  // BOREAS CRESCENT (wind, arc): the north wind's cut: three thin blades of cold air off one swing, ice on their tails
+  'CP-038': () => { const e = E.wind, g = [188, 150], ic = (x, y, a) => shard(x, y, 2, a, '#eafcff', '#5aa8c0');
+    return V('wind', { seed: 2, sk: [[0, '#081828'], [.5, '#1c5a7a'], [1, '#a8e4f0']], glows: [[120, 120, 120, .5]], con: 3 }, '',
+      fuse(g, -100, 1.12, swoosh(IK, 126, { r: 96, w: 11 }) + swoosh(IK, 106, { r: 70, w: 10 }) + swoosh(IK, 86, { r: 44, w: 10 }) + ic(92, 60, 150) + ic(68, 34, 140) + ic(40, 20, 130) + ic(100, -30, 80), flare(0, -100, 13), 'hb', '#fff')); },
+  // ANEMOI'S LUNGE (wind, spear): the thrust squeezes the air: pressure rings tighten up the blade into one lance
+  'CP-039': () => { const e = E.wind, g = mid(-48, 1.1, 128, 128, 58), R = hoops(IK, [[-14, 30, 9, 5], [-46, 23, 7, 4.4], [-76, 16, 5, 3.6], [-118, 11, 3.6, 2.6]]);
+    return V('wind', { seed: 5, glows: [[100, 100, 120, .5]], con: 0, hz: 218 }, '',
+      fuse(g, -48, 1.1, aura(IK, 15, { y0: 14, y1: -110, qs: [1, .6] }) + R.back, needle(IK, -78, -162, 9) + R.front + flare(0, -158, 10), 'hb', '#fff')); },
+  // AEOLUS' BREATH (wind, wings): the raised sword takes wing: the wings grow from its guard and the wind winds up the blade
+  'CP-040': () => { const e = E.wind, g = [128, 182], H = helix(IK, { turns: 2, r0: 17, r1: 11, w: 5.5, y0: -12, y1: -96 });
+    return V('wind', { seed: 7, glows: [[128, 100, 120, .6]], rays: [128, 60, .12, 14], con: 2 }, '',
+      cloud([[20, 232, 30], [70, 238, 26], [128, 240, 26], [186, 238, 26], [236, 232, 30]], 262, '#d4fff0', '#ffffff', .9),
+      fuse(g, 0, 1.25, wings(0, -2, .6, ['#ffffff', '#d4fff0', '#86d6c8'], '#17505e') + H.back, H.front + flare(0, -100, 14), 'hb', '#fff')); },
 });
 
 // ------------------------------------------------------------------ the module's face
