@@ -170,16 +170,17 @@ export function flash(x, y, z, color, i = 26, life = .4, r = 14, delay = 0) {
 // ---------------------------------------------------------------- the blade's ribbon
 // called every frame of a strike: glows laid from where the blade's tip was last frame to where it is now (and one along the edge), so
 // the swing leaves a band of light on its real path. bl: 0 ends the ribbon (the next call starts a new one)
-const _B = new THREE.Vector3(), _A = new THREE.Vector3(), LAST = { x: 0, y: 0, z: 0, t: -9 };
+const _B = new THREE.Vector3(), _A = new THREE.Vector3(), LAST = { x: 0, y: 0, z: 0, mx: 0, my: 0, mz: 0, t: -9 };
 const TRAIL = !(typeof location !== 'undefined' && /[?&]cptrail=0\b/.test(location.search)); // (?cptrail=0: no ribbon on the blade)
 export function blade(p, color, size = .24, e = 1) {
   if (!TRAIL || !G?.scene || !p?.rig || !edgeAt(p.rig, 'R', _B, _A)) return false;
-  const R = ramp(color), t = now(), far = Math.hypot(_B.x - LAST.x, _B.y - LAST.y, _B.z - LAST.z) > 1.3, fresh = far || t - LAST.t > .09, dx = _B.x - LAST.x, dy = _B.y - LAST.y, dz = _B.z - LAST.z, d = fresh ? 0 : Math.hypot(dx, dy, dz);
+  const R = ramp(color), t = now(), mx = _B.x + (_A.x - _B.x) * .45, my = _B.y + (_A.y - _B.y) * .45, mz = _B.z + (_A.z - _B.z) * .45; // (tip, and a point down the edge)
+  const d = Math.hypot(_B.x - LAST.x, _B.y - LAST.y, _B.z - LAST.z), fresh = d > 1.3 || t - LAST.t > .09; // (a pose change moved the tip in one frame: no ribbon across the jump)
   const n = fresh ? 1 : Math.min(9, Math.max(1, Math.ceil(d / .08)));
-  for (let i = 1; i <= n; i++) { const k = i / n, x = fresh ? _B.x : LAST.x + dx * k, y = fresh ? _B.y : LAST.y + dy * k, z = fresh ? _B.z : LAST.z + dz * k;
-    put(x, y, z, 0, 0, 0, 0, .2, size, 1, 0, -.5, R.hot, R.mid, e, 0, -1e4, .06);
-    put(x + (_A.x - _B.x) * .45, y + (_A.y - _B.y) * .45, z + (_A.z - _B.z) * .45, 0, 0, 0, 0, .14, size * .8, 1, 0, -.5, R.mid, R.deep, e * .7, 0, -1e4, .06); }
-  LAST.x = _B.x; LAST.y = _B.y; LAST.z = _B.z; LAST.t = t; return true;
+  for (let i = 1; i <= n; i++) { const k = fresh ? 1 : i / n;
+    put(LAST.x + (_B.x - LAST.x) * k, LAST.y + (_B.y - LAST.y) * k, LAST.z + (_B.z - LAST.z) * k, 0, 0, 0, 0, .17, size, 1, 0, -.5, R.hot, R.mid, e, 0, -1e4, .06);
+    put(LAST.mx + (mx - LAST.mx) * k, LAST.my + (my - LAST.my) * k, LAST.mz + (mz - LAST.mz) * k, 0, 0, 0, 0, .12, size * .8, 1, 0, -.5, R.mid, R.deep, e * .7, 0, -1e4, .06); }
+  LAST.x = _B.x; LAST.y = _B.y; LAST.z = _B.z; LAST.mx = mx; LAST.my = my; LAST.mz = mz; LAST.t = t; return true;
 }
 // her blade's tip now (out: any { x, y, z }), false with no weapon in hand
 export function tip(p, out) { if (!p?.rig || !edgeAt(p.rig, 'R', _T, _A)) return false; out.x = _T.x; out.y = _T.y; out.z = _T.z; return true; }

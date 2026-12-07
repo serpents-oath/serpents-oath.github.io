@@ -165,7 +165,7 @@ export function frame(s, p, t, cutting, tFirst = .4) {
 }
 
 // ---------------------------------------------------------------- MOBILITY: the dash and its end
-let wakeD = 0, wakeN = 0;
+let wakeD = 0, wakeN = 0, wakeF = 1;
 export function dash(s, p, life, tier = 0) {
   if (!VX.game()?.scene) return;
   const E = E_(s), x = p.pos.x, y = p.pos.y, z = p.pos.z, a = p.facing;
@@ -181,7 +181,8 @@ export function wake(s, p, step) {
   if (!VX.game()?.scene || !(step > 0)) return;
   const E = E_(s), x = p.pos.x, y = p.pos.y, z = p.pos.z, a = p.facing, fx = Math.sin(a), fz = Math.cos(a), low = fxLow();
   GL.glow(x - fx * .2, y + 1, z - fz * .2, E.c, .75, .22, .8, -.6); // (the band of light she leaves along her way)
-  for (const sd of low ? [wakeN % 2 ? 1 : -1] : [-1, 1]) GL.streak(x + fz * sd * .38 - fx * .3, y + .75 + Math.random() * .7, z - fx * sd * .38 - fz * .3, -fx, 0, -fz, sd < 0 ? E.hot : E.c, 1.5, .15, .05, 0, 1.1);
+  for (let sd = -1; sd <= 1; sd += 2) if (!low || sd === wakeF) GL.streak(x + fz * sd * .38 - fx * .3, y + .75 + Math.random() * .7, z - fx * sd * .38 - fz * .3, -fx, 0, -fz, sd < 0 ? E.hot : E.c, 1.5, .15, .05, 0, 1.1);
+  wakeF = -wakeF; // (no array made per frame; the low tier: one side a frame, in turn)
   if ((wakeD += step) < .55) return; wakeD = 0; const n = wakeN++, sd = n % 2 ? 1 : -1, sx = fz * sd * .5, sz = -fx * sd * .5;
   switch (s.el) {
     case 'fire': GL.rise(x, y + .1, z, E.c, 3, .3, 1.3, .9, .07, -.06, 0, 1.2); if (!(n % 2)) { const d = put('disc', x, y + .04, z, 1.3, E.scar, .35, .6, .45); d.o.fo = .4; order(d, 0); lift(d, -.3); } break;
@@ -376,7 +377,7 @@ export function aoe(s, i, n, pos, y, a, pt, list, tier, p) {
 function sunTick(s, i, n, x, y, z, list, tier, p, E) {
   const g = VX.game(), R = s.range, last = i === n - 1, low = fxLow(), T = (s.dur || 6) + .8, K = GL.tierK(tier);
   if (i === 0) {
-    GL.wall(x, y, z, E.c, .8, R, 2.6 * K, .7, .8); GL.glow(x, y + 4.6, z, E.c, 1.9, T, .9); GL.flare(x, y + 4.6, z, E.c, 2.8, .5, 1.1); GL.glow(x, y + 4.6, z, E.hot, .8, T, 1.2);
+    GL.wall(x, y, z, E.c, .8, R, 2.6 * K, .7, .3); GL.glow(x, y + 4.6, z, E.c, 1.3, T, .6); GL.flare(x, y + 4.6, z, E.c, 1.9, .5, 1); GL.glow(x, y + 4.6, z, E.hot, .5, T, .9);
     GL.light(x, y, z, E.c, R * 1.2, T, .3); impact(s.el, x, y, z, R * .5, 1.3, true); GL.flash(x, y + 5, z, E.c, 34, .6, 18);
     g.shake?.(.3 + tier * .03); g.slowmo?.(.14, .3); g.hitstop?.(.05);
   }
@@ -384,7 +385,7 @@ function sunTick(s, i, n, x, y, z, list, tier, p, E) {
   list.forEach((e, k) => { if (k < (low ? 1 : 2)) { column(e.pos.x, e.pos.y, e.pos.z, E, .8, 9, .32); if (!low) scar(s.el, e.pos.x, e.pos.y, e.pos.z, .9, 1.6); } });
   for (let k = 0; k < (low ? 3 : 6); k++) { const b = k * PI / 3 + i * .5, d = R * (.35 + .5 * Math.random()); burst(s.el, x + Math.sin(b) * d, y + .3, z + Math.cos(b) * d, 4, 0, PI * 2, .7); }
   if (last) { // the burst and the long afterglow
-    GL.wall(x, y, z, E.c, R * .3, R * 1.05, 3 * K, .7, 1); GL.flare(x, y + 4.6, z, E.c, 3.6, .5, 1.2); GL.flash(x, y + 5, z, E.c, 36, .6, 18);
+    GL.wall(x, y, z, E.c, R * .3, R * 1.05, 3 * K, .7, .4); GL.flare(x, y + 4.6, z, E.c, 2.4, .5, 1); GL.flash(x, y + 5, z, E.c, 36, .6, 18);
     scar(s.el, x, y, z, R * .3, 3.6); if (!low) for (let k = 0; k < 4; k++) { const b = k * PI / 2 + .6; scar(s.el, x + Math.sin(b) * R * .6, y, z + Math.cos(b) * R * .6, R * .16, 3); }
     g.shake?.(.34 + tier * .03);
   }
@@ -421,7 +422,7 @@ export function boss(s, e, i, n, tier, p) {
   switch (s.shape) {
     case 'mark': { // a thrust: the line of the lunge through the foe, and the mark it leaves burning over it
       GL.beam(sx, sy, sz, x + fx * .8, my, z + fz * .8, E.c, .42 * K, .22, .04); burst(s.el, x, my, z, 8, a, .9, 1);
-      GL.glow(x, y + H + .7, z, E.c, .7, 1.4, 1.2); GL.flare(x, y + H + .7, z, E.c, 1.5, .35); GL.ring(x, y, z, E.c, .3, 1.4, .5, .08, .8);
+      GL.glow(x, y + H + .6, z, E.c, .4, 1.4, .8); GL.flare(x, y + H + .6, z, E.c, 1, .3, 1); GL.ring(x, y, z, E.c, .3, 1.4, .5, .08, .8);
       break; }
     case 'fang': { // an overhead chop, raised again, and the heavier second: two burning fangs close through the foe
       chop(px, py, pz, a, D + .5, E, 1, K * (last ? 1.3 : 1), .36);
