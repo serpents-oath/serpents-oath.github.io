@@ -11,8 +11,13 @@
 //   ULTIMATES  the three ULTIMATE cards are ultimates as the old ones were (record .ult): a roll cannot cut one, nor another skill once
 //              its impact began (skills.js skillNoRoll / skillLocked); they sit in the loadout's active places (rpg.js assign,
 //              main.js bindSkill let a campaign CP ultimate into a regular place); RISE keeps place 3 (F)
-//   EFFECTS    pooled (vfx.js the pieces, vfxshapes.js what each of the 31 shapes draws: Roy 06.12, the look): 125 pieces made once
-//              and reused, a cast's pieces drawn as one batched run (fxrun.js); nothing made or disposed per cast or per frame
+//   EFFECTS    Roy 07.12 ("the skills don't look, in animation, like the ONLINE ones"): a cast is drawn with the online skills' own
+//              machinery. Her BODY: choreo.js, a pose sequence per shape over the cast's own time (the online poses, models.js
+//              skillPose: wind-up, the stroke on the blow's tick, follow-through, recovery; a buff: on her arms while she walks).
+//              Its LIGHT: glowfx.js (skillsv4/glow.js's crescent / beam / wall and its one particle draw, pooled: 16 pieces made
+//              once) and vfx.js's ground pieces (scorch, cracks, rock, bolt: 51, one batched run, fxrun.js); vfxshapes.js is what
+//              each of the 31 shapes draws. Nothing made or disposed per cast or per frame; a CP cast takes no 2D layer (fx2d.js),
+//              as an online v4 cast does not
 //   MARKS      Scorch/Wet/Fracture/Exposed/Charged (base) and Radiant/Umbral (overlay), 6 s, one base and one overlay per enemy,
 //              applied after the impact; reactions (+12%, a shared 6 s per-target ICD, overlay first, never on the same event)
 //   BONUSES    next-cast, marked-boss, element mantle, field combo, reaction, conditional: the highest of each group, summed, capped
@@ -51,6 +56,8 @@ import * as ST from './state.js';
 import { DesignBug } from './picker.js';
 import * as VX from './vfx.js';
 import * as SH from './vfxshapes.js';
+import * as GL from './glowfx.js';
+import * as CH from './choreo.js';
 
 const L = (he, en) => ({ he, en });
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -77,6 +84,8 @@ export const QUEST_SWAP = {
 // smash = an overhead chop, slam / quake = the blade driven into the ground, whirl = a spinning cut, thunder / heal / summon / ult =
 // the sword raised (ult: raised, then brought down). No pose with an empty spell hand (cast), a throw or a fling (fate). A BUFF plays
 // no pose at all (onMove: she keeps walking), its look is the ring / beam round her.
+// Roy 07.12: this is the cast's BASE pose only (what the engine starts it with); choreo.js lays the shape's own sequence of poses
+// over it each frame of the cast (castOf: CH.pose), and a buff's pose on her upper body while she walks (CH.upper).
 const ANIM = { dash: 'dash', portal: 'dash', arc: 'sweep', wave: 'sweep', triple: 'sweep', prism: 'smash', bolt: 'thunder', spikes: 'quake', fang: 'smash',
   hammer: 'smash', chainbreak: 'smash', chains: 'smash', mark: 'smash', beam: 'dash', spear: 'dash', mirror: 'smash', maze: 'slam', vortex: 'whirl',
   roots: 'slam', cage: 'thunder', fountain: 'heal', spiral: 'whirl', anvil: 'slam', phalanx: 'summon', sun: 'ult', dome: 'summon', shield: 'aegis',
@@ -162,7 +171,7 @@ function strike(s, e, w, cast, o = {}) {
     cast.landed = (cast.landed || 0) + 1; if (first) cast.targets = (cast.targets || 0) + 1;
     if (fxState.mirror && fxState.mirror.until > now() && first && !o.secondary) { // Mirror Verdict: one secondary hit, 35%, no procs
       fxState.mirror = null; G.skillFx?.after(.15, () => { if (alive(e)) G.hitEnemy(e, s.coef * w * .35, false, G.player.pos, { lines: 1, cp: true, tick2: true, echo: true }); }, null);
-      VX.flash(G.player, '#e8eef8', .3);
+      GL.flare(G.player.pos.x, G.player.pos.y + 1.2, G.player.pos.z, '#e8eef8', 1.4, .3);
     }
     onEvent('hit', { s, e, cast, first });
   }
@@ -190,9 +199,13 @@ function castOf(s) {
     const W = (i) => (s.id === 'CP-006' ? [.4, .6][i] : 1 / Math.max(1, s.ticks));
     const at = (k, fn) => { let done = false; return (t) => { if (!done && t >= k) { done = true; fn(); } }; };
     const seq = []; const tick = (dt, tt) => { for (const f of seq) f(tt, dt); };
-    // (Roy 06.12, the look: the gather before the release, as long as the engine's own wait for the first blow; her blade's trail on the swing)
-    SH.castStart(s, p, (s.role === 'BOSS' ? (s.id === 'CP-012' ? .45 : .42) : s.role === 'UTILITY' ? .45 : s.dur > 0 ? .5 : .4) * (DUR[s.role] || .6), tier);
-    if (s.role !== 'BUFF') seq.push(at(s.role === 'MOBILITY' ? .1 : .2, () => SH.swing(p, s)));
+    // (Roy 06.12, the look: the gather before the release, as long as the engine's own wait for the first blow)
+    const first = s.role === 'BOSS' ? (s.id === 'CP-012' ? .45 : .42) : s.role === 'UTILITY' ? .45 : s.dur > 0 ? .5 : .4;
+    SH.castStart(s, p, first * (DUR[s.role] || .6), tier);
+    // (Roy 07.12: her body's sequence for this shape, laid on the engine's pose each frame of the cast, and the light on her blade while
+    // it strikes; a buff has no cast pose: its own on her upper body, while she walks)
+    if (s.role !== 'BUFF') seq.push((t) => SH.frame(s, p, t, CH.pose(p, s, t), first));
+    else { let k = 0; g.updaters.push({ fn: (dt) => CH.upper(p, s, (k += dt / CH.UPPER_T)) }); }
     if (s.role === 'MOBILITY') { mobility(s, cast, p, tgt, seq, tier); return tick; }
     if (s.role === 'BUFF') { seq.push(at(.35, () => buff(s, cast, p, tier))); return tick; }
     // where it lands: the foe aimed at, else ahead of her
@@ -212,7 +225,7 @@ function castOf(s) {
         if (i === 0 && (s.id === 'CP-053' || s.id === 'CP-060') && on(s.id) && fxState.lastEl && fxState.lastEl !== s.el && BASE.includes(fxState.lastEl) && icdOk(s.id, 8)) cond = .10;
         strike(s, T0, W(i), cast, { heavy: last, cond, stagger: s.id === 'CP-006' && last ? .5 : 0 });
         bossFx(s, T0, tier, i);
-        if (s.id === 'CP-004' && i === 0) { T0._cpVow = { until: now() + 8, n: 3 }; VX.ring(T0.pos, { r0: .3, r1: 1, color: '#ffd27a', life: 1.2, flat: false, opacity: .7, follow: T0.pos }); }
+        if (s.id === 'CP-004' && i === 0) { T0._cpVow = { until: now() + 8, n: 3 }; GL.ring(T0.pos.x, T0.pos.y, T0.pos.z, '#ffd27a', .3, 1.2, 1.2, .08, .8); }
       })));
       return tick;
     }
@@ -254,13 +267,13 @@ function mobility(s, cast, p, tgt, seq, tier) {
   const g = G, legs = s.id === 'CP-016' ? 1 : 1, dist = s.range, w = 2.2;
   let moved = 0; const x0 = p.pos.x, z0 = p.pos.z; const hit = new Set();
   p.inv = Math.max(p.inv || 0, .36);
-  if (s.shape === 'portal' || s.id === 'CP-037' || s.id === 'CP-042' || s.id === 'CP-047' || s.id === 'CP-054') VX.flash(p, col(s), .35);
+  if (s.shape === 'portal' || s.id === 'CP-037' || s.id === 'CP-042' || s.id === 'CP-047' || s.id === 'CP-054') GL.flare(p.pos.x, p.pos.y + 1.1, p.pos.z, col(s), 1.5, .3);
   SH.dash(s, p, .45, tier);
   fxState.lastMobT = now();
   seq.push((t, dt) => {
     if (t < .08 || t > .86 || moved >= dist) return;
     const fx = Math.sin(p.facing), fz = Math.cos(p.facing), step = Math.min(dist - moved, dist / (.5 * .78) * dt);
-    if (!p.moveBy(fx * step, fz * step)) moved = dist; else moved += step;
+    if (!p.moveBy(fx * step, fz * step)) moved = dist; else { moved += step; SH.wake(s, p, step); }
     if (hit.size >= s.cap) return;
     for (const e of foesIn(inCircle(p.pos, w / 2), s.cap, { x: x0, z: z0 })) if (!hit.has(e) && hit.size < s.cap) { hit.add(e); strike(s, e, 1 / legs, cast, { knock: .3 }); }
   });
@@ -277,7 +290,7 @@ function secondLeg(s, p) {
   g.updaters.push({ fn: (dt) => {
     k += dt; if (p.dead || k > .5) return false;
     const step = Math.min(s.range - moved, s.range / .4 * dt); if (step <= 0) return false;
-    if (!p.moveBy(Math.sin(p.facing) * step, Math.cos(p.facing) * step)) return false; moved += step;
+    if (!p.moveBy(Math.sin(p.facing) * step, Math.cos(p.facing) * step)) return false; moved += step; SH.wake(s, p, step);
     for (const e of foesIn(inCircle(p.pos, 1.1), s.cap, p.pos)) if (!cast.hit.has(e) && cast.hit.size < s.cap) strike(s, e, .5, cast, {});
     return true;
   } });
@@ -557,7 +570,7 @@ function bossEcho(boss, move) {
   const k = BOSS_MOVE.get((boss?.type || '') + ':' + move); if (!k || !boss?.pos) return;
   const s = BY.get(k.id), c = col(s), at = V3(boss.pos.x, boss.pos.y, boss.pos.z);
   if (!boss._cpTold) { boss._cpTold = true; G.floatAt?.(boss.pos, t(s.n), 'exp', (boss.T?.height || 3) + 1); }
-  VX.ring(at, { r0: .5, r1: 3 + (BY.get(k.id).tier || 1) * .6, color: c, life: .6, opacity: .7 });
+  GL.ring(at.x, at.y, at.z, c, .5, 3 + (BY.get(k.id).tier || 1) * .6, .6, .08, .8);
   G.fx?.spawn(V3(at.x, at.y + 1.2, at.z), 10, { colors: [c, '#ffffff'], speed: 3, life: .6, gravity: -1, spread: 1 });
 }
 
@@ -571,13 +584,15 @@ function frame() {
   if (fxState.shield && fxState.shield.until < t0) { const S = fxState.shield; fxState.shield = null; S.onEnd?.(); }
 }
 // everything timed ends with her death, a map change or a load (spec 5: no residual effects)
-export function clearAll() { fxState.next.length = 0; fxState.mantle.length = 0; fxState.fields.length = 0; fxState.dr.length = 0; fxState.healMul.length = 0; fxState.shield = null; fxState.mirror = null; fxState.sentinel = null; VX.clear(); }
+export function clearAll() { fxState.next.length = 0; fxState.mantle.length = 0; fxState.fields.length = 0; fxState.dr.length = 0; fxState.healMul.length = 0; fxState.shield = null; fxState.mirror = null; fxState.sentinel = null; VX.clear(); GL.clear(); }
 
 // ---------------------------------------------------------------- install
 // Roy 06.12 (the look; PERFORMANCE_RULES 6: nothing compiles in play): every pooled piece is made now, and the batched program fxrun.js
 // draws them with is made ahead (fxrunWarm, as skillsv4/warm.js does online), in the scene while the world's first frames compile
-// (main.js warmWorld runs after this), then taken out again. The pieces' own program is the combat effects' (fx.js probes)
+// (main.js warmWorld runs after this), then taken out again. The pieces' own program is the combat effects' (fx.js probes).
+// Roy 07.12: the glow pieces (glowfx.js: 16, made now) and their three programs and the particle draw's, linked now (GL.warm)
 function warmFx(g) {
+  try { GL.installGlow(g); GL.warm().catch(() => { /* drawn as before */ }); } catch (e) { console.warn('divine glow warm', e); }
   try {
     VX.warm(); const one = g.scene.children.find((o) => o.name === 'cpfx'); if (!one) return;
     const grp = new THREE.Group(); grp.name = 'cpfxWarm'; grp.position.y = -500; for (const m of fxrunWarm([one])) grp.add(m);
@@ -644,6 +659,10 @@ export async function installDivine(g, sv = {}) {
   let acc = 0;
   g.updaters?.push?.({ fn: (dt) => {
     if (g.player && !g.player._cpWrapped) wrapPlayer(g.player);
+    // Roy 07.12: a CP cast takes no 2D layer (the rune ring, the pixel motifs and the hit star of fx2d.js), as an online v4 cast takes none
+    // (fx2d.js cast: SMOOTH): its look is all vfxshapes.js. Every other cast of this page (RISE, an item) keeps it
+    if (g.fx2d && !g.fx2d._cpSkip) { const X = g.fx2d, cast0 = X.cast; X._cpSkip = true; X.cast = function (id, ...r) { return isCP(id) ? false : cast0.call(this, id, ...r); };
+      const hit0 = X.hit; X.hit = function (e, extra) { if (extra?.cp) return; return hit0.call(this, e, extra); }; } // (its blows: the soft flare of glowfx.js hit, not the pixel star)
     if (g.player?.dead && (fxState.shield || fxState.mantle.length)) clearAll();
     frame();
     if ((acc += dt) >= .5) { acc = 0; watch(); }
