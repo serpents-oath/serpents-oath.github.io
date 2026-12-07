@@ -215,13 +215,15 @@ export function showDraft(g, D, gate, offer, o = {}) {
     cardSfx('open');
     if (calm) slots.forEach((_, i) => up(i)); // (no deal, no flip: face up at once)
     else {
+      const turned = [];
+      const turn = (i, delay) => { if (turned[i]) return; turned[i] = true; cardSfx('flip', { i, ult: isUlt(i), delay }); if (isUlt(i)) cardSfx('ult', { delay: (delay || 0) + .76 }); };
       slots.forEach((x, i) => {
         const f = x.querySelector('.dpflip');
         cardSfx('deal', { i, delay: i * .11 });
-        f.addEventListener('animationstart', (e) => { if (e.target !== f) return; cardSfx('flip', { i, ult: isUlt(i) }); if (isUlt(i)) cardSfx('ult', { delay: .76 }); });
+        f.addEventListener('animationstart', (e) => { if (e.target === f) turn(i); });
         f.addEventListener('animationend', (e) => { if (e.target === f) up(i); });
       });
-      setTimeout(() => slots.forEach((_, i) => up(i)), 760 + 2 * 380 + 1100 + 400); // (in case an animationend never comes)
+      setTimeout(() => slots.forEach((_, i) => { turn(i, i * .12); up(i); }), 760 + 2 * 380 + 1100 + 400); // (in case an animationend never comes; a slow machine may reach this before a card's animationstart: .up then cancels that animation, so its turn sound is played here, once)
     }
     const paint = () => {
       btns.forEach((b, i) => { b.classList.toggle('sel', i === sel); slots[i].classList.toggle('on', i === on); b.setAttribute('aria-pressed', String(i === on)); });
