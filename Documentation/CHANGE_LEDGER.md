@@ -35,6 +35,29 @@ what changed, why, verification. Keep entries to a few lines; details belong in 
   between). Drawing cost measured (canvas, 560 px): all 60 v2 406 ms, v1 559 ms. By eye: `card-art/icons/sheet-60-v2.png`,
   `compare-v1-v2.png`, `hud-bar-v2.png`, `shots-0712/cards/icons-v2-in-card-1.png`, `-2.png`.
 
+## 2026-12-07 — Divine Paths: The Last Fire v2: the 06.12 picture, form for form, drawn as fire (Roy 07.12; branch `skillanim`, not merged; CAMPAIGN ONLY)
+- **Asked (Roy 07.12, on the first showpiece below):** "We need a combination of the first exaggerated version and the new one. It
+  has to LOOK LIKE the exaggerated version, with the GRAPHICS of the new one. The exaggerated one is very drawn (cartoon-like), that
+  is its problem." CP-021 only, again.
+- **Found:** the 06.12 strip he means was shot right after Floodborn Mercy (CP-014, a 4 s water spiral), so its teal spiral and outer
+  rings were that skill's, still running; the columns, the ring of flames, the sun, the ground ring and star and the scars were The
+  Last Fire's. The picture he chose is the two together, so all of it is The Last Fire's own now.
+- **Done (visuals only; the mapping, form by form, is in the header of the section in `vfxshapes.js`):** the spiral swirl -> a
+  vortex of fire 7.2 m wide turning at the same speed (new ground piece in `flames.js`: three arms of fire torn by flowing noise,
+  heat rings on its rim) with flames riding its arms and white-hot streaks of air; the ring of flames round her -> real flames at
+  the same radius, growing to the blow; the columns -> pillars of flame (bright core, tall tongues, embers shot up) on her and on
+  each foe struck; the shock rings and the dome's flash -> rings of heat with a front of low flames, a wall of flame, a flash on the
+  ground; the sun disc -> a burning sun; the widening ground ring and the turning star -> a ring of heat with low flames widening
+  as it did, rays of light running out along the ground; the scars with a crack star -> burnt cracked ground whose cracks glow and
+  cool, reheated by every tick (second new ground piece in `flames.js`). The first showpiece's field of fire for 8 s (the ring of
+  tall flames on the reach, the standing spiral) is gone: after the blow it is calm, as 06.12 was. The leap is kept.
+- **Unchanged:** every number and timing; `CHECK=1 tests/camp_ttk2.mjs` 197 / 0 (online hash 1433092162); online: no file changed.
+- **Cost (measured as below: a fight with 4 foes, high tier):** the cast's own draws at its peak: +13 over the idle 44 (5 beams,
+  4 ground pieces, 2 walls, 1 flame draw, 1 particle draw); `tests/divine_vfx.mjs` 9 / 0. The ground pieces are a pool of 8 (one draw
+  each while alive, one program, linked at install); the vortex is one large translucent piece for under a second. Nothing
+  allocated per frame. Fewer flames than the first showpiece (no 8 s field of fire).
+- **Pictures:** `shots-0712/anim/one-cp021-v2-strip.png`, `-v2-strip-dusk.png`, `one-cp021-v2.gif`, `one-cp021-v2-compare.png`.
+
 ## 2026-12-07 — Divine Paths: The Last Fire (CP-021) as the showpiece of the big, real-looking cast (Roy 07.12; branch `skillanim`, not merged; CAMPAIGN ONLY)
 - **Asked (Roy 07.12, on the first strips):** "The way the ULTIMATE looks in the campaign in your example [the 06.12 version: a spiral
   of fire the size of the field, columns, a ring of flames], it has to look like that, only the graphics need to look more real. In

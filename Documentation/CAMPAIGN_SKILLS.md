@@ -392,4 +392,8 @@ unchanged). ONLINE is untouched: its modules are only imported and called.
   of the 8 s): build-up, blow, dominion, pulses, end; the body is `choreo.js` `lastfire` plus the leap (`LEAP`, `Player.fxLift`).
 - **Budget:** +10 draws at the peak; 1536 flames and glow.js's 3072 particles at most; one stream record, nothing per frame allocated.
 - **Not yet done:** the other 59 skills (they are as section 11 left them) wait for Roy's word on this one.
-
+- **v2 (Roy 07.12: "it has to LOOK LIKE the exaggerated version, with the GRAPHICS of the new one"):** the cast is now the 06.12
+  strip's composition, form for form (vortex, ring of flames, columns, shock rings, sun, widening ground ring and star, cracked
+  scars), each drawn as fire; the table is in `vfxshapes.js` above `lastFireRise`. `flames.js` gained two ground pieces: `vortex`
+  and `scorch` (pool of 8). The 8 s field of fire of the first showpiece is gone; the build-up stream is `RISE`, the calm dominion
+  `lastFireStep`.

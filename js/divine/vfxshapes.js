@@ -394,134 +394,155 @@ function sunTick(s, i, n, x, y, z, list, tier, p, E) {
   }
 }
 // ---------------------------------------------------------------- THE LAST FIRE (CP-021), the showpiece
-// Roy 07.12 on the first strips: "the way the ULTIMATE looks in the campaign [the 06.12 version: a spiral of fire the size of the
-// field, columns, a ring of flames] it has to look like that, only the graphics need to look more real". So this one is as large and
-// as long as 06.12's, and built from fire, not from flat shapes: every flame is a small noisy lit body with a bright heart that
-// rises, shrinks and cools (two particles), and the big forms are MANY of them in glow.js's one shared draw (no draw each):
-//   the build-up (castStart .. the first blow): she leaps with the blade overhead; fire lit across the field in a closing spiral
-//                runs IN to her, rings and a wall of flame close on her, embers are drawn up to the blade, a column climbs round her
-//   the blow     she comes down with it: a pillar of fire from the ground to the sky, two walls of flame running out to the reach,
-//                three crescents of fire whirling out, a front of flames racing over the whole field, sparks thrown and landing
-//   the dominion for the skill's own 8 s (a stream, each frame, riding her): a ring of flames standing on the reach, a turning
-//                spiral of fire with three arms over the field, a column round her, small fires and rising embers everywhere,
-//                the sun burning over her with rays, smoke above
-//   each tick    a wall of flame and a front of flames run out again, pillars of fire fall from the sky on the foes struck (and
-//                on the field), each leaving a burning patch
-//   the end      the last tick is the largest; the fires die down over 1.5 s, embers, smoke and the scorched ground stay
-const F = { white: [1, .92, .6], hot: [1, .7, .22], body: [1, .42, .07], edge: [.6, .07, .02], smk0: [.2, .13, .1], smk1: [.05, .04, .04], char: [.1, .05, .035], glow: [1, .35, .05], pit: [.5, .08, .02] }; // (fire's tones)
-const FIRE = '#ff5a16';
-const SUN_H = 6.2, LEAP_H = 1.5, SPIN = 1.7;
+// Roy 07.12, first: "the way the ULTIMATE looks in the campaign [the 06.12 strip] it has to look like that, only the graphics need
+// to look more real"; then, on the first showpiece (a field of fire for 8 s): "a combination of the first exaggerated version and
+// the new one: it has to LOOK LIKE the exaggerated version, with the GRAPHICS of the new one. The exaggerated one is very drawn
+// (cartoon-like), that is its problem." So this is the 06.12 strip's composition, form for form at its sizes and moments, each
+// form drawn as fire instead of as a flat shape:
+//   06.12 (drawn)                                            now (real)
+//   the spiral swirl filling the screen, rings round it      flames.js vortex: three arms of fire turning, heat rings on its rim,
+//                                                            flames riding the arms, white-hot streaks of air blown along them
+//   the rings closing on her, the glint on the blade         rings of light closing, the blade burning, embers drawn up to it
+//   the ring of big flames round her                         a dense ring of real flames at the same radius, growing to the blow
+//   the thick columns (her, and one on each foe struck)      pillars of flame: a bright core (glow.js beam), tall tongues of fire
+//                                                            climbing round it, embers shot up it, sparks at its foot
+//   the concentric shock rings, the dome's flash             rings of heat racing out with a front of low flames, a wall of
+//                                                            flame out to the reach, a flash of light on the ground
+//   the sun disc and its corona over her                     a burning sun: white heart, a torn corona of fire, rays thrown from it
+//   the big ring on the ground widening to the reach,        a ring of heat widening as it did, low flames and embers on it; rays
+//   the turning star of rays under her                       of light running out along the ground from her, turning
+//   the scars with a crack star (under her, under foes)      flames.js scorch: burnt cracked ground whose cracks glow white-hot and
+//                                                            cool to black, reheated by every tick; the last tick leaves five
+// Kept from the first showpiece where it does not change that picture: her leap, the pillars' fire, the dying fires at the end.
+// (The 06.12 strip was shot right after Floodborn Mercy, so its spiral and outer rings were that skill's, still running; they are
+// part of the picture Roy chose, and are The Last Fire's own now.)
+const F = { white: [1, .92, .6], hot: [1, .7, .22], body: [1, .42, .07], edge: [.6, .07, .02], smk0: [.2, .13, .1], smk1: [.05, .04, .04] }; // (fire's tones)
+const FIRE = '#ff5a16', GOLD = '#ffe27a', SUN_H = 6, LEAP_H = 1.5, VORT_R = 7.2, VORT_SPIN = -5.5, RING_R = 2.9;
 // one tongue of flame at a point on the ground (flames.js: a sheet of fire standing there, sz its half width, the taller the faster
 // it climbs (up), blown along (vx, vz)), and now and then the glow of its heat round its foot
 function flame(x, y, z, sz, up, life, dly = 0, vx = 0, vz = 0) {
   FL.put(x, y, z, sz * (1 + Math.random() * .5), sz * (1.3 + up * .5) * (.7 + Math.random() * .8), life * 1.35, dly, vx * .45, 0, vz * .45);
   if (Math.random() < .22) GL.raw(x, y + sz * .6, z, vx * .4, .6, vz * .4, dly, life * .8, sz * 1.5, 1, 0, .2, F.body, F.edge, .4, 0, -1e4, .06);
 }
-// the ground a fire burned: a soft dark scorch (r m, life s) and the glow of the coals in it, cooling
-function scorch(x, y, z, r, life, dl = 0) {
-  for (let i = 0; i < 3; i++) GL.raw(x, y, z, 0, 0, 0, dl, life * (1 + i * .15), r * (1.2 + i * .3), 7, 0, 0, F.char, F.char, 1, 1, -1e4, .06);
-  GL.raw(x, y, z, 0, 0, 0, dl, life * .6, r * .7, 7, 0, 0, F.glow, F.pit, .55, 0, -1e4, .06);
-}
 const ember = (x, y, z, vx, vy, vz, life, dly = 0) => GL.raw(x, y, z, vx, vy, vz, dly, life, .035, 2, -.06, 0, F.hot, F.edge, 1.5, 0, -1e4, .05);
 const fspark = (x, y, z, a, sp, up, life, dly, fl) => GL.raw(x, y, z, Math.sin(a) * sp, up, Math.cos(a) * sp, dly, life, .04, 2, 1, 0, F.white, F.body, 1.5, 0, fl, .07);
 const fsmoke = (x, y, z, sz, life, dly, up = 1.2) => GL.raw(x, y, z, rnd(.5), up, rnd(.5), dly, life, sz, 3, -.03, 1.4, F.smk0, F.smk1, 1, .4, -1e4, .06);
-// a front of n flames running out from (x, z) over the whole circle of R in T s
-function front(x, y, z, R, n, T) {
-  for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, q = Math.sqrt(Math.random()), d = 1 + q * (R - 1), px = x + Math.sin(a) * d, pz = z + Math.cos(a) * d;
-    flame(px, gyAt(px, pz, y), pz, .45 + Math.random() * .4, 2.4 + Math.random() * 2.2, .5 + Math.random() * .3, q * T, Math.sin(a) * 3, Math.cos(a) * 3); }
+// a ring of heat racing out from (x, z) to r in life s: two rings of light and a front of n low flames under them
+function shockFire(x, y, z, r, life, n) {
+  GL.ring(x, y, z, FIRE, r * .22, r, life, .16, 1); GL.ring(x, y, z, GOLD, r * .18, r * 1.03, life * .85, .06, 1);
+  for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, q = .2 + .8 * Math.random(), d = q * r, px = x + Math.sin(a) * d, pz = z + Math.cos(a) * d;
+    flame(px, gyAt(px, pz, y), pz, .3 + Math.random() * .25, 1.4 + Math.random() * 1.4, .32 + Math.random() * .2, (1 - (1 - q) ** 3) * life * .8, Math.sin(a) * 4, Math.cos(a) * 4); }
 }
-// a pillar of fire from the sky onto a point (dl: s after now), and the fire it leaves burning there
-function pillar(x, y, z, dl, w = 1.5, n = 12) {
-  const b = GL.beam(x + rnd(1.2), y + 17, z + rnd(1.2), x, y, z, FIRE, w, .55, .07); if (b) b.d = dl;
-  const fl = y + .03;
-  for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, d = Math.random() * w * .6; flame(x + Math.sin(a) * d, y, z + Math.cos(a) * d, .35 + Math.random() * .3, 3 + Math.random() * 4, .5 + Math.random() * .5, dl + .06 + Math.random() * .5); }
-  for (let i = 0; i < n; i++) fspark(x, y + .3, z, Math.random() * 6.283, 3 + Math.random() * 6, 2 + Math.random() * 6, .5 + Math.random() * .4, dl + .06, fl);
-  GL.ring(x, y, z, FIRE, .3, w * 2.2, .4, .12, 1, dl + .05); GL.light(x, y, z, FIRE, w * 2.4, 1.5, .5, dl + .05); scorch(x, y, z, w * 1.1, 2.6, dl + .05);
+// a tuft of fire thrown up at a point (the 06.12 burst)
+function tuft(x, y, z, dl = 0) {
+  for (let i = 0; i < 5; i++) flame(x + rnd(.5), y, z + rnd(.5), .3 + Math.random() * .3, 2 + Math.random() * 2.5, .4 + Math.random() * .3, dl + Math.random() * .15);
+  for (let i = 0; i < 6; i++) fspark(x, y + .3, z, Math.random() * 6.283, 2 + Math.random() * 4, 2 + Math.random() * 5, .5 + Math.random() * .3, dl, y + .03);
+  GL.light(x, y, z, FIRE, 1.6, .7, .45, dl);
 }
-// her leap (visual: Player.fxLift, the hop the campaign's combo finisher uses): up with the blade through the build-up, hung at
-// the top, down onto the first blow (cast share .5). One record, one updater; ends itself if the cast is cut
-const LEAP = { on: false, host: null, p: null, v: 0, up: null };
-LEAP.up = { fn: () => {
-  const p = LEAP.p, t = p ? p.skillT : -1;
-  if (!p || p.dead || t < 0 || t >= .5 || (p.fxLift > 0 && p.fxLift !== LEAP.v)) { if (p && p.fxLift === LEAP.v) p.fxLift = 0; LEAP.on = false; LEAP.v = 0; return false; }
-  let h = 0; if (t > .07 && t < .36) { const k = (t - .07) / .29; h = 1 - (1 - k) * (1 - k); } else if (t >= .36 && t < .44) h = 1; else if (t >= .44) { const k = (t - .44) / .06; h = 1 - k * k; }
-  LEAP.v = p.fxLift = Math.max(0, h) * LEAP_H; return true;
+// a pillar of flame standing on a point (dl: s after now): its bright core, the fire climbing round it, embers shot up it
+function pillar(x, y, z, dl, w = 1.3, h = 9, n = 8, hold = .08) {
+  const b = GL.beam(x, y, z, x, y + h, z, FIRE, w * 1.25, .3, .06); if (b) { b.d = dl; b.hold = hold; }
+  for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, d = Math.random() * w * .22; FL.put(x + Math.sin(a) * d, y, z + Math.cos(a) * d, w * (.28 + Math.random() * .2), h * (.45 + Math.random() * .4), .26 + hold + Math.random() * .16, dl + Math.random() * .08, 0, 0, 0); }
+  for (let i = 0; i < n; i++) ember(x + rnd(w * .4), y + Math.random() * 2, z + rnd(w * .4), rnd(1), 9 + Math.random() * 8, rnd(1), .5 + Math.random() * .4, dl + Math.random() * .25);
+  for (let i = 0; i < n; i++) fspark(x, y + .3, z, Math.random() * 6.283, 3 + Math.random() * 6, 2 + Math.random() * 6, .5 + Math.random() * .4, dl + .04, y + .03);
+  GL.ring(x, y, z, FIRE, .3, w * 2.4, .4, .12, 1, dl + .03); GL.light(x, y, z, FIRE, w * 2.6, 1.2, .5, dl + .03);
+}
+// the build-up's stream (one record, one updater; ends itself): her leap (visual: Player.fxLift, the hop the campaign's combo
+// finisher uses: up with the blade, hung at the top, down onto the first blow at cast share .5), the fire riding the vortex's arms
+// and the white-hot air blown along them, the ring of flames growing round her
+const RISE = { on: false, host: null, scene: null, p: null, v: 0, t: 0, T: .55, vx: null, aA: 0, aS: 0, aR: 0, up: null };
+RISE.up = { fn: (dt) => {
+  const S = RISE, p = S.p, g = VX.game(); dt = Math.min(dt, .1); S.t += dt;
+  if (!p || !g?.scene || g.scene !== S.scene || S.t > S.T + .5) { if (p && p.fxLift === S.v) p.fxLift = 0; S.on = false; S.v = 0; return false; }
+  const t = p.skillT; // (the leap, on the cast's own clock)
+  if (p.dead || t < 0 || t >= .5 || (p.fxLift > 0 && p.fxLift !== S.v)) { if (p.fxLift === S.v) p.fxLift = 0; S.v = 0; }
+  else { let h = 0; if (t > .07 && t < .36) { const k = (t - .07) / .29; h = 1 - (1 - k) * (1 - k); } else if (t >= .36 && t < .44) h = 1; else if (t >= .44) { const k = (t - .44) / .06; h = 1 - k * k; } S.v = p.fxLift = Math.max(0, h) * LEAP_H; }
+  const x = p.pos.x, y = p.pos.y, z = p.pos.z, m = fxLow() ? .5 : 1, K = S.vx, live = K && K.busy && K.kind === 0;
+  if (live) { // (the arm's spine at d m from her, as flames.js draws it: its angle from the vortex's own turn)
+    const grow = Math.min(1, S.t / .3), fade = S.t > S.T + .15 ? 0 : 1;
+    for (S.aA += dt * 300 * m * fade; S.aA >= 1; S.aA--) { const d = 1 + Math.random() * (VORT_R * .86 * grow - 1), a = PI / 2 - (K.rot + PI - d / VORT_R * 15) / 3 + ((Math.random() * 3) | 0) * 2.094 + rnd(.1), px = x + Math.sin(a) * d, pz = z + Math.cos(a) * d, v = -VORT_SPIN * d * .8, sz = .35 + Math.random() * .3;
+      FL.put(px, gyAt(px, pz, y), pz, sz, sz * (1.8 + Math.random() * 1.6), .3 + Math.random() * .15, 0, Math.cos(a) * v, 0, -Math.sin(a) * v); }
+    for (S.aS += dt * 150 * m * fade; S.aS >= 1; S.aS--) { const d = 1 + Math.random() * (VORT_R * .9 * grow - 1), a = Math.random() * 6.283, v = -VORT_SPIN * d * .9;
+      GL.raw(x + Math.sin(a) * d, y + .3 + Math.random() * 1.2, z + Math.cos(a) * d, Math.cos(a) * v - Math.sin(a) * 2, .5, -Math.sin(a) * v - Math.cos(a) * 2, 0, .22, .05, 2, 0, 0, F.white, F.hot, 1.3, 0, -1e4, .14); }
+  }
+  const rk = Math.min(1, S.t / S.T); // (the ring of flames round her: small at first, at its height on the blow, gone .45 s after)
+  for (S.aR += dt * (S.t < S.T + .1 ? 40 + 80 * rk : 0) * m; S.aR >= 1; S.aR--) { const a = Math.random() * 6.283, d = RING_R + rnd(.35), sz = .3 + .3 * rk + Math.random() * .15;
+    FL.put(x + Math.sin(a) * d, gyAt(x + Math.sin(a) * d, z + Math.cos(a) * d, y), z + Math.cos(a) * d, sz, sz * (2.2 + 1.6 * rk + Math.random()), .3 + Math.random() * .15, 0, 0, 0, 0);
+    if (Math.random() < .3) ember(x + Math.sin(a) * d, y + .5, z + Math.cos(a) * d, rnd(.6), 2 + Math.random() * 3, rnd(.6), .7); }
+  return true;
 } };
 function lastFireRise(s, p, T, tier) {
-  const g = VX.game(), x = p.pos.x, y = p.pos.y, z = p.pos.z, R = s.range, m = fxLow() ? .5 : 1, c = FIRE;
-  GL.light(x, y, z, c, R * .8, T + .2, .35); GL.flash(x, y + 2, z, c, 18, T + .2, 14);
-  for (let i = 0; i < 3; i++) GL.ring(x, y, z, c, R * (.95 - i * .25), .6, T * (.9 - i * .12), .07, .9, i * T * .12);
-  GL.wall(x, y, z, c, R * .75, 1.4, 1.5, T * 1.05, .3);
-  for (let i = 0, n = Math.round(170 * m); i < n; i++) { const q = i / n, a = q * 15 + Math.random() * .8, d = R * .85 * (1 - q) + 1 + Math.random(), px = x + Math.sin(a) * d, pz = z + Math.cos(a) * d;
-    flame(px, gyAt(px, pz, y), pz, .26 + .3 * q + Math.random() * .15, 1.6 + 2.5 * q, .35 + Math.random() * .25, q * T * .85, -Math.sin(a) * 3, -Math.cos(a) * 3); }
-  GL.gather(x, y + 2.2 + LEAP_H, z, c, Math.round(60 * m), R * .7, Math.max(.2, T), .05, 1.3);
-  for (let i = 0, n = Math.round(70 * m); i < n; i++) { const a = Math.random() * 6.283, d = 1 + Math.random() * R * .6; ember(x + Math.sin(a) * d, y + .1, z + Math.cos(a) * d, -Math.sin(a) * d * .9, 2 + Math.random() * 3, -Math.cos(a) * d * .9, .5 + Math.random() * .5, Math.random() * T * .7); }
-  for (let i = 0, n = Math.round(50 * m); i < n; i++) { const a = Math.random() * 6.283, d = 1.3 + Math.random() * .6; flame(x + Math.sin(a) * d, y, z + Math.cos(a) * d, .28 + Math.random() * .2, 4 + Math.random() * 3, .4, T * (.3 + .7 * Math.random()), Math.cos(a) * 2, -Math.sin(a) * 2); }
-  GL.glow(x, y + SUN_H, z, c, .4, T * .5, 1, 3, T * .55);
-  g.shake?.(.1);
-  LEAP.p = p; if (!LEAP.on || LEAP.host !== g.updaters) { LEAP.on = true; LEAP.host = g.updaters; g.updaters.push(LEAP.up); }
+  const g = VX.game(), x = p.pos.x, y = p.pos.y, z = p.pos.z, m = fxLow() ? .5 : 1;
+  GL.light(x, y, z, FIRE, 6, T + .2, .4); GL.flash(x, y + 2, z, FIRE, 18, T + .2, 14);
+  for (let i = 0; i < 3; i++) GL.ring(x, y, z, i % 2 ? GOLD : FIRE, 6 * (1 - i * .12), .35, T * .55, .09, 1, i * T * .22); // (the rings closing on her)
+  const S = RISE; S.p = p; S.t = 0; S.T = T; S.scene = g.scene; S.aA = S.aS = S.aR = 0;
+  S.vx = FL.vortex(x, y, z, VORT_R, T + .4, VORT_SPIN, p.pos);
+  if (!S.on || S.host !== g.updaters) { S.on = true; S.host = g.updaters; g.updaters.push(S.up); }
+  GL.gather(x, y + 2.2 + LEAP_H, z, FIRE, Math.round(50 * m), 5, Math.max(.2, T), .05, 1.3); // (embers drawn up to the blade)
+  const b = GL.beam(x, y + 1.5, z, x, y + 12, z, GOLD, .5, .2, T * .8); if (b) b.hold = T * .3; // (the column climbing off the blade)
+  GL.glow(x, y + SUN_H, z, FIRE, .4, T * .5, 1, 3, T * .55);
+  g.shake?.(.07);
 }
-// the dominion's stream: one record (one Last Fire burns at a time; a second cast takes it over), one updater, nothing allocated
-const LF = { on: false, host: null, scene: null, p: null, t: 0, T: 8, R: 10, spin: 0, aR: 0, aV: 0, aC: 0, aF: 0, aE: 0, aS: 0, aK: 0, aL: 0, up: null };
+// the dominion's stream for the skill's own seconds, riding her: the sun, the ring of heat widening to the reach, the rays turning
+// on the ground, embers. One record (one Last Fire burns at a time; a second cast takes it over), one updater, nothing allocated
+const LF = { on: false, host: null, scene: null, p: null, t: 0, T: 8, R: 10, spin: 0, sc: null, aR: 0, aY: 0, aE: 0, aS: 0, aK: 0, aL: 0, aG: 0, aW: 0, up: null };
+const ringAt = (S) => S.R * (.3 + .7 * (1 - (1 - Math.min(1, S.t / 5)) ** 3));
 function lastFireStep(dt) {
   const S = LF, g = VX.game(), p = S.p; dt = Math.min(dt, .1); S.t += dt;
   if (!g?.scene || g.scene !== S.scene || !p || S.t > S.T + 1.5) { S.on = false; return false; }
-  const x = p.pos.x, y = p.pos.y, z = p.pos.z, R = S.R;
-  const k = Math.min(1, S.t / .3) * (S.t > S.T ? Math.max(0, 1 - (S.t - S.T) / 1.5) : 1) * (fxLow() ? .5 : 1);
-  S.spin += dt * SPIN;
-  for (S.aR += dt * 200 * k; S.aR >= 1; S.aR--) { // the ring of flames on the reach, drifting round it
-    const a = Math.random() * 6.283, d = R * (.97 + Math.random() * .06), px = x + Math.sin(a) * d, pz = z + Math.cos(a) * d;
-    flame(px, gyAt(px, pz, y), pz, .55 + Math.random() * .4, 2.4 + Math.random() * 2.8, .6 + Math.random() * .4, 0, Math.cos(a) * 1.6, -Math.sin(a) * 1.6); }
-  for (S.aV += dt * 300 * k; S.aV >= 1; S.aV--) { // the spiral: three arms turning, each a line of flames riding it (blown along, leaning)
-    const q = Math.random(), d = 1.8 + q * (R * .88 - 1.8), a = S.spin + ((Math.random() * 3) | 0) * 2.094 - d * .34 + rnd(.05), px = x + Math.sin(a) * d, pz = z + Math.cos(a) * d, v = SPIN * d, sz = .42 + .35 * q + Math.random() * .2;
-    FL.put(px, gyAt(px, pz, y), pz, sz * (1 + Math.random() * .4), sz * (1.6 + Math.random() * 1.6), .42 + Math.random() * .2, 0, Math.cos(a) * v, 0, -Math.sin(a) * v); }
-  for (S.aC += dt * 30 * k; S.aC >= 1; S.aC--) { // the column round her
-    const a = Math.random() * 6.283, d = 1.6 + Math.random() * .5; flame(x + Math.sin(a) * d, y, z + Math.cos(a) * d, .26 + Math.random() * .2, 5 + Math.random() * 3, .6, 0, Math.cos(a) * 2.5, -Math.sin(a) * 2.5); }
-  for (S.aF += dt * 16 * k; S.aF >= 1; S.aF--) { // small fires on the field
-    const a = Math.random() * 6.283, d = R * .92 * Math.sqrt(Math.random()), px = x + Math.sin(a) * d, pz = z + Math.cos(a) * d; flame(px, gyAt(px, pz, y), pz, .22 + Math.random() * .2, 1.4 + Math.random(), .45 + Math.random() * .3); }
-  for (S.aE += dt * 45 * k; S.aE >= 1; S.aE--) { // embers rising
-    const a = Math.random() * 6.283, d = R * Math.sqrt(Math.random()); ember(x + Math.sin(a) * d, y + Math.random() * 1.5, z + Math.cos(a) * d, rnd(.8), 1.5 + Math.random() * 2.5, rnd(.8), 1.1 + Math.random()); }
-  for (S.aK += dt * 3 * k; S.aK >= 1; S.aK--) fsmoke(x + rnd(R * .6), y + 3.5 + Math.random() * 2, z + rnd(R * .6), .9 + Math.random() * .6, 2, 0, 1.4);
-  for (S.aS += dt * 9; S.aS >= 1; S.aS--) { // the sun over her: a burning heart, its corona, rays thrown from it
+  const x = p.pos.x, y = p.pos.y, z = p.pos.z, R = S.R, Rr = ringAt(S);
+  const k = Math.min(1, S.t / .3) * (S.t > S.T ? Math.max(0, 1 - (S.t - S.T) / 1.5) : 1), km = k * (fxLow() ? .5 : 1);
+  S.spin += dt * .6;
+  for (S.aR += dt * 40 * Rr * km; S.aR >= 1; S.aR--) { // the ring of heat: low flames standing on it, embers lifting off it
+    const a = Math.random() * 6.283, d = Rr + rnd(.12), px = x + Math.sin(a) * d, pz = z + Math.cos(a) * d, sz = .26 + Math.random() * .2;
+    FL.put(px, gyAt(px, pz, y), pz, sz, sz * (1.7 + Math.random() * 1.5), .45 + Math.random() * .3, 0, Math.cos(a) * .8, 0, -Math.sin(a) * .8);
+    if (Math.random() < .25) ember(px, y + .4, pz, rnd(.5), 1.5 + Math.random() * 2.5, rnd(.5), .9 + Math.random() * .6); }
+  for (S.aW += dt * 2.8; S.aW >= 1; S.aW--) if (k > .3) GL.wall(x, y, z, FIRE, Rr, Rr + .15, .75, .5, .6); // (the ring's own body of heat, relaid as it widens)
+  for (S.aG += dt * 6; S.aG >= 1; S.aG--) { GL.ring(x, y, z, GOLD, Rr * .985, Rr * 1.01, .45, .05, .9 * k); GL.ring(x, y, z, FIRE, Rr * .97, Rr * 1.02, .45, .12, .7 * k); GL.ring(x, y, z, FIRE, Rr * .5, Rr * .52, .45, .04, .35 * k); }
+  for (S.aY += dt * 70 * km; S.aY >= 1; S.aY--) { // the star of rays under her: light running out along the ground, turning
+    const a = S.spin + ((Math.random() * 16) | 0) * .3927, v = 9 + Math.random() * 6;
+    GL.raw(x + Math.sin(a) * R * .12, y + .18, z + Math.cos(a) * R * .12, Math.sin(a) * v, 0, Math.cos(a) * v, 0, .34, .05, 2, 0, 0, F.white, F.body, 1.1, 0, -1e4, .26); }
+  for (S.aE += dt * 30 * km; S.aE >= 1; S.aE--) { const a = Math.random() * 6.283, d = Rr * Math.sqrt(Math.random()); ember(x + Math.sin(a) * d, y + Math.random(), z + Math.cos(a) * d, rnd(.8), 1.5 + Math.random() * 2.5, rnd(.8), 1.1 + Math.random()); }
+  for (S.aK += dt * 2 * km; S.aK >= 1; S.aK--) fsmoke(x + rnd(R * .4), y + 4 + Math.random() * 2, z + rnd(R * .4), .9 + Math.random() * .6, 2, 0, 1.4);
+  for (S.aS += dt * 9; S.aS >= 1; S.aS--) { // the sun over her: its corona of fire, its white heart, rays thrown from it
     const e = Math.min(1, k * 2);
-    GL.raw(x + rnd(.3), y + SUN_H + rnd(.3), z + rnd(.3), 0, 0, 0, 0, .45, 2.1, 3, 0, .3, F.body, F.edge, .9 * e, .5, -1e4, .06);
-    GL.raw(x, y + SUN_H + .05, z, 0, 0, 0, 0, .3, .95 + Math.random() * .12, 1, 0, .1, F.white, F.hot, .9 * e, 0, -1e4, .06);
-    for (let i = 0; i < 2; i++) { const a = Math.random() * 6.283, u = rnd(1), h = Math.sqrt(1 - u * u), v = 9 + Math.random() * 5; GL.raw(x, y + SUN_H, z, Math.sin(a) * h * v, u * v, Math.cos(a) * h * v, 0, .3, .07, 2, 0, 0, F.white, F.body, 1.2 * e, 0, -1e4, .16); }
+    GL.raw(x + rnd(.3), y + SUN_H + rnd(.3), z + rnd(.3), 0, 0, 0, 0, .45, 2.9, 3, 0, .3, F.body, F.edge, 1.1 * e, .8, -1e4, .06);
+    GL.raw(x, y + SUN_H + .05, z, 0, 0, 0, 0, .3, 1.3 + Math.random() * .15, 1, 0, .1, F.white, F.hot, .95 * e, 0, -1e4, .06);
+    for (let i = 0; i < 3; i++) { const a = Math.random() * 6.283, u = rnd(1), h = Math.sqrt(1 - u * u), v = 12 + Math.random() * 6; GL.raw(x, y + SUN_H, z, Math.sin(a) * h * v, u * v, Math.cos(a) * h * v, 0, .34, .08, 2, 0, 0, F.white, F.body, 1.2 * e, 0, -1e4, .2); }
   }
-  for (S.aL += dt * 3; S.aL >= 1; S.aL--) { GL.raw(x, y, z, 0, 0, 0, 0, .9, R * .5, 7, 0, 0, F.char, F.char, 1, .55 * Math.min(1, S.t), -1e4, .06); GL.light(x, y, z, FIRE, R * 1.15, .8, .22 * Math.min(1, k * 2)); } // (the ground under her charring, the field lit)
+  for (S.aL += dt * 3; S.aL >= 1; S.aL--) GL.light(x, y, z, FIRE, Rr * 1.15, .8, .2 * k);
   return true;
 }
 LF.up = { fn: lastFireStep };
 function lastFireTick(s, i, n, x, y, z, list, tier, p) {
-  const g = VX.game(), R = s.range, last = i === n - 1, low = fxLow(), m = low ? .5 : 1, c = FIRE, K = GL.tierK(tier), fl = y + .03;
-  if (i === 0) {
-    const S = LF; S.p = p; S.t = 0; S.T = s.dur || 8; S.R = R; S.spin = 0; S.scene = g.scene; S.aR = S.aV = S.aC = S.aF = S.aE = S.aS = S.aK = S.aL = 0;
+  const g = VX.game(), R = s.range, last = i === n - 1, low = fxLow(), m = low ? .5 : 1, K = GL.tierK(tier), fl = y + .03, S = LF;
+  if (i === 0) { // the blow: her pillar, the dome's flash, the sun lit, the ground under her burnt and cracked for the whole cast
+    S.p = p; S.t = 0; S.T = s.dur || 8; S.R = R; S.spin = 0; S.scene = g.scene; S.aR = S.aY = S.aE = S.aS = S.aK = S.aL = S.aG = S.aW = 0;
     if (!S.on || S.host !== g.updaters) { S.on = true; S.host = g.updaters; g.updaters.push(S.up); }
-    const hw = GL.wall(x, y, z, FIRE, R * .9, R, 1.5 * K, 1, .5); if (hw) { hw.hold = S.T; hw.fol = p.pos; }
-    g.shake?.(.45 + tier * .03); g.slowmo?.(.14, .3); g.hitstop?.(.05);
-  }
-  if (i === 0 || last) { // the blade's blow and the last burst: the pillar from the ground to the sky, the second wall, the whirl, the sparks
-    const b = GL.beam(x, y, z, x, y + 18, z, c, last ? 4 : 3.4, .9, .12); if (b) b.hold = .3;
-    const w2 = GL.wall(x, y, z, c, .5, R * (last ? 1.1 : .55), 2.2 * K, 1.1, .3); if (w2) w2.d = .12;
-    for (let k = 0, q = Math.round(150 * m); k < q; k++) { const u = k / q, d = 1.2 + u * (R - 1.5), a = (k % 3) * 2.094 - d * .32 + rnd(.08), px = x + Math.sin(a) * d, pz = z + Math.cos(a) * d, v = 3 + d * .6; // (the whirl: three arms of flame thrown out)
-      flame(px, gyAt(px, pz, y), pz, .5 + .4 * u + Math.random() * .2, 2 + Math.random() * 2, .55 + Math.random() * .3, u * .3, Math.cos(a) * v, -Math.sin(a) * v); }
-    for (let k = 0, q = Math.round((last ? 160 : 130) * m); k < q; k++) fspark(x, y + .4, z, Math.random() * 6.283, 5 + Math.random() * 11, 2 + Math.random() * 8, .6 + Math.random() * .6, Math.random() * .08, fl);
-    for (let k = 0, q = Math.round(60 * m); k < q; k++) { const a = Math.random() * 6.283, d = .6 + Math.random() * 1.2; flame(x + Math.sin(a) * d, y, z + Math.cos(a) * d, .4 + Math.random() * .4, 6 + Math.random() * 5, .5 + Math.random() * .4, Math.random() * .25, Math.cos(a) * 2, -Math.sin(a) * 2); }
-    for (let k = 0, q = Math.round((last ? 26 : 12) * m); k < q; k++) fsmoke(x + rnd(R * .5), y + 1.5 + Math.random() * 2, z + rnd(R * .5), .8 + Math.random() * .7, last ? 2.6 : 1.8, .3 + Math.random() * .6, 1.6);
-    GL.flare(x, y + SUN_H, z, c, 2.6, .5, 1); GL.flash(x, y + 5, z, c, last ? 44 : 40, .7, 20);
-  }
-  // every tick: a wall of flame and a front of flames run out to the reach, rings of light under them, pillars from the sky
-  GL.wall(x, y, z, c, .8, R, (i === 0 || last ? 3.4 : 2.6) * K, i === 0 || last ? .85 : .7, .45);
-  GL.ring(x, y, z, c, .5, R, .6, .1, 1); GL.ring(x, y, z, '#ffe27a', .3, R * .8, .5, .05, .8, .08);
-  front(x, y, z, R, Math.round((last ? 210 : i === 0 ? 180 : 100) * m), .6);
-  for (let k = 0, q = low ? 2 : last ? 5 : 4; k < q; k++) { const e = list[k], a = Math.random() * 6.283, d = R * (.3 + .6 * Math.random()), px = e ? e.pos.x : x + Math.sin(a) * d, pz = e ? e.pos.z : z + Math.cos(a) * d;
-    pillar(px, gyAt(px, pz, y), pz, .05 + k * .09, 1.5, low ? 6 : 12); }
-  if (last) { // what stays: fires dying down, embers, the scorched ground
-    scorch(x, y, z, R * .55, 5); scorch(x, y, z, R * .3, 5); if (!low) for (let k = 0; k < 5; k++) { const b = k * 1.257 + .6, d = R * (.5 + .25 * Math.random()), px = x + Math.sin(b) * d, pz = z + Math.cos(b) * d; scorch(px, gyAt(px, pz, y), pz, R * (.14 + .08 * Math.random()), 3.4 + Math.random()); }
-    for (let k = 0, q = Math.round(130 * m); k < q; k++) { const a = Math.random() * 6.283, d = R * Math.sqrt(Math.random()), px = x + Math.sin(a) * d, pz = z + Math.cos(a) * d, u = Math.random(); flame(px, gyAt(px, pz, y), pz, .55 - .3 * u, 1.8 - u, .7, .5 + u * 3.2); }
-    for (let k = 0, q = Math.round(14 * m); k < q; k++) fsmoke(x + rnd(R * .7), y + .6, z + rnd(R * .7), .9 + Math.random() * .6, 2.4, 1 + Math.random() * 2, 1.1);
+    S.sc = FL.scorch(x, y, z, R * .42, S.T + 3.4, .7, 1.6);
+    pillar(x, y, z, 0, 2.4, 11, low ? 7 : 12, .25);
+    GL.wall(x, y, z, FIRE, R * .2, R, 3 * K, .5, .5); GL.light(x, y, z, GOLD, R * .8, .25, .9);
+    for (let k = 0, q = Math.round(120 * m); k < q; k++) fspark(x, y + .4, z, Math.random() * 6.283, 5 + Math.random() * 11, 2 + Math.random() * 8, .6 + Math.random() * .6, Math.random() * .08, fl);
+    GL.flare(x, y + SUN_H, z, FIRE, 2.6, .5, 1); GL.flash(x, y + 5, z, FIRE, 40, .7, 20);
+    g.shake?.(.3 + tier * .03); g.slowmo?.(.14, .3); g.hitstop?.(.05);
+  } else FL.reheat(S.sc); // (every tick the cracks under her glow again, and cool)
+  // every tick: a ring of heat racing out (wider each time, the last to the full reach), pillars on the foes struck, tufts of fire
+  const rs = R * (last ? 1.05 : .55 + .08 * i);
+  shockFire(x, y, z, rs, last ? .7 : .5, Math.round((last ? 90 : i === 0 ? 24 : 40) * m));
+  if (i === 0) { GL.ring(x, y, z, FIRE, R * .3, R * .75, .6, .1, .8, .1); GL.ring(x, y, z, GOLD, R * .2, R * .45, .6, .08, .7, .2); } // (the blow's rings, one inside the other)
+  for (let k = 0, q = Math.min(list.length, low ? 2 : 4); k < q; k++) { const e = list[k], py = gyAt(e.pos.x, e.pos.z, y); pillar(e.pos.x, py, e.pos.z, .03 + k * .04, 1.3, 9, low ? 4 : 8);
+    if (k < 2 && !last) FL.scorch(e.pos.x, py, e.pos.z, 1.3, 1.55, .2, .9); }
+  for (let k = 0; k < (low ? 3 : 6); k++) { const b = k * PI / 3 + i * .5, d = R * (.35 + .5 * Math.random()), px = x + Math.sin(b) * d, pz = z + Math.cos(b) * d; tuft(px, gyAt(px, pz, y), pz, Math.random() * .2); }
+  if (last) { // the burst, and what stays: five burnt, cracked places cooling, fires dying down, embers, smoke
+    pillar(x, y, z, 0, 3, 12, low ? 8 : 14, .3); GL.flare(x, y + SUN_H, z, GOLD, 3.4, .6, 1.2); GL.light(x, y, z, GOLD, R * .8, .25, .9); GL.flash(x, y + 5, z, FIRE, 44, .7, 20);
+    GL.wall(x, y, z, FIRE, R * .2, R * 1.05, 3.2 * K, .6, .5);
+    if (S.sc && S.sc.busy) { S.sc.life = S.sc.t + 4.2; S.sc.hot = .8; S.sc.cool = 2.6; }
+    if (!low) for (let k = 0; k < 4; k++) { const b = k * PI / 2 + .6, px = x + Math.sin(b) * R * .6, pz = z + Math.cos(b) * R * .6; FL.scorch(px, gyAt(px, pz, y), pz, R * .2, 3.6 + Math.random() * .6, .5, 2.2); tuft(px, gyAt(px, pz, y), pz, .05); }
+    for (let k = 0, q = Math.round(150 * m); k < q; k++) fspark(x, y + .4, z, Math.random() * 6.283, 5 + Math.random() * 11, 2 + Math.random() * 8, .6 + Math.random() * .6, Math.random() * .08, fl);
+    for (let k = 0, q = Math.round(110 * m); k < q; k++) { const a = Math.random() * 6.283, d = R * Math.sqrt(Math.random()), px = x + Math.sin(a) * d, pz = z + Math.cos(a) * d, u = Math.random(); flame(px, gyAt(px, pz, y), pz, .5 - .28 * u, 1.8 - u, .7, .4 + u * 3); }
     for (let k = 0, q = Math.round(80 * m); k < q; k++) { const a = Math.random() * 6.283, d = R * Math.sqrt(Math.random()); ember(x + Math.sin(a) * d, y + .2, z + Math.cos(a) * d, rnd(.6), .8 + Math.random() * 1.6, rnd(.6), 1.4 + Math.random() * 1.4, Math.random() * 1.2); }
-    g.shake?.(.5 + tier * .03);
+    for (let k = 0, q = Math.round(20 * m); k < q; k++) fsmoke(x + rnd(R * .6), y + .8 + Math.random() * 2, z + rnd(R * .6), .9 + Math.random() * .7, 2.5, .3 + Math.random() * 2, 1.3);
+    g.shake?.(.34 + tier * .03);
   }
 }
 // ULTIMATE (Eclipse Dominion): a dominion of night. Tick 0 raises it (a wall of night running out to the reach and standing there
