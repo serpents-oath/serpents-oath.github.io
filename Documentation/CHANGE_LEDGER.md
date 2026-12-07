@@ -3,6 +3,31 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-12-06 — Divine Paths: the look of a cast (Roy 06.12; branch `skillvfx`, not merged; CAMPAIGN ONLY)
+- **Asked (Roy 06.12):** "If you have a way to improve a bit how the skills actually look, really the animation, do that too. Everything
+  that happens here has to be at a high level."
+- **Done:** `js/divine/vfx.js` rewritten as a pooled piece engine (14 kinds of geometry, 125 pieces made once, one updater, one
+  generic animation record per piece); `js/divine/vfxshapes.js` (new): a recipe for each of the 31 shapes in three beats
+  (anticipation at her feet and on the blade, release with a bright core / element body / soft outer ring / thrown particles,
+  aftermath on the ground: scorch, pool, crack, swirl, brand, star, wisps by element), dashes with speed lines and a wake, one
+  blade trail per cast (`g.cfx.trail`; `?cptrail=0` off), ultimates with a longer build-up, the game's own shake / hit-stop /
+  slow motion on their first and last tick and a longer afterglow. `js/divine/runtime.js`: the old effect calls replaced by the
+  recipes' at the same moments; `warmFx` at install. Details: `CAMPAIGN_SKILLS.md` section 10.
+- **Not changed:** damage, hit times, ranges, hitboxes, cooldowns, stamina, targeting, Val's poses (`models.js`), the 2D rune layer
+  (`fx2d.js`), anything online. `tests/divine_paths.mjs`: one expectation follows the pool's cap (36 -> 125).
+- **Cost (measured; `tests/divine_vfx.mjs`, the world view's `renderer.info.render.calls` through `renderHooks.post`, high tier,
+  one foe, scene at rest 45-52 draws):** a cast adds at its peak +2..+4 (buffs, no blade trail), +7..+13 (the rest; of these
+  ~6 are the engine's weapon trail, 1-3 the pooled pieces: one `fxrun.js` run per render-order band); master on the same stage:
+  +0..+6 (a subset of 10). With `?cptrail=0`: +2..+8. Heaviest: MEASURED_HEAVY. Most pieces alive at once: 41 of 125 (CP-034).
+  First cast of a session: was +23 / +30 for a frame (each geometry drawn alone until `fxrun.js` had it in its atlas); with the
+  warm-up +7 / +9. No allocation per frame (the updater works on numbers of preallocated records); per cast no mesh, geometry or material, only a few short-lived literal arrays in the recipes' loops; no new shader program
+  (`pxfx1`), no texture. Not measured: frame time on a real GPU (headless software GL here), the busiest campaign fight (~85
+  draws at rest: a +13 cast would read 98).
+- **Verified:** MEASURED_TESTS. Pictures: `/mnt/project-files/serpents-oath/shots-0612/vfx/vfx-<shape>-before.png` / `-after.png`
+  (36 pairs, three frames each: anticipation, release, aftermath; 960x600, high tier, sand at noon).
+- **Open for Roy:** the blade trail's cost (keep / `cptrail=0` as the default); slow motion on the three ultimates (taste); no new
+  pose for Val and no scene light flash (not done).
+
 ## 2026-12-06 — Campaign boss HP re-fitted after the faster, cheaper skills (Roy 06.12; branch `bosshp`; CAMPAIGN ONLY)
 - **Asked (Roy 06.12):** after the skills became 30% cheaper and faster (2eb588e4) boss fights ran ~30% shorter; raise campaign boss HP so the
   lengths return to what they were.

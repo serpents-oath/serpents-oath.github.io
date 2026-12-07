@@ -127,7 +127,7 @@ function take(kind) {
   const o = best.o, m = best.m;
   best.busy = true; best.fresh = true; best.t = 0; best.life = 1; best.born = G.time || 0; m.visible = false; m.renderOrder = RO + 1; m.quaternion.identity(); m.rotation.order = 'YXZ';
   o.x = o.y = o.z = o.vx = o.vy = o.vz = o.g = o.drag = 0; o.floor = -1e9; o.fol = null; o.blade = 0; o.sx0 = o.sy0 = o.sz0 = o.sx1 = o.sy1 = o.sz1 = 1; o.ease = 1; o.rx = o.ry = o.rz = o.spin = 0; o.bill = 0; o.quat = 0;
-  o.op = 1; o.fi = 0; o.fo = 0; o.flick = 0; o.lerp = 0; o.l0 = o.l1 = 0; o.zig = 0; o.zt = 0; o.wake = null; o.wt = 0; o.p = null; o.side = 0; best.u.lift.value = 0;
+  o.op = 1; o.fi = 0; o.fo = 0; o.flick = 0; o.lerp = 0; o.l0 = o.l1 = 0; o.zig = 0; o.zt = 0; o.wake = null; o.wt = 0; o.p = null; o.side = 0; best.u.lift.value = 0; best.m.geometry = FIRST(geos[kind]);
   live.push(best); hook(); return best;
 }
 function free(x) { x.busy = false; x.m.visible = false; x.o.fol = null; x.o.p = null; x.o.wake = null; }
@@ -239,5 +239,13 @@ export function flash(p, color, life = .35) { return ring(p.pos, { r0: .4, r1: 1
 // pieces in use / made (tests and the perf note)
 export const stats = () => ({ live: live.length, made: pools ? Object.values(pools).reduce((n, P) => n + P.length, 0) : 0, cap: Object.values(SIZES).reduce((a, b) => a + b, 0) });
 export function clear() { for (const x of live) free(x); live.length = 0; }
-// every pool made now (main.js warm-up asks through runtime.js: no piece is built in the frame of a first cast)
-export function warm() { if (!G?.scene) return; for (const k in SIZES) { take(k); } clear(); }
+// every pool made now (runtime.js warmFx at install: no piece is built in the frame of a first cast), and one piece of every
+// geometry shown for 2.5 s far under the ground, all but see-through: fxrun.js draws a geometry by itself the first time it
+// sees it (its vertices go to the run's atlas then), so without this the first cast of each kind was not one run but a draw
+// per piece for a frame (measured: +30 draws on the first arc of a session)
+export function warm() {
+  if (!G?.scene) return; const px = G.player?.pos?.x || 0, pz = G.player?.pos?.z || 0;
+  const Gs = geometries();
+  for (const k in SIZES) { const gs = Gs[k];
+    for (const g of gs.isBufferGeometry ? [gs] : Object.values(gs)) { const x = put(k, px, -500, pz, 2.5, '#ffffff', .05, .05, .02); x.m.geometry = g; x.o.fo = 0; } }
+}

@@ -317,8 +317,10 @@ the old effects were called).
   and the last tick (`g.shake`, `g.hitstop`, `g.slowmo`: the calls `camphit.js` uses; no new time effect), a longer afterglow. The
   large translucent pieces are few and short (the release only).
 - **The blade's trail**: one `g.cfx.trail` per cast (the engine's weapon trail, as a sword swing has); `?cptrail=0` casts without it.
-- **Warm-up**: `installDivine -> warmFx` shows one piece of each kind far below the ground for 3 s at load and warms `fxrun.js`'s
-  batched material, so a first cast compiles nothing.
+- **Warm-up**: `installDivine -> warmFx -> VX.warm()` makes every pool at load and shows one piece of every geometry far under
+  the ground for 2.5 s, all but see-through (`fxrun.js` draws a geometry by itself the first time it sees it; without this the
+  first cast of a session was a draw per piece for a frame, +30 on the first arc), and warms `fxrun.js`'s batched material, so a
+  first cast compiles nothing and is one run.
 - **Cost** (measured, `tests/divine_vfx.mjs`, 960x600, high tier): see CHANGE_LEDGER 2026-12-06 "Divine Paths: the look of a cast".
 - **Not done**: no new pose for Val (`models.js` poses untouched), no scene light flash (ground flash discs only).
 - **Test**: `tests/divine_vfx.mjs` casts all 60 once: no page error, live pieces back to 0 after each cast, pieces made <= 125, the

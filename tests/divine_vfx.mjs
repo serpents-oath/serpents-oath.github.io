@@ -12,7 +12,7 @@ const { serve, ROOT, browserUp } = await import('./jobs_testkit.mjs');
 const R = await import('../js/divine/registry.js');
 let pass = 0, fail = 0;
 const ok = (name, cond, info) => { if (cond) pass++; else fail++; console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${info === undefined ? '' : '  ' + JSON.stringify(info).slice(0, 600)}`); };
-const PORT = +(process.env.PORT || 9894), CEIL = 100, CAST_MAX = 30;
+const PORT = +(process.env.PORT || 9894), CEIL = 100, CAST_MAX = 20;
 const ids = (process.env.ONLY ? process.env.ONLY.split(',') : R.SKILLS_CP.map((s) => s.id));
 const srv = await serve(ROOT, PORT), browser = await browserUp();
 const ctx = await browser.newContext({ viewport: { width: 480, height: 300 } });
