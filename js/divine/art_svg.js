@@ -9,6 +9,10 @@
 //                    (cards.js frontSvg): its own document, so its ids never meet the card's, crisp at any size.
 //   cpArtMarkup(id)  the SVG text itself (tools/divine_icons_svg.mjs renders the small 96 px icons of icons.js from it, so the HUD
 //                    bar, the Divine Paths window and the notices draw a cached bitmap, never the vector).
+// Roy 07.12 (v2): "the graphics of the animation must be combined with the sword itself, really as one solid piece. Not the sword
+// at the side shooting stripes." All 60 recomposed: one big sword on a line through the middle and the element as its own body (see
+// THE SWORD AND ITS ELEMENT AS ONE PIECE below: fuse, aura, flames, hoop, helix, swoosh, zap). After any change here run
+// tools/divine_icons_svg.mjs (it redraws the small icons of icons.js from these pictures).
 // HOW A PICTURE IS MADE: `'CP-0NN': () => icon(element, extra defs, layers...)`, layers from the parts below (bk the backdrop, sword,
 // trail, cres, bolt, tongue, shield, vortex, rings ...) plus the few paths that are the skill's own motif.
 // Drawing units: 256 x 256; the card's window is the inscribed circle and the small icon is the middle 200 x 200, so the motif stays

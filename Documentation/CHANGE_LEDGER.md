@@ -3,6 +3,24 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-12-07 — The skill emblems recomposed: the sword and its element as ONE piece (Roy 07.12; branch `skillicons`; CAMPAIGN ONLY)
+- **Asked (Roy 07.12):** "All the skill icons look excellent graphically. But the arrangement of the icon is wrong design-wise in about
+  90% of them ... the graphics of the animation must be combined with the sword itself, really as one solid piece. Not the sword at the
+  side shooting stripes."
+- **Done:** all 60 pictures of `js/divine/art_svg.js` redrawn on new parts drawn in the sword's own frame (`fuse`, `aura`, `flames`,
+  `licks`, `hoop`, `helix`, `swoosh`, `zap`): a big sword (blade 30% wider) on a line through the middle, the element as its body: a dash
+  is the blade as the comet's core, a cut is a crescent whose flat end IS the blade, a thrust is a coil up the blade leaving the point as
+  a lance, a guard is the blade across / before the shield, a vortex winds round the blade (far half behind, near half in front), a
+  bolt runs down the steel, a field is the blade plunged in with the element round it. Skies, palettes, outline unchanged. The four
+  weak ones redrawn (Houndbreaker: one heavy crescent and the burst at the point; Threefold Roar: three cones off one edge; Stormheart:
+  the white heart in the blade; Thunderstep: the sword as the bolt's head). `js/divine/icons.js` regenerated from the same drawings
+  (`tools/divine_icons_svg.mjs`; 213,297 bytes, was 220,745); `art_svg.js` 85 KB (was 110 KB). No game code touched.
+- **Verification:** `tests/hideui.mjs` 32/0; `tests/hudbar.mjs` 25/2 (the two save/load checks, as on master); `tests/divine_paths.mjs`
+  59/1 or 58/2 on this machine under load: the timing checks "the sounds" (2 of 3 flip sounds counted) and once "the next missed gate
+  follows" (6 s wait ran out); the same 59/1 with the v1 pictures put back in this worktree, so not from the drawings (master ran 60/0
+  between). Drawing cost measured (canvas, 560 px): all 60 v2 406 ms, v1 559 ms. By eye: `card-art/icons/sheet-60-v2.png`,
+  `compare-v1-v2.png`, `hud-bar-v2.png`, `shots-0712/cards/icons-v2-in-card-1.png`, `-2.png`.
+
 ## 2026-12-06 — The campaign skills' pictures: 60 hand-drawn emblems, on the card and as the icons (Roy 06.12; branch `skillicons`; CAMPAIGN ONLY)
 - **Asked (Roy 06.12):** "just make a beautiful icon for the skill ... it doesn't have to show Val at all, it can be only the skill itself,
   it just has to be an impressive picture." After the first two: "It looks excellent ... keep them inside, so the picture makes sense ...
