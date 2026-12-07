@@ -3,6 +3,20 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-12-07 — The skill emblems, v3: the sword only up / down / left / right, or no sword at all (Roy 07.12; branch `skillicons`; CAMPAIGN ONLY)
+- **Asked (Roy 07.12):** "All these unclear angles with the sword are just embarrassing. The sword has to be either pointing up, or down,
+  or to one of the sides. And you can also give up the sword if there is enough content in the skill's icon."
+- **Done:** `js/divine/art_svg.js`: 38 pictures keep the sword, each on a clean axis (dashes level, point right, the blade as the core
+  of its streak; raise-to-sky skills point up; plunges and pins point down; two cuts and one lunge point left); 22 have NO sword and the
+  skill's content is the hero (`fuse0`, `iconZ`): the shields (Hearthguard, Sentinel's Lesson, Gaia's Bastion, Aegis of Dawn, Night's
+  Aegis), the wave, the two crests, the flood spiral, the cyclone, the storm cage, the mirror, the knot, the prism, the phalanx, the
+  spikes, the dome, the pool, the three flame cones, the flame whirl, the wind and obsidian crescents, the sun's crown. Redrawn as weak:
+  Votive Echo (a level blade and two echoes), Thanatos' Point (winged, point down), Zephyr Blink, Kampe's Sting, Ashen Vortex and
+  Hestia's Mantle (real flame tongues, no ribbons). Temples / horizons back in several. `js/divine/icons.js` regenerated (202,829 bytes);
+  `art_svg.js` 101 KB. No game code touched.
+- **Verification:** `tests/divine_paths.mjs` 60/0, `tests/hideui.mjs` 32/0, `tests/hudbar.mjs` 26/1 (save/load, as on master). By eye:
+  `card-art/icons/sheet-60-v3.png` (every sword checked against the four axes), `hud-bar-v3.png`, `shots-0712/cards/icons-v3-in-card-1.png`, `-2.png`.
+
 ## 2026-12-07 — The skill emblems recomposed: the sword and its element as ONE piece (Roy 07.12; branch `skillicons`; CAMPAIGN ONLY)
 - **Asked (Roy 07.12):** "All the skill icons look excellent graphically. But the arrangement of the icon is wrong design-wise in about
   90% of them ... the graphics of the animation must be combined with the sword itself, really as one solid piece. Not the sword at the
