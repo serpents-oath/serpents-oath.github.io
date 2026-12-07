@@ -50,7 +50,9 @@ const SEQ = {
   // the blade raised, then pointed ahead: the rank advances
   phalanx: [[0, .38, SU, 0, .5, 0], [.38, .5, TH, .36, .5, 1], [.5, .88, TH, .5, .72, 0], [.88, 1, TH, .72, 1, 0]],
   // raised to the dawn, held, and brought down on the first pulse (.5)
-  'sun:ULTIMATE': [[0, .36, 'ult', 0, .6, 0], [.36, .42, 'ult', .6, .7, 0], [.42, .52, 'ult', .7, .76, 1], [.52, .88, 'ult', .76, .86, 0], [.88, 1, 'ult', .9, 1, 0]],
+  // (Roy 07.12, the showpiece: a crouch, the leap with the blade going up (vfxshapes.js LEAP lifts her), held at the top, the blade
+  // brought down ON the blow's tick as she lands, held in the ground, then up)
+  lastfire: [[0, .06, 'ult', 0, .12, 0], [.06, .32, 'ult', .12, .5, 0], [.32, .43, 'ult', .5, .7, 0], [.43, .52, 'ult', .7, .95, 1], [.52, .86, 'ult', .95, .985, 0], [.86, 1, 'ult', .985, 1, 0]],
 };
 // the buffs' upper-body poses (shares of UPPER_T)
 const UP = {
@@ -65,7 +67,7 @@ export const UPPER_T = .7;
 // starts (vfxshapes.js cut: its head sweeps in .15 s) sweeps with it, not after it
 const LAG = .05;
 SEQ.portal = SEQ.dash;
-const seqOf = (s) => SEQ[s.shape + ':' + s.role] || (s.shape === 'arc' && s.ticks > 1 ? SEQ.arc3 : SEQ[s.shape]) || null;
+const seqOf = (s) => (s.id === 'CP-021' ? SEQ.lastfire : null) || SEQ[s.shape + ':' + s.role] || (s.shape === 'arc' && s.ticks > 1 ? SEQ.arc3 : SEQ[s.shape]) || null;
 // the pose and its time at cast time t (0..1) of a row list, written into sk; returns the row's cut flag
 function lay(rows, sk, t) {
   let r = rows[rows.length - 1];

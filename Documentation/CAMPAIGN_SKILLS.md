@@ -383,3 +383,13 @@ unchanged). ONLINE is untouched: its modules are only imported and called.
   shake / hit-stop / slow motion as before.
 - **Cost and tests**: CHANGE_LEDGER 2026-12-07.
 
+## 12. The showpiece: The Last Fire (CP-021) big and real-looking (Roy 07.12: "it has to look like that [the 06.12 ultimate], only the graphics need to look more real"; one skill first, the rest after he confirms; CAMPAIGN ONLY)
+- **Direction:** the SCALE, LENGTH and EXAGGERATION of the 06.12 look (section 10), drawn with real-looking matter instead of flat
+  stepped shapes. Section 11's restraint (online's ".2-.6 s and gone") does not apply to the campaign.
+- **Fire** is `js/divine/flames.js`: one instanced draw of flame tongues (see its header). A big form is MANY small flames: a ring on
+  the reach, a three-armed spiral, a column, a front running out, a pillar's fire. `vfxshapes.js` `flame()` places one.
+- **The cast** (`vfxshapes.js` `lastFireRise` at the cast's start, `lastFireTick` on each of the 6 ticks, `lastFireStep` every frame
+  of the 8 s): build-up, blow, dominion, pulses, end; the body is `choreo.js` `lastfire` plus the leap (`LEAP`, `Player.fxLift`).
+- **Budget:** +10 draws at the peak; 1536 flames and glow.js's 3072 particles at most; one stream record, nothing per frame allocated.
+- **Not yet done:** the other 59 skills (they are as section 11 left them) wait for Roy's word on this one.
+
