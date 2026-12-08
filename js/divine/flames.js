@@ -78,11 +78,11 @@ void other(){
   if (k < 2.5) { // 2 WIND: a twist of air: two pale ribbons winding up round each other, streaked along their run, a grey-green shade
     float s = 0.;
     for (int i = 0; i < 2; i++) { float ph = y * 7. - t * 1.7 + vSeed * 6. + float(i) * 3.1416, xc = sin(ph) * .55 * (.45 + .55 * y);
-      float th = .14 + .16 * y, d = abs(vUv.x - xc) / th, front = .55 + .45 * cos(ph);
+      float th = .19 + .2 * y, d = abs(vUv.x - xc) / th, front = .55 + .45 * cos(ph);
       s = max(s, (1. - smoothstep(.4, 1., d)) * (.35 + .65 * front) * (.55 + .45 * vn(vec2(vUv.x * 3. + vSeed, y * 14. - t * 4.)))); }
-    float al = min(1., s * 1.2) * life * smoothstep(0., .1, y) * smoothstep(1., .82, y);
-    vec3 col = mix(vec3(.26, .46, .44), vec3(1.), smoothstep(.45, .95, s));
-    gl_FragColor = vec4(col * al, al * .85); return;
+    float al = min(1., s * 1.35) * life * smoothstep(0., .1, y) * smoothstep(1., .82, y);
+    vec3 col = mix(vec3(.16, .34, .33), vec3(.9, 1., .97), smoothstep(.5, 1., s));
+    gl_FragColor = vec4(col * al, al * .92); return;
   }
   if (k < 3.5) { // 3 LIGHTNING: a forked bolt: a white-hot jagged core, a blue glow round it, a branch off it, flickering (re-struck)
     float fl = floor(uNow * 14. + vSeed * 7.), env = smoothstep(0., .04, vA) * (1. - vA * vA);

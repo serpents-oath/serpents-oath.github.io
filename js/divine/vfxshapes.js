@@ -51,7 +51,7 @@ export const EL = {
   fire: { c: '#ff7a2a', hot: '#ffe27a', deep: '#b8301a', scar: '#2a1612' },
   water: { c: '#3ac8c8', hot: '#e8fbff', deep: '#1a6a9a', scar: '#2a80a8' },
   earth: { c: '#ff9a2e', hot: '#f0dca0', deep: '#5a4226', scar: '#30241a', rock: '#b08a4a' },
-  wind: { c: '#a8e8d8', hot: '#ffffff', deep: '#4a9a8a', scar: '#8ad0c0' },
+  wind: { c: '#6cc8b2', hot: '#f0fff8', deep: '#2f7a6c', scar: '#8ad0c0' },
   lightning: { c: '#8a8aff', hot: '#fff6c0', deep: '#4034b0', scar: '#1e1830' },
   light: { c: '#ffe07a', hot: '#fffbe8', deep: '#d89428', scar: '#e0a838' },
   dark: { c: '#9a5ad8', hot: '#e6c8ff', deep: '#3a1c6a', scar: '#1c0f33' },
@@ -62,7 +62,7 @@ const gyAt = (x, z, y0) => { const y = VX.game()?.world?.ground?.(x, z); return 
 // ---------------------------------------------------------------- the elements' matter (v3, Roy 08.12)
 const KIND = FL.EL_KIND;
 // the two lights of each element's rings and cores (its body, its white-hot)
-const RC = { fire: ['#ff5a16', '#ffe27a'], water: ['#2ab4e0', '#e8fbff'], wind: ['#9adcca', '#ffffff'], lightning: ['#8a8aff', '#f2f4ff'], earth: ['#ff9a2e', '#f0dca0'],
+const RC = { fire: ['#ff5a16', '#ffe27a'], water: ['#2ab4e0', '#e8fbff'], wind: ['#4fae9a', '#e8fff8'], lightning: ['#8a8aff', '#f2f4ff'], earth: ['#ff9a2e', '#f0dca0'],
   light: ['#ffcf3a', '#fffbe8'], dark: ['#9a5ad8', '#e6c8ff'], neutral: ['#ffe2a0', '#ffffff'] };
 const RC_ = (el) => RC[el] || RC.neutral;
 // the tones of each element's particles (white its hottest, hot, body, edge its rim / shade; smk0 / smk1 its smoke, mist or dust and
@@ -354,7 +354,7 @@ export function buff(s, p, tier = 0) {
       for (let i = 0; i < (low ? 10 : 20); i++) { const b = Math.random() * 6.283, sp = 1 + Math.random() * 2.2; moteE(el, x, y + .8 + Math.random() * 2, z, Math.sin(b) * sp, 3 + Math.random() * 5, Math.cos(b) * sp, 1.1, Math.random() * .4); }
       smokeE(el, x, y + .3, z, 1.2, 1.2, .1, .5); scar(el, x, y, z, 1.8, 1.8); break; }
     case 'wings': { // two wings of air opening behind her, twists of air off her shoulders, pale feathers coming down
-      for (const sg of [-1, 1]) { const A = GL.arc(x, y + 1.3, z, p.facing + PI + sg * .95, sg < 0 ? E.hot : E.c, .5, 1.9, 1.5, .22, .7, 1, .1); if (A) { A.roll = sg * .95; A.dir = sg; A.fol = p.pos; A.oy = 1.3; A.hold = .2; }
+      for (const sg of [-1, 1]) { const A = GL.arc(x, y + 1.3, z, p.facing + PI + sg * .95, sg < 0 ? E.hot : E.c, .5, 1.9, 1.5, .3, .7, 1, .1); if (A) { A.roll = sg * .95; A.dir = sg; A.fol = p.pos; A.oy = 1.3; A.hold = .2; }
         const b = p.facing + PI + sg * .9; for (let i = 0; i < (low ? 2 : 4); i++) { const d = .8 + i * .35, px = x + Math.sin(b) * d, pz = z + Math.cos(b) * d; tongue(el, px, gyAt(px, pz, y), pz, .3 + i * .04, 2.5, .6, i * .06, Math.sin(b) * 2, Math.cos(b) * 2); } }
       GL.rise(x, y + 2.3, z, E.hot, low ? 5 : 12, 1.6, -.5, 1.3, .06, .03, .1, .8); GL.sparks(x, y + 1, z, E.hot, 8, 6, 1, p.facing + PI, 2, .3, .024, .1, 0, 1); break; }
     default: GL.rise(x, y + .4, z, E.c, 8, 1, 1.5, 1, .06, -.05, 0, 1.1);
@@ -498,7 +498,7 @@ export function aoe(s, i, n, pos, y, a, pt, list, tier, p) {
       break; }
     case 'phalanx': { // 06.12: a rank of stone spears rises ahead of her and advances with each tick, a shock under it, dust, broken ground
       const adv = 1.5 + i * 2, cx = x + fx * adv, cz = z + fz * adv, rx = fz, rz = -fx;
-      for (let k = -2; k <= 2; k++) { if (low && k % 2) continue; const px = cx + rx * k * .95, pz = cz + rz * k * .95; rock(px, y, pz, 2.3 + (k === 0 ? .5 : 0), .3, k % 2 ? ROCK(E) : '#a88a5a', .6, Math.abs(k) * .03, a, .55); }
+      for (let k = -2; k <= 2; k++) { if (low && k % 2) continue; const px = cx + rx * k * .95, pz = cz + rz * k * .95; rock(px, y, pz, 2.3 + (k === 0 ? .5 : 0), .42, k % 2 ? ROCK(E) : '#8c7050', .6, Math.abs(k) * .03, a, .55); }
       shockE('earth', cx, y, cz, 2.6, .4, 14); debris(cx, y, cz, 3, E.deep, 4);
       GL.sparks(cx, y + .3, cz, E.hot, 8, 4, 4, a, 1.6, .5, .035, 1.5, 0, .9);
       scar('earth', cx, y, cz, 2.6, 2);
@@ -739,7 +739,7 @@ export function boss(s, e, i, n, tier, p) {
       break; }
     case 'chains': { // 06.12: a hoop tightening on the foe each tick (the first holding for the whole binding) and a ribbon whipping across:
       // now bands of light wound round it and twists of air circling it
-      if (i === 0) { cut(px, py, pz, a, D + .6, E, el, 1, 1.8, K, .34); const st = stream(el, SM.RING, x, y, z, 4.4, R_(e) + .7, low ? 8 : 16, e.pos); if (st) { st.sz = .26; st.spin = 3; } }
+      if (i === 0) { cut(px, py, pz, a, D + .6, E, el, 1, 1.8, K, .34); const st = stream(el, SM.RING, x, y, z, 4.4, R_(e) + .7, low ? 8 : 16, e.pos); if (st) { st.sz = .34; st.spin = 3; } }
       const A = GL.arc(x, y + .5 + (i % 3) * .4, z, a + i * 1.6, i % 2 ? E.hot : E.c, R_(e) + .25, R_(e) + .8, 5.8, .22, .6, .8, .1); if (A) { A.fol = e.pos; A.oy = .5 + (i % 3) * .4; A.spin = 9; A.hold = .25; A.roll = (i % 2 ? -.25 : .25); }
       burst(el, x, my, z, 8, 0, PI * 2, .8); if (last) scar(el, x, y, z, 1.3, 1.6);
       break; }
