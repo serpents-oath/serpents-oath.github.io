@@ -117,8 +117,12 @@ void other(){
   if (dk < .5) {
     float rays = vn(vec2(x * 11. + vSeed * 5., y * .7 - tt * .35));
     heat += (rays - .5) * .25 * life;
-    vec3 col = ramp4(vec3(.78, .32, .02), vec3(1., .6, .08), vec3(1., .86, .42), vec3(1., 1., .93), heat);
-    float hot = smoothstep(.5, .95, heat); gl_FragColor = vec4(col * al * (1. + .3 * hot), al * mix(.82, .35, hot)); return;
+    vec3 col = ramp4(vec3(.86, .44, .03), vec3(1., .7, .14), vec3(1., .9, .52), vec3(1., 1., .95), heat * 1.12); // (gold, not fire's orange: its heart wider and white)
+    float hot = smoothstep(.5, .95, heat);
+    // (v4, Roy 09.12 review: gold on noon sand was lost) just outside the body a burnt-amber rim that COVERS: the shadowed edge
+    // light needs on bright ground (as fire's dark red edge); the heart white-hot
+    float h0 = heat / max(life, .001), rim = smoothstep(-.24, -.02, h0) * (1. - al) * life * smoothstep(0., .07, y) * smoothstep(1., .8, y);
+    gl_FragColor = vec4(col * al * (1. + .5 * hot) + vec3(.5, .24, .02) * rim * .7, al * mix(.92, .4, hot) + rim * .7); return;
   }
   vec3 col = mix(vec3(.7, .48, .95), vec3(.34, .14, .58), smoothstep(.06, .4, heat)); col = mix(col, vec3(.05, .02, .1), smoothstep(.4, .85, heat));
   float rim = 1. - smoothstep(.05, .32, heat);
@@ -185,7 +189,7 @@ vec3 elr(float h){ // (each element's ramp, deep to white-hot: uEl as flames.js 
   else if (uEl < 2.5) { a = vec3(.36, .58, .55); b = vec3(.66, .88, .84); c = vec3(.9, 1., .97); }
   else if (uEl < 3.5) { a = vec3(.22, .12, .62); b = vec3(.42, .46, 1.); c = vec3(.76, .8, 1.); }
   else if (uEl < 4.5) { a = vec3(.3, .21, .12); b = vec3(.55, .42, .26); c = vec3(.8, .6, .32); d = vec3(1., .82, .5); }
-  else if (uEl < 5.5) { a = vec3(.78, .32, .02); b = vec3(1., .62, .1); c = vec3(1., .88, .48); d = vec3(1., 1., .94); }
+  else if (uEl < 5.5) { a = vec3(.66, .22, .01); b = vec3(1., .54, .06); c = vec3(1., .86, .44); d = vec3(1., 1., .94); }
   else if (uEl < 6.5) { a = vec3(.1, .03, .2); b = vec3(.4, .15, .68); c = vec3(.74, .5, 1.); d = vec3(.96, .9, 1.); }
   vec3 o = mix(a, b, smoothstep(.05, .32, h)); o = mix(o, c, smoothstep(.3, .6, h)); return mix(o, d, smoothstep(.6, .95, h));
 }
@@ -270,10 +274,13 @@ void other(float r, float th){
     float g = smoothstep(.3, .9, heat) * .55;
     gl_FragColor = vec4(col * cover + elr(heat) * g * uFade, cover); return;
   }
-  if (uEl > 4.5 && uEl < 5.5) { // light: the ground lit from within, gold cracks of light that cool to pale gold, no char
+  if (uEl > 4.5 && uEl < 5.5) { // light: the ground seared by it (v4: a burnt-amber sear with a darker rim, so it reads on noon sand),
+    // lit from within, gold cracks of light that cool to amber, no char
     float glowd = smoothstep(1., .2, r + (n - .5) * .3) * (.3 + .7 * min(1., uHeat));
-    float cover = (body * (.22 + .1 * n) + crack * body * .5) * uFade;
-    gl_FragColor = vec4(mix(vec3(.62, .4, .14), vec3(.4, .2, .04), crack) * cover + (elr(heat) * smoothstep(.05, .5, heat) + vec3(1., .7, .2) * glowd * .2) * uFade, cover); return;
+    float sear = smoothstep(.16, 0., abs(r + (n - .5) * .3 - .74)) * body;
+    float cover = (body * (.36 + .12 * n) + crack * body * .45 + sear * .35) * uFade;
+    vec3 col = mix(vec3(.72, .36, .07), vec3(.36, .12, .02), max(crack, sear * .85));
+    gl_FragColor = vec4(col * cover + (elr(heat) * smoothstep(.05, .5, heat) + vec3(1., .66, .16) * glowd * .2) * uFade, cover); return;
   }
   // lightning: a burn (bluish black) with glowing blue-white cracks; dark: an ink pool, violet veins glowing and cooling
   float cover = max(body * (uEl > 5.5 ? .55 + .2 * n : .4 + .2 * n), crack * body * .85) * uFade;

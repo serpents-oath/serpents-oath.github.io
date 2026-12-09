@@ -3,6 +3,13 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-12-09 — Divine Paths v4: the weak reads fixed (review 09.12; branch `skillanim`, not merged; CAMPAIGN ONLY)
+- **Asked:** light skills nearly invisible on noon sand (CP-008, 018, 047, 050, 051, 053), wind small buffs faint (CP-040, 012),
+  CP-045's halo too small, CP-013's ring pink, CP-022's sheet showing CP-021's scorch (capture order only); check at dusk.
+- **Done (visuals only, `js/divine/flames.js`, `js/divine/vfxshapes.js`):** see `CAMPAIGN_SKILLS.md` section 12 (v4). Nothing
+  under `js/skillsv4/`, no number, timing, pose, UI, text, sound or online change; CP-021 untouched.
+- **Verification / cost / pictures:** in the commit message (tests on the final commit; sheets in `shots-0712/anim/all/`).
+
 ## 2026-12-09 — Divine Paths v3: every campaign skill as the 06.12 picture drawn in its element's real matter (Roy 08.12; branch `skillanim`, not merged; CAMPAIGN ONLY)
 - **Asked (Roy 08.12, on The Last Fire v2):** "it looks good, run on all the skills, this is exactly the style we want." The other
   59 skills (31 shapes): the 06.12 composition (git `e734d1f6`: forms, radii / reach, timing), every form drawn as real matter of the

@@ -28,6 +28,10 @@
 // is a STREAM: one of a pool of records, one updater, nothing allocated (bottom of this file).
 // The visual tier (runtime.js tierNow) thickens the stroke; an ULTIMATE is larger and has a lamp flash. The low graphics tier
 // (pxfx.js fxLow) halves the matter and drops the secondary layers.
+// v4 (Roy 09.12 review: "every skill reads as clearly as the water, fire and dark ones"): light is amber-gold, not pale gold, with
+// a burnt-amber rim that covers (flames.js), a white heart, a bloom (haloE) and a seared ground, its motes and sparks cover a little
+// and its rings are drawn in its shade (cring); the small wind buffs (wings, chains) heavier; lightning's halo back to its 06.12 size;
+// night's boundary (King's Boundary) held by low ink standing on its line, not by added violet (which read pink on sand).
 import { fxLow } from '../pxfx.js';
 import * as VX from './vfx.js';
 import * as GL from './glowfx.js';
@@ -53,7 +57,7 @@ export const EL = {
   earth: { c: '#ff9a2e', hot: '#f0dca0', deep: '#5a4226', scar: '#30241a', rock: '#b08a4a' },
   wind: { c: '#6cc8b2', hot: '#f0fff8', deep: '#2f7a6c', scar: '#8ad0c0' },
   lightning: { c: '#8a8aff', hot: '#fff6c0', deep: '#4034b0', scar: '#1e1830' },
-  light: { c: '#ffe07a', hot: '#fffbe8', deep: '#d89428', scar: '#e0a838' },
+  light: { c: '#ffb43a', hot: '#fffbe8', deep: '#b8600c', scar: '#e0a838' }, // (v4, Roy 09.12 review: amber, not pale gold: it reads on noon sand)
   dark: { c: '#9a5ad8', hot: '#e6c8ff', deep: '#3a1c6a', scar: '#1c0f33' },
 };
 const E_ = (s) => EL[s.el] || EL.neutral, ROCK = (E) => (E.rock ? STONE : E.c), STONE = '#7a6248'; // (stone darker than the sand it breaks out of: it reads at noon)
@@ -63,7 +67,7 @@ const gyAt = (x, z, y0) => { const y = VX.game()?.world?.ground?.(x, z); return 
 const KIND = FL.EL_KIND;
 // the two lights of each element's rings and cores (its body, its white-hot)
 const RC = { fire: ['#ff5a16', '#ffe27a'], water: ['#2ab4e0', '#e8fbff'], wind: ['#4fae9a', '#e8fff8'], lightning: ['#8a8aff', '#f2f4ff'], earth: ['#ff9a2e', '#f0dca0'],
-  light: ['#ffcf3a', '#fffbe8'], dark: ['#9a5ad8', '#e6c8ff'], neutral: ['#ffe2a0', '#ffffff'] };
+  light: ['#ff9e1e', '#fffbe8'], dark: ['#9a5ad8', '#e6c8ff'], neutral: ['#ffe2a0', '#ffffff'] };
 const RC_ = (el) => RC[el] || RC.neutral;
 // the tones of each element's particles (white its hottest, hot, body, edge its rim / shade; smk0 / smk1 its smoke, mist or dust and
 // solid how much that covers)
@@ -73,7 +77,7 @@ const TN = {
   wind: { white: [1, 1, 1], hot: [.86, 1, .96], body: [.6, .85, .8], edge: [.3, .55, .52], smk0: [.92, .97, .95], smk1: [.62, .72, .7], solid: .14 },
   lightning: { white: [1, 1, 1], hot: [.82, .86, 1], body: [.5, .52, 1], edge: [.3, .2, .82], smk0: [.42, .42, .56], smk1: [.13, .12, .2], solid: .4 },
   earth: { white: [1, .88, .62], hot: [1, .72, .3], body: [.6, .47, .3], edge: [.3, .22, .13], smk0: [.68, .57, .42], smk1: [.32, .25, .16], solid: .7 },
-  light: { white: [1, 1, .94], hot: [1, .9, .55], body: [1, .74, .24], edge: [.86, .44, .08], smk0: [.97, .92, .72], smk1: [.7, .58, .32], solid: .12 },
+  light: { white: [1, 1, .94], hot: [1, .86, .44], body: [1, .6, .1], edge: [.66, .24, .02], smk0: [.97, .88, .6], smk1: [.66, .4, .14], solid: .2 },
   dark: { white: [.92, .82, 1], hot: [.76, .52, 1], body: [.45, .2, .76], edge: [.14, .05, .28], smk0: [.32, .2, .46], smk1: [.08, .04, .14], solid: .65 },
   neutral: { white: [1, 1, 1], hot: [1, .95, .8], body: [.92, .84, .64], edge: [.56, .48, .38], smk0: [.72, .66, .56], smk1: [.36, .32, .26], solid: .5 },
 };
@@ -100,7 +104,7 @@ function moteE(el, x, y, z, vx, vy, vz, life, dly = 0) {
     case 'wind': return GL.raw(x, y, z, vx * 2.2 + rnd(1.5), vy * .4, vz * 2.2 + rnd(1.5), dly, life * .6, .03, 2, 0, 0, T.white, T.hot, 1.2, 0, -1e4, .16);
     case 'lightning': return GL.raw(x, y, z, vx * 2, vy, vz * 2, dly, life * .45, .026, 2, .6, 0, T.white, T.hot, 1.7, 0, gyAt(x, z, y - 1) + .03, .06);
     case 'earth': return GL.raw(x, y, z, vx, Math.abs(vy) * .6 + 1.5, vz, dly, life, .055, 2, 1.7, 0, [.5, .38, .22], [.24, .17, .1], .55, 1, gyAt(x, z, y - 1) + .03, .03);
-    case 'light': return GL.raw(x, y, z, vx * .5, Math.abs(vy) * .6 + .4, vz * .5, dly, life * 1.2, .06, 1, -.05, 0, T.white, T.hot, 1.2, 0, -1e4, .06);
+    case 'light': return GL.raw(x, y, z, vx * .5, Math.abs(vy) * .6 + .4, vz * .5, dly, life * 1.2, .07, 1, -.05, 0, T.white, T.body, 1.25, .45, -1e4, .06); // (v4: covers a little, cooling to amber: it reads on sand)
     case 'dark': return GL.raw(x, y, z, vx * .4, Math.abs(vy) * .35 + .2, vz * .4, dly, life * 1.4, .14, 3, -.02, 1, T.hot, T.edge, .9, .55, -1e4, .06);
     default: return GL.raw(x, y, z, vx, vy, vz, dly, life, .04, 2, .9, 0, T.white, T.hot, 1.2, 0, gyAt(x, z, y - 1) + .03, .05);
   }
@@ -112,6 +116,7 @@ function sparkE(el, x, y, z, a, sp, up, life, dly, fl) {
   if (k === 4) return GL.raw(x, y, z, sx * sp * .7, up, sz * sp * .7, dly, life * 1.2, .06, 2, 1.8, 0, [.52, .4, .24], [.25, .18, .1], .5, 1, fl, .03); // (a chip of rock)
   if (k === 1) return GL.raw(x, y, z, sx * sp * .8, up * 1.1, sz * sp * .8, dly, life * 1.3, .05, 2, 1.6, 0, T.white, T.body, 1.1, 0, fl, .05); // (a drop)
   if (k === 6) return GL.raw(x, y, z, sx * sp * .6, up * .5, sz * sp * .6, dly, life * 1.2, .035, 2, -.2, 0, T.white, T.hot, 1.2, 0, -1e4, .08);
+  if (k === 5) return GL.raw(x, y, z, sx * sp, up, sz * sp, dly, life, .045, 2, .2, 0, T.white, T.edge, 1.4, .5, fl, .07); // (v4: a spark of light that covers, cooling to amber)
   GL.raw(x, y, z, sx * sp, up, sz * sp, dly, life, .04, 2, k === 2 ? .05 : k === 5 ? .2 : 1, 0, T.white, k === 3 ? T.hot : T.body, 1.5, 0, fl, k === 2 ? .14 : .07);
 }
 // a puff of the element's smoke, mist or dust
@@ -119,12 +124,26 @@ const smokeE = (el, x, y, z, sz, life, dly = 0, up = 1) => { const T = T_(el); G
 // a SHOCK running out from (x, z) to r in life s: two rings of light and a front of n pieces of the element under them (lightning:
 // crackles running on the ground)
 function shockE(el, x, y, z, r, life, n) {
-  const C = RC_(el); GL.ring(x, y, z, C[0], r * .22, r, life, .16, 1); GL.ring(x, y, z, C[1], r * .18, r * 1.03, life * .85, .06, 1);
+  const C = RC_(el); ringE(el, x, y, z, C[0], r * .22, r, life, .16, 1); GL.ring(x, y, z, C[1], r * .18, r * 1.03, life * .85, .06, 1);
   if (fxLow()) n = Math.ceil(n / 2);
   for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, q = .2 + .8 * Math.random(), d = q * r, px = x + Math.sin(a) * d, pz = z + Math.cos(a) * d, dl = (1 - (1 - q) ** 3) * life * .8;
     if (el === 'lightning') FL.put(px, gyAt(px, pz, y), pz, .35 + Math.random() * .3, .6 + Math.random() * 1.1, .16, dl, 0, 0, 0, 3);
     else tongue(el, px, gyAt(px, pz, y), pz, .3 + Math.random() * .25, 1.4 + Math.random() * 1.4, .32 + Math.random() * .2, dl, Math.sin(a) * 4, Math.cos(a) * 4); }
 }
+// (v4, Roy 09.12 review: light vanished on noon sand, night's rings read pink) a ring on the ground that COVERS what is under it
+// (the shared draw's ring, solid): gold added onto bright sand is lost and violet added onto it turns pink, so light (and night's
+// boundary) draw their rings in their own shade; c0 its colour, c1 the colour it cools to
+// (e its strength: premultiplied, it scales what it covers too, so a fading ring thins and does not turn black)
+function cring(x, y, z, c0, c1, r0, r1, life, w = .1, e = 1, dly = 0, solid = .8) { r0 = Math.max(.05, r0); e = Math.min(1, e); GL.raw(x, gyAt(x, z, y), z, 0, 0, 0, dly, life, r0 / .72, 8, 0, (r1 - r0) / r0, c0, c1, e, solid * e, -1e4, w); }
+const RG = { light: [[1, .55, .05], [.6, .2, .02], .8], dark: [[.28, .08, .52], [.05, .01, .1], .97], wind: [[.32, .66, .6], [.1, .3, .28], .8] }; // (colour, cooled, how much it covers: night's fully, else sand shows through it pink)
+// a ring of the element in its light (hex): light's (or with cover) in its covering shade, the others added as before
+function ringE(el, x, y, z, hex, r0, r1, life, w = .1, e = 1, dly = 0, cover = el === 'light') {
+  if (!cover) return GL.ring(x, y, z, hex, r0, r1, life, w, e, dly);
+  const c = RG[el] || RG.light; cring(x, y, z, c[0], c[1], r0, r1, life, w, e, dly, c[2]);
+}
+// light's bloom on bright ground: a soft halo standing in the air that covers a little, amber round a white heart (shared draw)
+const HALO = [[1, .7, .2], [.86, .38, .04]];
+function haloE(x, y, z, size, life, dly = 0) { GL.raw(x, y, z, 0, 0, 0, dly, life, size, 1, 0, .12, HALO[0], HALO[1], 1, .4, -1e4, .06); }
 // a tuft of the element thrown up at a point (06.12's burst on the ground), k its size
 function tuftE(el, x, y, z, dl = 0, k = 1) {
   for (let i = 0; i < 5; i++) tongue(el, x + rnd(.5 * k), y, z + rnd(.5 * k), (.3 + Math.random() * .3) * k, 2 + Math.random() * 2.5, .4 + Math.random() * .3, dl + Math.random() * .15);
@@ -140,7 +159,8 @@ function pillarE(el, x, y, z, dl, w = 1.3, h = 9, n = 8, hold = .08) {
     FL.put(x + Math.sin(a) * d, y, z + Math.cos(a) * d, w * (.28 + Math.random() * .2) * (dust ? 1.4 : 1), h * (.45 + Math.random() * .4) * (dust ? .35 : k === 3 ? .8 : 1), (k === 3 ? .12 : .26) + hold + Math.random() * .16, dl + Math.random() * .08, 0, 0, 0, k); }
   for (let i = 0; i < n; i++) moteE(el, x + rnd(w * .4), y + Math.random() * 2, z + rnd(w * .4), rnd(1), 9 + Math.random() * 8, rnd(1), .5 + Math.random() * .4, dl + Math.random() * .25);
   for (let i = 0; i < n; i++) sparkE(el, x, y + .3, z, Math.random() * 6.283, 3 + Math.random() * 6, 2 + Math.random() * 6, .5 + Math.random() * .4, dl + .04, y + .03);
-  GL.ring(x, y, z, C[0], .3, w * 2.4, .4, .12, 1, dl + .03); GL.light(x, y, z, C[0], w * 2.6, 1.2, .5, dl + .03);
+  ringE(el, x, y, z, C[0], .3, w * 2.4, .4, .12, 1, dl + .03); GL.light(x, y, z, C[0], w * 2.6, 1.2, .5, dl + .03);
+  if (el === 'light') haloE(x, y + h * .3, z, w * 1.8, .5 + hold, dl); // (v4: its bloom, read on sand)
 }
 // a FAN of the element over the ground in a cone (06.12's cone under a cut): toward a, half-angle hw, out to R, running out in life s
 function fanE(el, x, y, z, a, R, hw, n, life = .4) {
@@ -153,7 +173,7 @@ function fanE(el, x, y, z, a, R, hw, n, life = .4) {
 function starE(el, x, y, z, r, n, rot = 0) {
   const T = T_(el); if (fxLow()) n = Math.ceil(n / 2);
   for (let i = 0; i < n; i++) { const a = rot + ((Math.random() * 12) | 0) * .5236 + rnd(.05), v = r * 2.6 * (.8 + Math.random() * .4);
-    GL.raw(x + Math.sin(a) * r * .12, y + .18, z + Math.cos(a) * r * .12, Math.sin(a) * v, 0, Math.cos(a) * v, Math.random() * .1, .34, .05, 2, 0, 0, T.white, T.body, 1.1, 0, -1e4, .26); }
+    GL.raw(x + Math.sin(a) * r * .12, y + .18, z + Math.cos(a) * r * .12, Math.sin(a) * v, 0, Math.cos(a) * v, Math.random() * .1, .34, .05, 2, 0, 0, T.white, T.body, 1.1, el === 'light' ? .5 : 0, -1e4, .26); }
 }
 
 // ---------------------------------------------------------------- shared building blocks
@@ -258,7 +278,7 @@ export function castStart(s, p, T, tier = 0) {
   if (s.shape === 'sun' && s.role === 'ULTIMATE' && s.el === 'fire') return lastFireRise(s, p, T, tier);
   const el = s.el, E = E_(s), C = RC_(el), x = p.pos.x, y = p.pos.y, z = p.pos.z, ult = s.role === 'ULTIMATE', low = fxLow();
   const R0 = ult ? Math.min(6, s.range * .6) : 2.1, nr = ult ? 3 : low ? 1 : 2;
-  for (let i = 0; i < nr; i++) GL.ring(x, y, z, i % 2 ? C[1] : C[0], R0 * (1 - i * .12), .35, T * (ult ? .55 : .8), .09, 1, i * T * (ult ? .22 : .16));
+  for (let i = 0; i < nr; i++) ringE(el, x, y, z, i % 2 ? C[1] : C[0], R0 * (1 - i * .12), .35, T * (ult ? .55 : .8), .09, 1, i * T * (ult ? .22 : .16));
   for (let i = 0, nt = ult ? (low ? 18 : 36) : low ? 5 : 10; i < nt; i++) { const a = Math.random() * 6.283, q = Math.random(), d = R0 * (1 - q * .75), px = x + Math.sin(a) * d, pz = z + Math.cos(a) * d;
     tongue(el, px, gyAt(px, pz, y), pz, (ult ? .32 : .2) * (1 - q * .4), 1.2, .3, q * T * .7, -Math.sin(a) * 2, -Math.cos(a) * 2); }
   GL.gather(x, y + 1.3, z, E.c, ult ? 26 : 9, ult ? 3.2 : 1.5, Math.max(.18, T), ult ? .045 : .032, 1.2);
@@ -293,7 +313,8 @@ export function dash(s, p, life, tier = 0) {
   wakeD = 0; wakeN = 0;
   shockE(el, x, y, z, 1.7, .3, 10); GL.light(x, y, z, E.c, 2, .35, .3); dust(el, x, y, z, 3, .4, .5, .9);
   burst(el, x, y + .3, z, 7, a + PI, 1.2, .9);
-  const A = GL.arc(x, y + 1, z, a + PI / 2, C[1], 1.05, 1.5, 6.2, .08, .3, 1, .05); if (A) { A.roll = PI / 2; A.hold = .04; } // (the hoop she leaves through, across her way)
+  const A = GL.arc(x, y + 1, z, a + PI / 2, el === 'light' ? E.c : C[1], 1.05, 1.5, 6.2, .08, .3, 1, .05); if (A) { A.roll = PI / 2; A.hold = .04; } // (the hoop she leaves through, across her way)
+  if (el === 'light') haloE(x, y + 1, z, 2, .4); // (v4: light's bloom where she leaves)
   if (s.shape === 'portal') { GL.wall(x, y, z, E.c, 1.1, .3, 2.2, .3); GL.flare(x, y + 1.1, z, E.c, 1.6, .22); // (a door of water she leaves through)
     for (let i = 0; i < 14; i++) { const b = i * .449, px = x + Math.sin(b) * 1.1, pz = z + Math.cos(b) * 1.1; tongue(el, px, gyAt(px, pz, y), pz, .3, 3, .4, i * .01, -Math.sin(b), -Math.cos(b)); } }
 }
@@ -329,33 +350,43 @@ export function buff(s, p, tier = 0) {
   switch (s.shape) {
     case 'shield': { // a ward that pops out round her (1.35 m) and holds, standing on its ring the element, plates of it, rising off it
       const w = GL.wall(x, y, z, E.c, .5, 1.35, 1.9, .5, .3); if (w) { w.hold = T * .7; w.fol = p.pos; }
-      const st = stream(el, SM.RING, x, y, z, T, 1.35, low ? 26 : 52, p.pos); if (st) { st.sz = .26; st.spin = 1.2; }
+      const st = stream(el, SM.RING, x, y, z, T, 1.35, low ? 26 : 52, p.pos); if (st) { st.sz = .26; st.spin = 1.2; if (el === 'light') st.line = 1; }
+      if (el === 'light') { haloE(x, y + 1.1, z, 1.9, T * .8); scar(el, x, y, z, 1.6, T + .6); } // (v4: its bloom, the ward's line held in amber, the ground seared)
       if (el === 'earth') for (let i = 0; i < 3; i++) { const b = i * 2.09 + p.facing; rock(x + Math.sin(b) * 1.3, y, z + Math.cos(b) * 1.3, 1.2, .38, i % 2 ? ROCK(E) : E.deep, T * .8, .05 + i * .06, b, -.25); }
       GL.flare(x, y + 1.2, z, E.c, 1.5, .24); burst(el, x, y + .4, z, 8, 0, PI * 2, .6); break; }
     case 'ring': { // an echo: three shocks leaving one after another (2.6 / 3.1 / 3.6 m), a soft column over her
-      for (let i = 0; i < 3; i++) { GL.ring(x, y, z, i === 1 ? C[1] : C[0], .3, 2.6 + i * .5, .7, .1, .8, i * .16);
+      for (let i = 0; i < 3; i++) { ringE(el, x, y, z, i === 1 ? C[1] : C[0], .3, 2.6 + i * .5, .7, .1, .8, i * .16);
         for (let j = 0; j < (low ? 4 : 9); j++) { const b = Math.random() * 6.283, d = 2.6 + i * .5, px = x + Math.sin(b) * d, pz = z + Math.cos(b) * d; tongue(el, px, gyAt(px, pz, y), pz, .28, 1.2, .4, i * .16 + .3, Math.sin(b) * 2, Math.cos(b) * 2); } }
       pillarE(el, x, y, z, 0, 1, 6, 8, Math.min(1.2, s.dur + .3) * .5); GL.flare(x, y + 1.7, z, E.c, 1.3, .3); break; }
     case 'dome': { // a boundary drawn round her (its reach): the dome's flash, the line on the ground held, night standing on it
-      const r = s.range || 5; GL.wall(x, y, z, E.c, r * .3, r, 1.6, .55);
-      const st = stream(el, SM.RING, x, y, z, T + .4, r, low ? 30 : 60, null); if (st) { st.sz = .3; st.line = 1; }
-      GL.ring(x, y, z, E.c, r * 1.25, r, .6, .06, .8); dust(el, x, y, z, 3, 1, .6, 1.4); break; }
+      const r = s.range || 5, dk = el === 'dark'; GL.wall(x, y, z, dk ? E.deep : E.c, r * .3, r, 1.6, .55); // (v4: night's line in ink and violet that cover, not added: added violet read pink on sand)
+      const st = stream(el, SM.RING, x, y, z, T + .4, r, low ? 30 : 60, null); if (st) { st.sz = .3; st.line = dk ? 2 : 1; }
+      ringE(el, x, y, z, E.c, r * 1.25, r, .6, .08, .9, 0, dk || el === 'light'); dust(el, x, y, z, 3, 1, .6, 1.4); break; }
     case 'knot': { // an oath's loop: two bands crossed round her, turning; a column of light; a glint over her head; gold rising
-      for (const sg of [-1, 1]) { const A = GL.arc(x, y + 1.1, z, p.facing, sg < 0 ? E.hot : E.c, 1, 1.35, 6.1, .3, .75, .8, .1); if (A) { A.roll = sg * .5; A.dir = sg; A.fol = p.pos; A.oy = 1.1; A.hold = .25; } }
+      const lt = el === 'light';
+      for (const sg of [-1, 1]) { const A = GL.arc(x, y + 1.1, z, p.facing, sg < 0 ? (lt ? E.deep : E.hot) : E.c, 1, 1.35, 6.1, .3, .75, lt ? 1.1 : .8, .1); if (A) { A.roll = sg * .5; A.dir = sg; A.fol = p.pos; A.oy = 1.1; A.hold = .25; } }
       pillarE(el, x, y, z, 0, 1.1, 6, 8, Math.min(1.5, s.dur + .3) * .4); GL.flare(x, y + 2.3, z, E.c, 1.6, .5);
+      if (lt) { cring(x, y, z, RG.light[0], RG.light[1], .4, 1.35, T * .7, .12); scar(el, x, y, z, 1.4, T + .6); } // (v4: the loop's shade on the ground, the ground seared; its bloom is the pillar's)
       const st = stream(el, SM.BODY, x, y, z, T, .6, low ? 14 : 28, p.pos); if (st) st.sz = .2; break; }
     case 'halo': { // a crown over her head and a mantle rising off her (fire: flames; lightning: small bolts round her)
-      const w = GL.wall(x, y, z, E.c, .45, .8, 2.5, .6, .5); if (w) { w.hold = .5; w.fol = p.pos; }
-      const cr = stream(el, SM.RING, x, y, z, T, .55, low ? 20 : 40, p.pos); if (cr) { cr.h = 2.1; cr.sz = .12; cr.spin = 2; }
-      const st = stream(el, SM.BODY, x, y, z, T * .8, .55, low ? 18 : 36, p.pos); if (st) st.sz = el === 'lightning' ? .35 : .24;
+      const lt = el === 'lightning'; // (v4, Roy 09.12 review: lightning's back to its 06.12 size: the mantle 1.15 m wide and 2.3 m tall, bolts 2.4 m round her)
+      const w = GL.wall(x, y, z, E.c, .45, lt ? 1.15 : .8, lt ? 2.3 : 2.5, .6, .5); if (w) { w.hold = .5; w.fol = p.pos; }
+      const cr = stream(el, SM.RING, x, y, z, T, lt ? .75 : .55, low ? 20 : 40, p.pos); if (cr) { cr.h = 2.1; cr.sz = lt ? .17 : .12; cr.spin = 2; }
+      const st = stream(el, SM.BODY, x, y, z, T * .8, lt ? 1 : .55, low ? 18 : 36, p.pos); if (st) st.sz = lt ? .5 : .24;
+      if (lt) for (let i = 0, nb = low ? 2 : 5; i < nb; i++) { const b = Math.random() * 6.283, d = .5 + Math.random() * .6, bx = x + Math.sin(b) * d, bz = z + Math.cos(b) * d; FL.put(bx, gyAt(bx, bz, y), bz, 1.1, 2.3 + Math.random() * .4, .22, .05 + i * T * .16, 0, 0, 0, 3); }
       GL.glow(x, y + 2.25, z, E.c, .9, .9, 1.1); burst(el, x, y + 1, z, 8, 0, PI * 2, .6); break; }
     case 'fountain': { // a spring: a geyser under her (5.5 m) thrown up and falling back, its drops, the wet ground and its ripples
       pillarE(el, x, y, z, 0, 1.1, 5.5, low ? 6 : 12, Math.min(1.5, s.dur + .3) * .4);
       for (let i = 0; i < (low ? 10 : 20); i++) { const b = Math.random() * 6.283, sp = 1 + Math.random() * 2.2; moteE(el, x, y + .8 + Math.random() * 2, z, Math.sin(b) * sp, 3 + Math.random() * 5, Math.cos(b) * sp, 1.1, Math.random() * .4); }
       smokeE(el, x, y + .3, z, 1.2, 1.2, .1, .5); scar(el, x, y, z, 1.8, 1.8); break; }
     case 'wings': { // two wings of air opening behind her, twists of air off her shoulders, pale feathers coming down
-      for (const sg of [-1, 1]) { const A = GL.arc(x, y + 1.3, z, p.facing + PI + sg * .95, sg < 0 ? E.hot : E.c, .5, 1.9, 1.5, .3, .7, 1, .1); if (A) { A.roll = sg * .95; A.dir = sg; A.fol = p.pos; A.oy = 1.3; A.hold = .2; }
-        const b = p.facing + PI + sg * .9; for (let i = 0; i < (low ? 2 : 4); i++) { const d = .8 + i * .35, px = x + Math.sin(b) * d, pz = z + Math.cos(b) * d; tongue(el, px, gyAt(px, pz, y), pz, .3 + i * .04, 2.5, .6, i * .06, Math.sin(b) * 2, Math.cos(b) * 2); } }
+      // (v4, Roy 09.12 review: the wings were faint on sand: each now a deep-teal and a pale feather of air, heavier, more air off them,
+      // the air turning round her for the buff's first seconds and its covering ring at her feet)
+      for (const sg of [-1, 1]) { const A = GL.arc(x, y + 1.3, z, p.facing + PI + sg * .95, sg < 0 ? E.deep : E.c, .4, 2, 1.6, .3, .9, 1.35, .1); if (A) { A.roll = sg * .95; A.dir = sg; A.fol = p.pos; A.oy = 1.3; A.hold = .35; }
+        if (!low) { const A2 = GL.arc(x, y + 1, z, p.facing + PI + sg * 1.3, sg < 0 ? E.c : E.deep, .25, 1.35, 1.3, .3, .8, 1.1, .1); if (A2) { A2.roll = sg * 1.2; A2.dir = sg; A2.fol = p.pos; A2.oy = 1; A2.hold = .3; A2.d = .07; } }
+        const b = p.facing + PI + sg * .9; for (let i = 0; i < (low ? 3 : 6); i++) { const d = .7 + i * .3, px = x + Math.sin(b) * d, pz = z + Math.cos(b) * d; tongue(el, px, gyAt(px, pz, y), pz, .36 + i * .04, 2.8, .7, i * .05, Math.sin(b) * 2, Math.cos(b) * 2); } }
+      const st = stream(el, SM.BODY, x, y, z, T * .9, .8, low ? 12 : 24, p.pos); if (st) st.sz = .3;
+      cring(x, y, z, RG.wind[0], RG.wind[1], .4, 2.3, .6, .1, .9);
       GL.rise(x, y + 2.3, z, E.hot, low ? 5 : 12, 1.6, -.5, 1.3, .06, .03, .1, .8); GL.sparks(x, y + 1, z, E.hot, 8, 6, 1, p.facing + PI, 2, .3, .024, .1, 0, 1); break; }
     default: GL.rise(x, y + .4, z, E.c, 8, 1, 1.5, 1, .06, -.05, 0, 1.1);
   }
@@ -378,7 +409,8 @@ export function thread(s, o, y, a, len, T) {
 export function fieldOpen(s, c, y, r, T, tier = 0) {
   if (!VX.game()?.scene) return;
   const el = s.el, E = E_(s), C = RC_(el), x = c.x, z = c.z, low = fxLow();
-  GL.ring(x, y, z, C[1], r * .2, r * 1.02, .45, .09, .9); GL.light(x, y, z, E.c, r * 1.5, T, .22); GL.flare(x, y + .5, z, E.c, 1.5, .24);
+  GL.ring(x, y, z, C[1], r * .2, r * 1.02, .45, .09, .9); if (el === 'light') cring(x, y, z, RG.light[0], RG.light[1], r * .22, r, .5, .14);
+  GL.light(x, y, z, E.c, r * 1.5, T, .22); GL.flare(x, y + .5, z, E.c, 1.5, .24);
   switch (s.shape) {
     case 'vortex': { // the field turns: the element's vortex for its whole life, matter riding its arms, the floor marked under it
       const K = FL.vortex(x, y, z, r, T, el === 'dark' ? -2.4 : -4.4, null, KIND[el] ?? 7, Math.max(.5, 1 - .6 / T));
@@ -396,10 +428,16 @@ export function fieldOpen(s, c, y, r, T, tier = 0) {
     case 'fountain': { // a chorus of light: a soft column standing on the place for the field's life, the ground's star turning, radiance
       const b = GL.beam(x, y, z, x, y + 7, z, E.c, .9, .7, .2); if (b) b.hold = Math.max(.1, T - .7);
       const st = stream(el, SM.STAR, x, y, z, T, r * 1.05, low ? 30 : 60, null); if (st) st.spin = .7;
-      const d = stream(el, SM.DISC, x, y, z, T, r * .8, low ? 12 : 24, null); if (d) d.sz = .22; break; }
+      const d = stream(el, SM.DISC, x, y, z, T, r * .8, low ? 12 : 24, null); if (d) d.sz = .22;
+      if (el === 'light') { haloE(x, y + 2.2, z, 2.6, T); scar(el, x, y, z, r * .7, T + .6); } break; } // (v4: the column's bloom, the place seared under it)
     case 'mirror': { // a pane of light standing where the blade cut the air, turning
+      // (v4, Roy 09.12 review: almost nothing read at noon: 06.12's pane drawn again in front of its deeper, larger shadow (a second
+      // pane in amber), radiance standing along the pane as it turns, its bloom, the ground seared under it)
       const A = GL.arc(x, y + 1.2, z, 0, E.hot, .2, 1.5, 6.1, .25, .5, 1, .05); if (A) { A.roll = PI / 2; A.hold = Math.max(.1, T - .5); A.spin = 1.2; }
-      GL.flare(x, y + 1.3, z, E.c, 1.8, .3); const d = stream(el, SM.DISC, x, y, z, T, .9, low ? 6 : 12, null); if (d) d.sz = .18; break; }
+      const A2 = GL.arc(x, y + 1.2, z, 0, E.deep, .3, 1.85, 6.1, .25, .5, 1.2, .05); if (A2) { A2.roll = PI / 2; A2.hold = Math.max(.1, T - .5); A2.spin = 1.2; }
+      GL.flare(x, y + 1.3, z, E.c, 1.8, .3); const d = stream(el, SM.DISC, x, y, z, T, .9, low ? 6 : 12, null); if (d) d.sz = .18;
+      const ln = stream(el, SM.LINE, x, y, z, T, 2.4, low ? 8 : 16, null); if (ln) { ln.rot = 0; ln.spin = 1.2; ln.sz = .36; ln.line = 1; }
+      haloE(x, y + 1.3, z, 2.4, T); scar(el, x, y, z, 1.4, T + .4); break; }
     default: break;
   }
   burst(el, x, y + .4, z, 8, 0, PI * 2, .7);
@@ -459,7 +497,7 @@ export function aoe(s, i, n, pos, y, a, pt, list, tier, p) {
       GL.flare(cx, y + 1.1, cz, E.c, 1.3, .3, 1.3); GL.glow(cx, y + 1.1, cz, E.hot, .5, .4, 1.2);
       for (const k of [-.55, 0, .55]) { const b = a + k + off, ex = cx + Math.sin(b) * (R - 1.2), ez = cz + Math.cos(b) * (R - 1.2);
         GL.beam(cx, y + 1.1, cz, ex, y + .8, ez, E.c, .5 * K, .3, .05); tuftE(el, ex, gyAt(ex, ez, y), ez, .04, .6); burst(el, ex, y + .8, ez, 4, b, 1.2, .8);
-        if (last && !low) GL.ring(ex, y, ez, E.c, .2, 1, 1.2, .08, .8); }
+        if (last && !low) ringE(el, ex, y, ez, E.c, .2, 1, 1.2, .08, .8); }
       fanE(el, x, y, z, a, R, 1.05, low ? 10 : 20, .3);
       if (last) scar(el, x + fx * R * .6, y, z + fz * R * .6, R * .3, 1.8);
       break; }
@@ -739,8 +777,11 @@ export function boss(s, e, i, n, tier, p) {
       break; }
     case 'chains': { // 06.12: a hoop tightening on the foe each tick (the first holding for the whole binding) and a ribbon whipping across:
       // now bands of light wound round it and twists of air circling it
-      if (i === 0) { cut(px, py, pz, a, D + .6, E, el, 1, 1.8, K, .34); const st = stream(el, SM.RING, x, y, z, 4.4, R_(e) + .7, low ? 8 : 16, e.pos); if (st) { st.sz = .34; st.spin = 3; } }
-      const A = GL.arc(x, y + .5 + (i % 3) * .4, z, a + i * 1.6, i % 2 ? E.hot : E.c, R_(e) + .25, R_(e) + .8, 5.8, .22, .6, .8, .1); if (A) { A.fol = e.pos; A.oy = .5 + (i % 3) * .4; A.spin = 9; A.hold = .25; A.roll = (i % 2 ? -.25 : .25); }
+      // (v4, Roy 09.12 review: faint on sand: the binding's ring held in deep teal that covers, twice the air standing on it, the hoops
+      // heavier and one of them deep teal, and each tick 06.12's ring tightening from 2.2 m onto the foe)
+      if (i === 0) { cut(px, py, pz, a, D + .6, E, el, 1, 1.8, K, .34); const st = stream(el, SM.RING, x, y, z, 4.4, R_(e) + .7, low ? 14 : 30, e.pos); if (st) { st.sz = .4; st.spin = 3; if (el === 'wind') st.line = 2; } }
+      const A = GL.arc(x, y + .5 + (i % 3) * .4, z, a + i * 1.6, i % 2 ? E.deep : E.c, R_(e) + .25, R_(e) + .85, 5.8, .22, .6, 1.1, .1); if (A) { A.fol = e.pos; A.oy = .5 + (i % 3) * .4; A.spin = 9; A.hold = .25; A.roll = (i % 2 ? -.25 : .25); }
+      ringE(el, x, y, z, E.c, 2.2, R_(e) + .5, .5, .1, 1, 0, el === 'wind');
       burst(el, x, my, z, 8, 0, PI * 2, .8); if (last) scar(el, x, y, z, 1.3, 1.6);
       break; }
     case 'chainbreak': { // 06.12: a rising cut, links flying off; the last shatters the chain: links and splinters thrown wide, a glint, the air bursting
@@ -783,6 +824,7 @@ export function boss(s, e, i, n, tier, p) {
         for (let k = 0; k < (low ? 4 : 7); k++) { const q = (k / 6 - .5) * 1.5, qx = ex + fx * q, qz = ez + fz * q; FL.put(qx, ey, qz, .45, 2.6 + Math.random() * .6, .8, k * .015, 0, 0, 0, KIND[el] ?? 5); }
         const A = GL.arc(ex, y + 1.05, ez, b, E.c, .8, 2.3, 1.9, .18, .34, K, .25); if (A) { A.dir = sg; A.d = .1; }
         GL.glow(ex, y + 1.2, ez, E.c, 1.5, .4, .8); GL.flare(ex, y + 1.3, ez, E.c, 1.2, .25); burst(el, x, my, z, 6, b, 1.4, .8);
+        if (el === 'light') { haloE(ex, y + 1.3, ez, 2, .6); cring(ex, ey, ez, RG.light[0], RG.light[1], .3, 1.5, .55, .12); } // (v4: the pane's bloom and its shade on the ground)
         if (last) scar(el, x, y, z, 1.3, 2); }
       break; }
     default: { if (el === 'lightning' && last) bolt(x, y, z, E, 1); burst(el, x, my, z, 6 + tier * 3, a, 1.6, 1); }
@@ -800,7 +842,7 @@ const R_ = (e) => (e.T?.radius || .6);
 //          the star of rays on the ground, matter in the air, light on the ground
 //   DISC   the element here and there inside a circle
 //   STAR   light running out along the ground, turning
-//   LINE   the element along a line (rot its direction, r its length)
+//   LINE   the element along a line (rot its direction, r its length; line: centred on its point and standing taller, a pane)
 const SM = { RING: 0, ARMS: 1, BODY: 2, POSTS: 3, DOM: 4, DISC: 5, STAR: 6, LINE: 7 };
 const STR = []; for (let i = 0; i < 10; i++) STR.push({ on: false, el: 'fire', mode: 0, x: 0, y: 0, z: 0, fol: null, r: 1, R: 1, h: 0, t: 0, T: 1, rate: 0, a0: 0, a1: 0, a2: 0, a3: 0, a4: 0, K: null, sz: .3, spin: 0, rot: 0, scene: null, line: 0 });
 let strHost = null;
@@ -823,7 +865,10 @@ function sstep(s, dt, g) {
       for (s.a0 += rt; s.a0 >= 1; s.a0--) { const a = Math.random() * 6.283, d = s.r + rnd(.1 + s.r * .03), px = x + Math.sin(a) * d, pz = z + Math.cos(a) * d, py = s.h ? y + s.h : gyAt(px, pz, y), v = s.spin * d;
         tongue(el, px, py, pz, s.sz * (.8 + Math.random() * .5), 1.6 + Math.random() * 1.6, .4 + Math.random() * .25, 0, Math.cos(a) * v, -Math.sin(a) * v);
         if (Math.random() < .2) moteE(el, px, py + .4, pz, rnd(.5), 1.5 + Math.random() * 2, rnd(.5), .9); }
-      if (s.line) for (s.a1 += dt * 5; s.a1 >= 1; s.a1--) { GL.ring(x, y, z, C[1], s.r * .985, s.r * 1.01, .45, .05, .9 * env); GL.ring(x, y, z, C[0], s.r * .97, s.r * 1.02, .45, .12, .7 * env); }
+      if (s.line === 2 && el === 'dark') { for (s.a2 += dt * (m < 1 ? 70 : 140) * env; s.a2 >= 1; s.a2--) { const a = Math.random() * 6.283, px = x + Math.sin(a) * s.r, pz = z + Math.cos(a) * s.r; // (night's line: low ink close-set along it, as shadow, not added light that reads pink on sand)
+        FL.put(px, gyAt(px, pz, y), pz, .3 + Math.random() * .12, .45 + Math.random() * .35, .5, 0, 0, 0, 0, 6); } break; }
+      if (s.line) for (s.a1 += dt * 5; s.a1 >= 1; s.a1--) { const cv = s.line === 2 || el === 'light'; // (2: the held line drawn in the element's covering shade)
+        if (!cv || el === 'light') GL.ring(x, y, z, C[1], s.r * .985, s.r * 1.01, .45, .05, .9 * env); ringE(el, x, y, z, C[0], s.r * .97, s.r * 1.02, .45, .12, (cv ? 1 : .7) * env, 0, cv); }
       break;
     case SM.ARMS: { const K = s.K; if (!K || !K.busy || K.kind !== 0) break; const grow = Math.min(1, s.t / .3), T = T_(el);
       for (s.a0 += rt; s.a0 >= 1; s.a0--) { const d = .6 + Math.random() * Math.max(.1, s.r * .86 * grow - .6), a = PI / 2 - (K.rot + PI - d / s.r * 15) / 3 + ((Math.random() * 3) | 0) * 2.094 + rnd(.1), px = x + Math.sin(a) * d, pz = z + Math.cos(a) * d, v = -s.spin * d * .8;
@@ -847,10 +892,10 @@ function sstep(s, dt, g) {
       break;
     case SM.STAR: { const T = T_(el);
       for (s.a0 += rt; s.a0 >= 1; s.a0--) { const a = s.rot + ((Math.random() * 12) | 0) * .5236, v = s.r * 2.6 * (.8 + Math.random() * .4);
-        GL.raw(x + Math.sin(a) * s.r * .12, y + .18, z + Math.cos(a) * s.r * .12, Math.sin(a) * v, 0, Math.cos(a) * v, 0, .34, .05, 2, 0, 0, T.white, T.body, 1.1, 0, -1e4, .26); }
+        GL.raw(x + Math.sin(a) * s.r * .12, y + .18, z + Math.cos(a) * s.r * .12, Math.sin(a) * v, 0, Math.cos(a) * v, 0, .34, .05, 2, 0, 0, T.white, T.body, 1.1, el === 'light' ? .5 : 0, -1e4, .26); }
       break; }
     case SM.LINE: { const fx = Math.sin(s.rot), fz = Math.cos(s.rot);
-      for (s.a0 += rt; s.a0 >= 1; s.a0--) { const q = Math.random() * s.r, px = x + fx * q + rnd(.2), pz = z + fz * q + rnd(.2); tongue(el, px, gyAt(px, pz, y), pz, s.sz * (.7 + Math.random() * .5), 1, .6); }
+      for (s.a0 += rt; s.a0 >= 1; s.a0--) { const q = (Math.random() - (s.line ? .5 : 0)) * s.r, px = x + fx * q + rnd(.2), pz = z + fz * q + rnd(.2); tongue(el, px, gyAt(px, pz, y), pz, s.sz * (.7 + Math.random() * .5), s.line ? 3.5 : 1, .6); } // (line: centred on its point, standing taller: a pane)
       break; }
     case SM.DOM: domStep(s, dt, x, y, z, env, m); break;
   }
@@ -863,7 +908,7 @@ function domStep(s, dt, x, y, z, env, m) {
   for (s.a0 += dt * 32 * Rr * m * k; s.a0 >= 1; s.a0--) { const a = Math.random() * 6.283, d = Rr + rnd(.12), px = x + Math.sin(a) * d, pz = z + Math.cos(a) * d, sz = .26 + Math.random() * .2;
     tongue(el, px, gyAt(px, pz, y), pz, sz, 1.6 + Math.random() * 1.5, .45 + Math.random() * .3, 0, Math.cos(a) * (dk ? -1.2 : .8), -Math.sin(a) * (dk ? -1.2 : .8));
     if (Math.random() < .25) moteE(el, px, y + .4, pz, rnd(.5), 1.5 + Math.random() * 2.5, rnd(.5), 1.1); }
-  for (s.a1 += dt * 6; s.a1 >= 1; s.a1--) { GL.ring(x, y, z, C[1], Rr * .985, Rr * 1.01, .45, .05, .9 * k); GL.ring(x, y, z, C[0], Rr * .97, Rr * 1.02, .45, .12, .7 * k); GL.ring(x, y, z, C[0], Rr * .5, Rr * .52, .45, .04, .35 * k); }
+  for (s.a1 += dt * 6; s.a1 >= 1; s.a1--) { GL.ring(x, y, z, C[1], Rr * .985, Rr * 1.01, .45, .05, .9 * k); ringE(el, x, y, z, C[0], Rr * .97, Rr * 1.02, .45, .12, .7 * k); ringE(el, x, y, z, C[0], Rr * .5, Rr * .52, .45, .04, .35 * k); }
   for (s.a2 += dt * 9; s.a2 >= 1; s.a2--) { const e = Math.min(1, k * 2), H = y + 6;
     if (!dk) { GL.raw(x + rnd(.3), H + rnd(.3), z + rnd(.3), 0, 0, 0, 0, .45, 2.9, 3, 0, .3, T.body, T.edge, 1.1 * e, .7, -1e4, .06);
       GL.raw(x, H + .05, z, 0, 0, 0, 0, .3, 1.3 + Math.random() * .15, 1, 0, .1, T.white, T.hot, .95 * e, 0, -1e4, .06); }
@@ -871,7 +916,7 @@ function domStep(s, dt, x, y, z, env, m) {
       GL.raw(x, H + .05, z, 0, 0, 0, 0, .3, 1.35, 3, 0, 0, [.04, .01, .08], [.02, .01, .04], .3 * e, 1, -1e4, .06); }
     for (let i = 0; i < 3; i++) { const a = Math.random() * 6.283, u = rnd(1), h = Math.sqrt(1 - u * u), v = 12 + Math.random() * 6; GL.raw(x, H, z, Math.sin(a) * h * v, u * v, Math.cos(a) * h * v, 0, .34, .08, 2, 0, 0, T.white, T.body, 1.2 * e, 0, -1e4, .2); } }
   for (s.a3 += dt * 60 * m * k; s.a3 >= 1; s.a3--) { const a = s.t * .6 + ((Math.random() * 16) | 0) * .3927, v = (9 + Math.random() * 6) * (dk ? -.6 : 1), r0 = dk ? R * .5 : R * .12; // (the star: out from her; night's: drawn in)
-    GL.raw(x + Math.sin(a) * r0, y + .18, z + Math.cos(a) * r0, Math.sin(a) * v, 0, Math.cos(a) * v, 0, dk ? .5 : .34, .05, 2, 0, 0, T.white, T.body, 1.1, 0, -1e4, .26); }
+    GL.raw(x + Math.sin(a) * r0, y + .18, z + Math.cos(a) * r0, Math.sin(a) * v, 0, Math.cos(a) * v, 0, dk ? .5 : .34, .05, 2, 0, 0, T.white, T.body, 1.1, dk ? 0 : .5, -1e4, .26); }
   for (s.a4 += dt * 25 * m * k; s.a4 >= 1; s.a4--) { const a = Math.random() * 6.283, d = Rr * Math.sqrt(Math.random()); moteE(el, x + Math.sin(a) * d, y + Math.random(), z + Math.cos(a) * d, rnd(.6), 1 + Math.random() * 2, rnd(.6), 1.2); }
   if ((s.t % .33) < dt) GL.light(x, y, z, C[0], Rr * 1.15, .8, .2 * k);
 }

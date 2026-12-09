@@ -407,3 +407,10 @@ unchanged). ONLINE is untouched: its modules are only imported and called.
   chips, cracked ground; light = tongues of radiance (white, gold, amber), seared ground lit gold; dark = tongues of shadow (ink heart,
   lilac rim), an ink pool with violet veins; neutral = pale dust and warm light. What stands for seconds is a stream record (pool 10,
   one updater). Nothing allocated per frame.
+- **v4, the weak reads (review 09.12: every skill as clear as water, fire and dark):** light is amber-gold with a burnt-amber rim
+  that covers (`flames.js` kind 5), a white heart, a bloom (`haloE`), a deeper seared ground (`uEl` 5), motes, sparks and ground
+  rays that cover a little; Mirror Verdict gets a second, deeper pane, radiance standing along the turning pane and a sear; Unbroken
+  Vow, Aegis of Dawn, Dawnstep, Elysian Chorus, Votive Echo their bloom / sear / shade. Aeolus' Breath's wings and Oath of the
+  Furies' binding heavier (deep-teal feathers and hoops, more air). Stormheart's halo back to 06.12 size (mantle 1.15 m x 2.3 m,
+  bolts 2.4 m round her). King's Boundary: its wall in night's deep tone and its held line drawn by low ink tongues (added violet
+  read pink on sand). Same forms, sizes and timing; no number changed.
