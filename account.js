@@ -437,8 +437,11 @@
   }
   F.boot(render);
   start();
-  // "Play for free" without an account: the download is always one link away
-  if (wantsDownload) {
+  // "Play for free" without an account: the download is always one link away (not on a phone or tablet: no download there,
+  // Roy 09.12; the same test as home.js platform(), ?os=phone for testing)
+  const phone = Q.get('os') === 'phone' || (navigator.userAgentData && navigator.userAgentData.mobile) || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '')
+    || (/Mac/i.test((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '') && navigator.maxTouchPoints > 1);
+  if (wantsDownload && !phone) {
     const W = { he: 'הורדה בלי חשבון', en: 'Download without an account', es: 'Descargar sin cuenta' };
     const p = document.createElement('p'), a = document.createElement('a'); p.className = 'dl-skip'; a.href = 'index.html?download=1'; p.append(a);
     const say = () => { a.textContent = W[document.documentElement.lang] || W.en; };
