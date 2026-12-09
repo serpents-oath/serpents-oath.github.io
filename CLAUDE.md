@@ -65,6 +65,11 @@ More in `ENGINE.md`.
 - `launcher/build/make-release.sh OUT_DIR` builds content + launcher packages + signed manifest.
 - Deliver: release files + SQL + a short Hebrew `START-HERE.md`. He runs the SQL, then publishes. Steps:
   `docs/launcher-architecture.md` § Release steps.
+- Where a package goes (Roy 09.12): every new package is also saved straight into his game folder on his PC, in its
+  own folder `C:\Users\roybn\OneDrive\Desktop\רועי\SerpentsOath\GITHUB UPLOAD\v<BUILD_VERSION>\` (zip + SQL +
+  START-HERE.md), through the remote-device file tools. Files over 25 MB go across in parts and are joined there,
+  then checked by sha256. If his PC is not connected, keep the package in `/mnt/project-files/serpents-oath/` and
+  copy it there as soon as it is. Nothing else in that folder is touched.
 
 ## Architecture in one screen
 - `index.html` → `js/main.js` (boot, main loop, camera, HUD, script API `g.S`). `js/mode.js` picks campaign/online.
