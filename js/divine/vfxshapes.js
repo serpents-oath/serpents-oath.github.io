@@ -780,8 +780,8 @@ export function boss(s, e, i, n, tier, p) {
       // of her element standing there (radiance / shadow), its cut sweeping from it
       if (i === 0) { cut(px, py, pz, a, D + .6, E, el, 1, 1.9, K, .34); burst(el, x, my, z, 6, a, 1.4, .8); }
       else { const sg = i % 2 ? 1 : -1, rx = fz * sg, rz = -fx * sg, ex = x + rx * 1.8, ez = z + rz * 1.8, b = Math.atan2(-rx, -rz), ey = gyAt(ex, ez, y);
-        for (let k = 0; k < (low ? 4 : 7); k++) { const q = (k / 6 - .5) * 1.5, qx = ex + fx * q, qz = ez + fz * q; FL.put(qx, ey, qz, .32, 2.6 + Math.random() * .6, .55, k * .015, 0, 0, 0, KIND[el] ?? 5); }
-        const A = GL.arc(ex, y + 1.05, ez, b, E.hot, .8, 2.3, 1.9, .14, .34, K, .25); if (A) { A.dir = sg; A.d = .1; }
+        for (let k = 0; k < (low ? 4 : 7); k++) { const q = (k / 6 - .5) * 1.5, qx = ex + fx * q, qz = ez + fz * q; FL.put(qx, ey, qz, .45, 2.6 + Math.random() * .6, .8, k * .015, 0, 0, 0, KIND[el] ?? 5); }
+        const A = GL.arc(ex, y + 1.05, ez, b, E.c, .8, 2.3, 1.9, .18, .34, K, .25); if (A) { A.dir = sg; A.d = .1; }
         GL.glow(ex, y + 1.2, ez, E.c, 1.5, .4, .8); GL.flare(ex, y + 1.3, ez, E.c, 1.2, .25); burst(el, x, my, z, 6, b, 1.4, .8);
         if (last) scar(el, x, y, z, 1.3, 2); }
       break; }
