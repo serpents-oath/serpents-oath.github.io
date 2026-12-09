@@ -44,6 +44,10 @@ Status: accepted, implemented in `launcher/`. Not yet live: the first signed rel
      default).
    - The website offers only the launcher. The launcher installs the game inside its own window: you pick a folder,
      watch real progress, and the files are verified.
+   - The launcher window keeps one shape, 16:9 since launcher 1.8.0 (Roy 09.12, "wider rather than squarish"; 3:2
+     from 1.6.2 to 1.7.9): `lib/winshape.js` gives the first size (about a quarter of the work area), the smallest
+     size (1209x680, the smallest at which every screen fits, `test/minsize.test.mjs`), the live resize ratio, its own
+     "maximize" (the largest 16:9 in the work area) and restore, and puts a snapped size back to 16:9.
 2. **The game content is split into four separately addressable files**, built by
    `launcher/build/build-content.mjs`:
    - `index.html`, a tiny page shell;

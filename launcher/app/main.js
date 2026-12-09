@@ -136,9 +136,9 @@ function start() {
   const push = () => { if (launcherWin && !launcherWin.isDestroyed()) launcherWin.webContents.send('model', model); };
   const set = (patch) => { Object.assign(model, patch); push(); };
 
-  // the launcher keeps its 3:2 shape (lib/winshape.js): first size, smallest size, resize, "maximize" and restore
+  // the launcher keeps its 16:9 shape (lib/winshape.js): first size, smallest size, resize, "maximize" and restore
   const workArea = (w) => (w ? screen.getDisplayMatching(w.getBounds()) : screen.getDisplayNearestPoint(screen.getCursorScreenPoint())).workArea;
-  let zoom = null; // { prev: the bounds before "maximize" } while the launcher is zoomed to the largest 3:2 size
+  let zoom = null; // { prev: the bounds before "maximize" } while the launcher is zoomed to the largest 16:9 size
   const isZoomed = () => !!zoom;
   function setZoom(on) {
     const w = launcherWin; if (!w || w.isDestroyed()) return;
@@ -152,7 +152,7 @@ function start() {
   function createLauncherWindow() {
     const b = Shape.initialBounds(workArea(null));
     launcherWin = new BrowserWindow({
-      // maximizable: false, so the system never fills the screen (rarely 3:2): our own zoom does (setZoom)
+      // maximizable: false, so the system never fills the screen (not always 16:9): our own zoom does (setZoom)
       ...b, title: "The Serpent's Oath", show: false, frame: false, resizable: true, maximizable: false, minimizable: true,
       fullscreenable: false, backgroundColor: '#160e08', icon: ICON, autoHideMenuBar: true,
       webPreferences: {
@@ -166,7 +166,7 @@ function start() {
     lockDown(launcherWin.webContents, pathToFileURL(path.join(__dirname, 'ui', 'index.html')).href);
     // a system maximize all the same (Win+Up, a window manager): our zoom instead
     launcherWin.on('maximize', () => { const w = launcherWin; setImmediate(() => { if (w.isDestroyed()) return; w.unmaximize(); setZoom(true); }); });
-    // the end of a resize: still 3:2 (a snap to half the screen is put back); resized by hand, it is no longer zoomed
+    // the end of a resize: still 16:9 (a snap to half the screen is put back); resized by hand, it is no longer zoomed
     launcherWin.on('resized', () => {
       const w = launcherWin; if (!w || w.isDestroyed() || w.isMaximized() || w.isMinimized() || w.isFullScreen()) return;
       const wa = workArea(w), bnow = w.getBounds();
@@ -837,7 +837,7 @@ function start() {
   ipcMain.on('launcher:win', (e, what) => {
     if (!fromLauncher(e) || !launcherWin) return;
     if (what === 'minimize') launcherWin.minimize();
-    else if (what === 'maximize') setZoom(!isZoomed()); // the largest 3:2 size and back (lib/winshape.js)
+    else if (what === 'maximize') setZoom(!isZoomed()); // the largest 16:9 size and back (lib/winshape.js)
     else if (what === 'close') launcherWin.close();
   });
   const LINKS = { learnMore: cfg.learnMore, launcherDownload: cfg.launcherDownload, news: cfg.newsPage, forum: cfg.forumPage, wiki: cfg.wikiPage };

@@ -11,6 +11,8 @@
 <body>
 <header class="tbar" id="tbar">
   <span class="t-fill"></span>
+  <!-- (Roy 09.12) LEARN MORE sits up here, with the music and the language (it was at the footer's start) -->
+  <button type="button" class="chip learn nodrag" id="learn"><span data-t="learn"></span><i class="ext" aria-hidden="true"></i></button>
   <!-- (Roy 07.11) the music plays behind the cinematic and the main page; (Roy 19.11, 1.7.8) it is the game's home-screen song
        (assets/home.ogg, js/audio.js HOME_MUSIC rendered by tools/home-music.mjs; was the trailer track, assets/trailer.ogg);
        this is its mute / unmute (remembered in the launcher's state, main.js 'music') -->
@@ -81,7 +83,6 @@
           <li id="ph-herc"><img src="assets/hercules/hercules-badge.png" srcset="assets/hercules/hercules-badge.png 1x, assets/hercules/hercules-badge-2x.png 2x" width="24" height="16" alt=""><span lang="en" dir="ltr">HERCULES Anti-Cheat</span></li>
           <li id="ph-launcher" hidden><i class="ph-n" aria-hidden="true">3</i><span data-t="ph_launcher"></span></li>
         </ol>
-        <div class="st-line"><i class="st-dot" id="st-dot" aria-hidden="true"></i><span id="status-text"></span></div>
         <div class="pbar" id="pbar" role="progressbar" aria-labelledby="status-text" aria-valuemin="0" aria-valuemax="100"><i id="pbar-fill"></i></div>
         <div class="st-meta" id="st-meta"></div>
         <div class="st-acts" id="st-acts"></div>
@@ -189,8 +190,10 @@
 </div>
 
 <footer class="bbar">
-  <button type="button" class="chip learn" id="learn"><span data-t="learn"></span><i class="ext" aria-hidden="true"></i></button>
   <label class="b-auto"><input type="checkbox" id="auto-upd"><span data-t="auto_update"></span></label>
+  <!-- (Roy 09.12) the status line ("Up to date · version 33", downloading, errors...) beside "Update automatically"; its
+       progress bar, numbers and buttons stay in the dock above CAMPAIGN (launcher.js renderStatus fills both) -->
+  <div class="st-line" role="status" aria-live="polite"><i class="st-dot" id="st-dot" aria-hidden="true"></i><span id="status-text"></span></div>
   <span class="b-ver" id="b-ver" dir="ltr"></span>
   <span class="b-herc" id="b-herc" hidden><img src="assets/hercules/hercules-badge.png" srcset="assets/hercules/hercules-badge.png 1x, assets/hercules/hercules-badge-2x.png 2x" width="24" height="16" alt=""><span id="b-herc-t"></span></span>
   <span class="b-acct" id="b-acct" hidden><i class="b-acct-ico" aria-hidden="true"></i><span id="b-acct-name"></span></span>
