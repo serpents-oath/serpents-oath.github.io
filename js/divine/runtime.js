@@ -57,6 +57,7 @@ import { DesignBug } from './picker.js';
 import * as VX from './vfx.js';
 import * as SH from './vfxshapes.js';
 import * as GL from './glowfx.js';
+import * as FL from './flames.js';
 import * as CH from './choreo.js';
 
 const L = (he, en) => ({ he, en });
@@ -584,7 +585,7 @@ function frame() {
   if (fxState.shield && fxState.shield.until < t0) { const S = fxState.shield; fxState.shield = null; S.onEnd?.(); }
 }
 // everything timed ends with her death, a map change or a load (spec 5: no residual effects)
-export function clearAll() { fxState.next.length = 0; fxState.mantle.length = 0; fxState.fields.length = 0; fxState.dr.length = 0; fxState.healMul.length = 0; fxState.shield = null; fxState.mirror = null; fxState.sentinel = null; VX.clear(); GL.clear(); }
+export function clearAll() { fxState.next.length = 0; fxState.mantle.length = 0; fxState.fields.length = 0; fxState.dr.length = 0; fxState.healMul.length = 0; fxState.shield = null; fxState.mirror = null; fxState.sentinel = null; VX.clear(); GL.clear(); FL.clear(); }
 
 // ---------------------------------------------------------------- install
 // Roy 06.12 (the look; PERFORMANCE_RULES 6: nothing compiles in play): every pooled piece is made now, and the batched program fxrun.js
@@ -593,6 +594,7 @@ export function clearAll() { fxState.next.length = 0; fxState.mantle.length = 0;
 // Roy 07.12: the glow pieces (glowfx.js: 16, made now) and their three programs and the particle draw's, linked now (GL.warm)
 function warmFx(g) {
   try { GL.installGlow(g); GL.warm().catch(() => { /* drawn as before */ }); } catch (e) { console.warn('divine glow warm', e); }
+  try { FL.installFlames(g); FL.warm().catch(() => { /* drawn as before */ }); } catch (e) { console.warn('divine flames warm', e); }
   try {
     VX.warm(); const one = g.scene.children.find((o) => o.name === 'cpfx'); if (!one) return;
     const grp = new THREE.Group(); grp.name = 'cpfxWarm'; grp.position.y = -500; for (const m of fxrunWarm([one])) grp.add(m);

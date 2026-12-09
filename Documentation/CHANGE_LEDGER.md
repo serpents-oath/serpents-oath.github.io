@@ -3,6 +3,31 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-12-09 — Divine Paths v4: the weak reads fixed (review 09.12; branch `skillanim`, not merged; CAMPAIGN ONLY)
+- **Asked:** light skills nearly invisible on noon sand (CP-008, 018, 047, 050, 051, 053), wind small buffs faint (CP-040, 012),
+  CP-045's halo too small, CP-013's ring pink, CP-022's sheet showing CP-021's scorch (capture order only); check at dusk.
+- **Done (visuals only, `js/divine/flames.js`, `js/divine/vfxshapes.js`):** see `CAMPAIGN_SKILLS.md` section 12 (v4). Nothing
+  under `js/skillsv4/`, no number, timing, pose, UI, text, sound or online change; CP-021 untouched.
+- **Verification / cost / pictures:** in the commit message (tests on the final commit; sheets in `shots-0712/anim/all/`).
+
+## 2026-12-09 — Divine Paths v3: every campaign skill as the 06.12 picture drawn in its element's real matter (Roy 08.12; branch `skillanim`, not merged; CAMPAIGN ONLY)
+- **Asked (Roy 08.12, on The Last Fire v2):** "it looks good, run on all the skills, this is exactly the style we want." The other
+  59 skills (31 shapes): the 06.12 composition (git `e734d1f6`: forms, radii / reach, timing), every form drawn as real matter of the
+  skill's element; first-tier skills stay small; CP-021 untouched.
+- **Done (visuals only):** `js/divine/flames.js`: the one instanced draw now carries a kind per sheet (`EL_KIND`: fire, water,
+  wind, lightning, earth dust, light, shadow, pale dust; fire's code unchanged); the vortex and scorch ground pieces take the element
+  (`uEl`: wet ground and ripples, scoured dust, cracked earth, seared gold, burn with blue cracks, ink pool with violet veins); ground
+  pool 8 -> 12. `js/divine/vfxshapes.js`: all 31 shapes rewritten on a shared vocabulary (tongue, mote, spark, smoke, shock, pillar,
+  rock, scar, cut, bolt; streams for what stands); the rule form for form and the vocabulary per element are in its header.
+  `Documentation/CAMPAIGN_SKILLS.md` section 12 (v3).
+- **Unchanged:** every number and timing; no file under `js/skillsv4/`; CP-021's section byte-identical; online untouched.
+- **Verification:** `tests/divine_vfx.mjs` 9 / 0 (heaviest CP-021 idle 53 peak 62, +9; most pieces CP-033 31 of 67);
+  `tests/divine_paths.mjs` 60 / 0; `CHECK=1 tests/camp_ttk2.mjs` 197 / 0 (online hash 1433092162 = master).
+- **Cost (capture, 4 foes, high tier; the figure includes damage numbers and hit flashes):** cast peak adds CP-021 +23, CP-052 +23,
+  CP-059 +21, CP-048 +19, CP-011 +18, CP-014 +16; the whole view's highest 64 draws. Nothing allocated per frame.
+- **Pictures:** `shots-0712/anim/all/all-<element>.png` (8 sheets, 3 moments per skill at the default zoom),
+  `gif-cp014-water.gif`, `gif-cp059-dark.gif`, `gif-cp043-lightning.gif`.
+
 ## 2026-12-07 — The skill emblems, v3: the sword only up / down / left / right, or no sword at all (Roy 07.12; branch `skillicons`; CAMPAIGN ONLY)
 - **Asked (Roy 07.12):** "All these unclear angles with the sword are just embarrassing. The sword has to be either pointing up, or down,
   or to one of the sides. And you can also give up the sword if there is enough content in the skill's icon."
@@ -34,6 +59,62 @@ what changed, why, verification. Keep entries to a few lines; details belong in 
   follows" (6 s wait ran out); the same 59/1 with the v1 pictures put back in this worktree, so not from the drawings (master ran 60/0
   between). Drawing cost measured (canvas, 560 px): all 60 v2 406 ms, v1 559 ms. By eye: `card-art/icons/sheet-60-v2.png`,
   `compare-v1-v2.png`, `hud-bar-v2.png`, `shots-0712/cards/icons-v2-in-card-1.png`, `-2.png`.
+
+## 2026-12-07 — Divine Paths: The Last Fire v2: the 06.12 picture, form for form, drawn as fire (Roy 07.12; branch `skillanim`, not merged; CAMPAIGN ONLY)
+- **Asked (Roy 07.12, on the first showpiece below):** "We need a combination of the first exaggerated version and the new one. It
+  has to LOOK LIKE the exaggerated version, with the GRAPHICS of the new one. The exaggerated one is very drawn (cartoon-like), that
+  is its problem." CP-021 only, again.
+- **Found:** the 06.12 strip he means was shot right after Floodborn Mercy (CP-014, a 4 s water spiral), so its teal spiral and outer
+  rings were that skill's, still running; the columns, the ring of flames, the sun, the ground ring and star and the scars were The
+  Last Fire's. The picture he chose is the two together, so all of it is The Last Fire's own now.
+- **Done (visuals only; the mapping, form by form, is in the header of the section in `vfxshapes.js`):** the spiral swirl -> a
+  vortex of fire 7.2 m wide turning at the same speed (new ground piece in `flames.js`: three arms of fire torn by flowing noise,
+  heat rings on its rim) with flames riding its arms and white-hot streaks of air; the ring of flames round her -> real flames at
+  the same radius, growing to the blow; the columns -> pillars of flame (bright core, tall tongues, embers shot up) on her and on
+  each foe struck; the shock rings and the dome's flash -> rings of heat with a front of low flames, a wall of flame, a flash on the
+  ground; the sun disc -> a burning sun; the widening ground ring and the turning star -> a ring of heat with low flames widening
+  as it did, rays of light running out along the ground; the scars with a crack star -> burnt cracked ground whose cracks glow and
+  cool, reheated by every tick (second new ground piece in `flames.js`). The first showpiece's field of fire for 8 s (the ring of
+  tall flames on the reach, the standing spiral) is gone: after the blow it is calm, as 06.12 was. The leap is kept.
+- **Unchanged:** every number and timing; `CHECK=1 tests/camp_ttk2.mjs` 197 / 0 (online hash 1433092162); online: no file changed.
+- **Cost (measured as below: a fight with 4 foes, high tier):** the cast's own draws at its peak: +13 over the idle 44 (5 beams,
+  4 ground pieces, 2 walls, 1 flame draw, 1 particle draw); `tests/divine_vfx.mjs` 9 / 0. The ground pieces are a pool of 8 (one draw
+  each while alive, one program, linked at install); the vortex is one large translucent piece for under a second. Nothing
+  allocated per frame. Fewer flames than the first showpiece (no 8 s field of fire).
+- **Pictures:** `shots-0712/anim/one-cp021-v2-strip.png`, `-v2-strip-dusk.png`, `one-cp021-v2.gif`, `one-cp021-v2-compare.png`.
+
+## 2026-12-07 — Divine Paths: The Last Fire (CP-021) as the showpiece of the big, real-looking cast (Roy 07.12; branch `skillanim`, not merged; CAMPAIGN ONLY)
+- **Asked (Roy 07.12, on the first strips):** "The way the ULTIMATE looks in the campaign in your example [the 06.12 version: a spiral
+  of fire the size of the field, columns, a ring of flames], it has to look like that, only the graphics need to look more real. In
+  terms of exaggeration in the animation, that is the direction." Then: "Let's first do the animation for one specific skill, get
+  aligned on how we want it, and then you run on all the rest." So ONE skill only: CP-021 The Last Fire. The other 59 are unchanged.
+- **Done (visuals only):**
+  - `js/divine/flames.js` (new): fire as fire. One instanced draw of flame tongues (an upright sheet per flame: a teardrop torn by
+    noise scrolling up it, white / yellow at its foot and heart, orange body, dark red edge; it grows, wavers, leans the way it is
+    blown, thins as it dies; its body partly covers, so it reads on pale sand at noon). GPU-animated from a ring buffer of 1536
+    written in place; the program is linked at install; hidden while no flame lives. The campaign's own: online's `glow.js` is only
+    imported, as before.
+  - `js/divine/vfxshapes.js` (`lastFireRise`, `lastFireTick`, `lastFireStep`): the build-up (fire lit over the field in a closing
+    spiral, rings and a wall of flame closing on her, embers drawn up to the blade, the blade burning), the blow (a pillar of fire
+    from the ground to the sky, two walls of flame to the full 10 m reach, a whirl of three arms of flame, a front of flames over
+    the whole field, sparks that land), the dominion for the skill's own 8 s riding her (a ring of flames standing on the reach,
+    a three-armed spiral of fire turning, a column round her, the sun burning over her with rays, embers, smoke, the ground
+    charring), every tick a wall + a front + four pillars of fire from the sky on the foes struck, the last tick the largest, then
+    fires dying down on scorched ground. The flat pieces this skill still used (the stepped scorch disc and crack star, the
+    crescents) are gone from it.
+  - `js/divine/choreo.js` (`lastfire` rows, CP-021 only) and `vfxshapes.js` `LEAP`: a crouch, a LEAP with the blade going up (1.5 m,
+    `Player.fxLift`, the visual hop the combo finisher uses: no gameplay position), held at the top, the blade brought down ON the
+    blow's tick as she lands, held in the ground, then up.
+  - `js/divine/glowfx.js`: `raw` / `tones` (the emitter and the tones for a stream that emits every frame), `tongue` / `spark` / `puff`.
+- **Unchanged:** every number and timing of the skill (6 ticks over 8 s, range 10, the first blow at cast share .5, the same shake
+  / slow-motion / hit-stop calls as before on the first tick); `CHECK=1 tests/camp_ttk2.mjs` 197 / 0, online hash 1433092162. Online:
+  no file of it is changed.
+- **Cost (measured, a fight with 4 foes, high tier, the default camera):** the cast's own draws at its peak: +10 (5 beams, 3 walls,
+  1 flame draw, 1 particle draw) over the idle 44 (`tests/divine_vfx.mjs`: +9, the heaviest cast); the rest of `info.render.calls` in that frame is the engine's damage numbers
+  (one sprite each, as on master). Flames alive at once, by the emission rates: about 410 of 1536 in the dominion, up to about 900 on the first and last tick; glow particles
+  stay inside glow.js's 3072. Nothing allocated per frame (one record and one updater per stream, reused); no full-screen pass.
+  Overdraw is the cost to watch on a GPU-bound view: the flames cover the field for 8 s; the low graphics tier halves every count.
+- **Pictures:** `shots-0712/anim/one-cp021-strip.png` (noon), `one-cp021-strip-dusk.png`, `one-cp021.gif`, `one-cp021-compare.png`.
 
 ## 2026-12-07 — Divine Paths: a cast drawn like an ONLINE skill (Roy 07.12; branch `skillanim`, not merged; CAMPAIGN ONLY)
 - **Asked (Roy 07.12):** "The skills don't look, in animation, like the ONLINE ones. The animation needs to be more realistic; you

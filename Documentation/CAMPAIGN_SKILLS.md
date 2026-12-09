@@ -383,3 +383,34 @@ unchanged). ONLINE is untouched: its modules are only imported and called.
   shake / hit-stop / slow motion as before.
 - **Cost and tests**: CHANGE_LEDGER 2026-12-07.
 
+## 12. The showpiece: The Last Fire (CP-021) big and real-looking (Roy 07.12: "it has to look like that [the 06.12 ultimate], only the graphics need to look more real"; one skill first, the rest after he confirms; CAMPAIGN ONLY)
+- **Direction:** the SCALE, LENGTH and EXAGGERATION of the 06.12 look (section 10), drawn with real-looking matter instead of flat
+  stepped shapes. Section 11's restraint (online's ".2-.6 s and gone") does not apply to the campaign.
+- **Fire** is `js/divine/flames.js`: one instanced draw of flame tongues (see its header). A big form is MANY small flames: a ring on
+  the reach, a three-armed spiral, a column, a front running out, a pillar's fire. `vfxshapes.js` `flame()` places one.
+- **The cast** (`vfxshapes.js` `lastFireRise` at the cast's start, `lastFireTick` on each of the 6 ticks, `lastFireStep` every frame
+  of the 8 s): build-up, blow, dominion, pulses, end; the body is `choreo.js` `lastfire` plus the leap (`LEAP`, `Player.fxLift`).
+- **Budget:** +10 draws at the peak; 1536 flames and glow.js's 3072 particles at most; one stream record, nothing per frame allocated.
+- **Not yet done:** the other 59 skills (they are as section 11 left them) wait for Roy's word on this one. (Done 08.12: v3 below.)
+- **v2 (Roy 07.12: "it has to LOOK LIKE the exaggerated version, with the GRAPHICS of the new one"):** the cast is now the 06.12
+  strip's composition, form for form (vortex, ring of flames, columns, shock rings, sun, widening ground ring and star, cracked
+  scars), each drawn as fire; the table is in `vfxshapes.js` above `lastFireRise`. `flames.js` gained two ground pieces: `vortex`
+  and `scorch` (pool of 8). The 8 s field of fire of the first showpiece is gone; the build-up stream is `RISE`, the calm dominion
+  `lastFireStep`.
+- **v3, all the skills (Roy 08.12: "it looks good, run on all the skills, this is exactly the style we want"):** every one of the 31
+  shapes is the 06.12 picture (git `e734d1f6`: its forms, radii, reach and moments; an ultimate fills the screen, a first-tier skill
+  stays small) drawn in the real matter of the skill's element; The Last Fire is untouched. `flames.js` draws every element in the
+  same one instanced draw (`EL_KIND`: the sheet's kind is `aS.w`; fire's code unchanged) and its two ground pieces in every element
+  (uniform `uEl`; pool now 12). The vocabulary per element and the rule form for form are in the header of `vfxshapes.js`:
+  water = sheets of water (deep body, foam crest, drops), wet ground and ripples; wind = twists of air (two teal ribbons), streaks,
+  scoured dust; lightning = forked white-hot bolts that re-strike, a burn with blue cracks; earth = stone spikes, billows of dust,
+  chips, cracked ground; light = tongues of radiance (white, gold, amber), seared ground lit gold; dark = tongues of shadow (ink heart,
+  lilac rim), an ink pool with violet veins; neutral = pale dust and warm light. What stands for seconds is a stream record (pool 10,
+  one updater). Nothing allocated per frame.
+- **v4, the weak reads (review 09.12: every skill as clear as water, fire and dark):** light is amber-gold with a burnt-amber rim
+  that covers (`flames.js` kind 5), a white heart, a bloom (`haloE`), a deeper seared ground (`uEl` 5), motes, sparks and ground
+  rays that cover a little; Mirror Verdict gets a second, deeper pane, radiance standing along the turning pane and a sear; Unbroken
+  Vow, Aegis of Dawn, Dawnstep, Elysian Chorus, Votive Echo their bloom / sear / shade. Aeolus' Breath's wings and Oath of the
+  Furies' binding heavier (deep-teal feathers and hoops, more air). Stormheart's halo back to 06.12 size (mantle 1.15 m x 2.3 m,
+  bolts 2.4 m round her). King's Boundary: its wall in night's deep tone and its held line drawn by low ink tongues (added violet
+  read pink on sand). Same forms, sizes and timing; no number changed.

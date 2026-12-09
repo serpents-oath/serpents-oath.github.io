@@ -143,6 +143,22 @@ export function smoke(x, y, z, c0, c1, n = 4, r = .8, size = .45, life = 1.1, ri
   for (let i = 0; i < n; i++) { const a = rr(0, PI * 2), d = rr(0, r);
     put(x + Math.sin(a) * d, y + rr(0, .3), z + Math.cos(a) * d, Math.sin(a) * rr(.2, .7), rise_ * rr(.6, 1.3), Math.cos(a) * rr(.2, .7), delay + rr(0, .15), life * rr(.8, 1.3), size * rr(.7, 1.2), 3, -.04, 1.6, c0, c1, 1, solid, -1e4, .06); }
 }
+// one tongue of flame / plume of light: a soft glow that rises (up m/s, speeding a little), shrinks and cools from the colour's
+// heart to its rim. Many of these, small, make a fire the size of a field in the one shared draw
+export function tongue(x, y, z, color, size = .4, up = 2.4, life = .55, delay = 0, e = 1.1, vx = 0, vz = 0) {
+  if (!G?.scene) return; const R = ramp(color); put(x, y, z, vx, up, vz, delay, life, size, 1, -.12, -.75, R.hot, R.deep, e, 0, -1e4, .06);
+}
+// one spark thrown with its own velocity (falls, lands on floorY); one puff of smoke
+export function spark(x, y, z, vx, vy, vz, color, life = .45, size = .03, grav = 1, delay = 0, e = 1.3, floorY = -1e4) {
+  if (!G?.scene) return; const R = ramp(color); put(x, y, z, vx, vy, vz, delay, life, size, 2, grav, 0, R.hot, R.mid, e, 0, floorY, .06);
+}
+export function puff(x, y, z, c0, c1, size = .5, life = 1.1, up = .8, delay = 0, solid = .45, vx = 0, vz = 0) {
+  if (!G?.scene) return; put(x, y, z, vx, up, vz, delay, life, size, 3, -.04, 1.6, c0, c1, 1, solid, -1e4, .06);
+}
+// the emitter itself, for an effect that streams particles every frame with tones it looked up once (vfxshapes.js The Last Fire):
+// (x, y, z, vx, vy, vz, delay, life, size, shape, gravity share, grow, c0, c1, brightness, solid, floor y, streak trail s); nothing made
+export const raw = put;
+export const tones = ramp;
 // one soft glow / a four-ray flare at a point
 export function glow(x, y, z, color, size = .6, life = .3, e = 1.1, grow = 0, delay = 0) { if (!G?.scene) return; const R = ramp(color); put(x, y, z, 0, 0, 0, delay, life, size, 1, 0, grow, R.hot, R.mid, e, 0, -1e4, .06); }
 export function flare(x, y, z, color, size = 1.3, life = .24, e = 1.2, delay = 0) { if (!G?.scene) return; const R = ramp(color); put(x, y, z, 0, 0, 0, delay, life, size, 4, 0, .3, R.hot, R.mid, e, 0, -1e4, .06); }
