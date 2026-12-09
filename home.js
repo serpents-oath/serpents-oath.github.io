@@ -240,6 +240,7 @@ function play() {
   if (PHONE) { // no download on a phone or tablet: the message in the download's places, and no download link anywhere
     for (const o of $$('.dl-other')) o.textContent = R(x.phone);
     for (const a of $$('.intel')) a.removeAttribute('href');
+    for (const a of $$('.playnav')) a.href = '#top';
     $('#run .lead').textContent = R(x.phone);
     return;
   }
