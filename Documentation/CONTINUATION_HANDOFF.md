@@ -14,6 +14,17 @@ Read this first in a new session (with `CLAUDE.md`). Replace, don't append. Load
 - Release signing key: `/mnt/project-files/.keys/serpents-oath/private.pem` (use only by path via
   `launcher/tools/release.mjs finalize`; never print, copy or commit).
 
+## AFTER THE CLEAR: Roy's open topics (09.12; when he asks "what is open", list these first)
+- **Game protection against hackers, at the data level (Roy 09.12, to do after the CLEAR).** His words: "we need to think
+  about the whole topic of protecting the game against hackers, not anti-cheat, but really at the DATABASE level etc.: what
+  can and cannot be changed in the game's files etc. We never talked about it." Scope to cover with him: what the client may
+  decide vs what the server must decide (every reward, item, coin, EXP, drop, trade, skill point and stat written only by
+  server functions, never by direct table writes); Supabase RLS on every table and every RPC's checks (SECURITY DEFINER,
+  inputs, rate limits); what a player can change in the installed files (the launcher's signed manifest and HERCULES check
+  the files before launch, but the client is still the player's: anything trusted from it can be forged); save files of the
+  campaign (local, editable: acceptable or not?); the anon key's reach; account enumeration by the new email-first sign-in;
+  secrets that must never ship. Start with an audit report (no live DB writes; schema changes as SQL files Roy runs).
+
 ## OPEN WORK, 07.12 evening (read this before anything else)
 Master (e8ab41b7 + this doc) is far ahead of the published v1.061226 and holds, all CAMPAIGN ONLY, online hash 1433092162 unchanged:
 auto-equip + no mobility slot + Charge from chapter 2; first skill picked at the start (no temple skill); K window like online;
