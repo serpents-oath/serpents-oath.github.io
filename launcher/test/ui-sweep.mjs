@@ -193,7 +193,7 @@ function inspect({ root, overlay, expectMain, expectPanel, expectGate, scrollsOk
   const shown = (sel) => { const e = document.querySelector(sel); return !!e && getComputedStyle(e).display !== 'none' && e.getClientRects().length > 0; };
   if (expectMain) {
     const must = ['#side', '#news-list', '#tiles', '#t-forum', '#t-wiki', '#t-shots', '#t-herc', '.tile-p', '#learn', '#exit', '#auto-upd', '#lang', '#w-min', '#w-max', '#w-close', '#logo-h'];
-    if (!expectPanel) must.push('#show', '#status', '#modes', '#primary', '#online', '#online-more'); else must.push('#ipanel', '#ip-change', '#ip-locate', '#ip-cancel', '#ip-go', '#ip-path');
+    if (!expectPanel) must.push('#show', '#status-text', '#modes', '#primary', '#online', '#online-more'); else must.push('#ipanel', '#ip-change', '#ip-locate', '#ip-cancel', '#ip-go', '#ip-path');
     for (const sel of must) if (!shown(sel)) out.push(`hidden at this size: ${sel}`);
   }
   if (expectGate) for (const sel of ['#g-card', '.g-crest', '#g-h', '#g-form']) if (!shown(sel)) out.push(`hidden at this size: ${sel}`);

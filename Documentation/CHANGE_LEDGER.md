@@ -11,6 +11,12 @@ what changed, why, verification. Keep entries to a few lines; details belong in 
   height (the sweep shows the height is now the limit: at 1180x664 the Spanish HERCULES dialog no longer fits). No CSS change
   was needed: the page is fluid and every screen fits at 1209x680, 1920x1080 and 2474x1392 (ultrawide zoom) in he/en/es.
   Tests that pinned 3:2 updated (winshape, minsize; its "teeth" now the HERCULES dialog), launch162 version pin.
+- **Home screen (Roy 09.12, comments on the 16:9 screenshot), `ui/launcher.css` + `ui/index.html` only, no JS:** the Updates column
+  starts level with the clip (title and version stay put; bottoms still level); darker veil over the landscape, title bar and
+  panels; the status line moved to the footer beside "Update automatically" (same texts and tone dot; a job's steps, bar, numbers
+  and buttons stay above CAMPAIGN on a plate shown only when there is something); LEARN MORE moved to the title bar as a
+  tab-brown pill; CAMPAIGN / ONLINE float (no plate or outline, gold bevel and deep shadow). `test/ui-sweep.mjs` checks
+  `#status-text` instead of `#status`. Sweep 0 problems at 1209x680 / 1920x1080 / 2474x1392 in he/en/es.
 - **Logo:** committed SplashWin.dll embeds exactly the new splash/logotype.png pixels (gen-assets BGRA found at offset 75104;
   the old logotype's bytes are not in it); the 25.11 setup (1.7.9) carries that same DLL (sha256 5328...b139) and its setup,
   uninstaller and launcher exe icons are byte-identical to the new icon.ico entries; make-brand.py regenerates every rendition
