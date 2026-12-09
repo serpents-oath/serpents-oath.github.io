@@ -49,7 +49,7 @@ test('the launcher page: Sign in / Register, the email first, then the password 
     page.on('pageerror', (e) => errors.push(e.message));
     await page.addInitScript(STUB, { model: m, lang });
     await page.goto(pathToFileURL(UI).href);
-    await page.waitForFunction(() => document.documentElement.lang && document.querySelector('#g-form .g-in'), null, { timeout: 10000 });
+    await page.waitForFunction(() => document.documentElement.lang && document.querySelector('#g-form .g-in, #g-form .g-otp-d'), null, { timeout: 10000 });
     await page.waitForTimeout(150);
     return { ctx, page, errors };
   };

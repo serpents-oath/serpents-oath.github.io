@@ -1,6 +1,7 @@
 // The launcher's first page (Roy 30.10): sign in, create an account, Google (v5: no Facebook), forgot password, finish your
 // account, and the Terms / Privacy reader. Roy 09.12: one "Sign in / Register": the email first ('signin'), then the
-// password ('password') when it has an account, or the registration form ('register') with the address filled in. It draws what main.js reports in model.account (lib/account.js view()) and
+// password ('password') when it has an account, or the registration form ('register') with the address filled in.
+// It draws what main.js reports in model.account (lib/account.js view()) and
 // sends named actions (window.soLauncher.auth). Every rule is checked here for quick messages (rules.js) and again in
 // main.js and on the server. Nothing from the network goes in as markup (textContent only).
 (() => {
@@ -333,7 +334,7 @@
     // the email step: its account's password next, or the registration form with the address filled in
     if (p === 'signin' && r && r.ok && cur() === 'signin') {
       drafts.signin.email = r.email || v.email; known = r.registered === true ? true : r.registered === false ? false : null;
-      if (known === false) toRegister(r.email); else go('password');
+      if (known === false) toRegister(drafts.signin.email); else go('password');
     }
   }
   function oauth(provider) {
