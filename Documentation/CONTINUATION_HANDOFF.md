@@ -14,6 +14,29 @@ Read this first in a new session (with `CLAUDE.md`). Replace, don't append. Load
 - Release signing key: `/mnt/project-files/.keys/serpents-oath/private.pem` (use only by path via
   `launcher/tools/release.mjs finalize`; never print, copy or commit).
 
+## IN FLIGHT, 09.12 15:45 Israel (if this session stopped mid-way, continue from here)
+Roy's order (09.12): 1) finish everything, pack a new package (with SQL) for him to upload to GitHub; 2) on his PC, tidy the
+game folder (DONE 09.12: backup\repo-full-0912.bundle verified, 5.3 GB of old files deleted on his approval, code updated
+to master, `GITHUB UPLOAD\` is where every package goes, rule in CLAUDE.md); 3) then a tidy CLEAR.
+Package v1.091226 (round 59, publish day 09.12) must contain, each on its own branch, NOT merged yet:
+- `skillanim` (/home/claude/wt-skillanim): all 60 campaign skill effects in the approved CP-021 style (Roy: "exactly the
+  style we want"); last commit d398c983, plus a pass making faint light/wind skills readable (may be uncommitted).
+- `launcherwide` (/home/claude/wt-launcherwide): launcher window 16:9 instead of 3:2 (Roy: "wider rather than squarish"),
+  verify the NEW logo in the setup splash/icons, launcher 1.8.0, new Setup.exe/Launcher.zip built to scratchpad l29/.
+- `signin` (/home/claude/wt-signin) + site branch `site-signin`: one "Sign in / Register" step, email only; registered email
+  -> password, unknown -> registration; username sign-in removed (the auto public name stays). New SQL function
+  email_registered (rate limited) -> /mnt/project-files/serpents-oath/upload-v1.091226/1-signin-email.sql. Roy chose: in TODAY's package.
+- Website (repo serpents-oath/serpents-oath.github.io, branch `site-0912`, worktree /home/claude/wt-site-0912): the PLAY FOR
+  FREE 404 (latest release v1.061226 had no SerpentsOath-Setup.exe; Mac zips missing since v39); phones get no download,
+  only "open the site on your computer" (Roy); news since 1.191126; wiki regenerated; stale numbers. Roy approves
+  screenshots BEFORE any push to gh-pages.
+Then: merge all into master, tests (divine_vfx 9/0, divine_paths 60/0, CHECK=1 camp_ttk2 197/0 hash 1433092162, launcher
+node --test), bump BUILD_ROUND 59 / BUILD_VERSION '1.091226', pack with scratchpad pack59.sh (it now puts Setup.exe +
+Launcher.zip INSIDE the upload zip: 14 files), Hebrew START-HERE.md, copy the package to Roy's PC
+`GITHUB UPLOAD\v1.091226\` in <25 MB parts joined there + sha256, refresh the backup bundle (cloud + PC), rewrite this doc.
+If a worktree is gone (container reclaimed), its committed work is in the newest bundle in
+/mnt/project-files/serpents-oath/backup/; uncommitted work is lost and must be redone from the briefs above.
+
 ## AFTER THE CLEAR: Roy's open topics (09.12; when he asks "what is open", list these first)
 - **Game protection against hackers, at the data level (Roy 09.12, to do after the CLEAR).** His words: "we need to think
   about the whole topic of protecting the game against hackers, not anti-cheat, but really at the DATABASE level etc.: what
