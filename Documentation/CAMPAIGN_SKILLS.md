@@ -391,9 +391,19 @@ unchanged). ONLINE is untouched: its modules are only imported and called.
 - **The cast** (`vfxshapes.js` `lastFireRise` at the cast's start, `lastFireTick` on each of the 6 ticks, `lastFireStep` every frame
   of the 8 s): build-up, blow, dominion, pulses, end; the body is `choreo.js` `lastfire` plus the leap (`LEAP`, `Player.fxLift`).
 - **Budget:** +10 draws at the peak; 1536 flames and glow.js's 3072 particles at most; one stream record, nothing per frame allocated.
-- **Not yet done:** the other 59 skills (they are as section 11 left them) wait for Roy's word on this one.
+- **Not yet done:** the other 59 skills (they are as section 11 left them) wait for Roy's word on this one. (Done 08.12: v3 below.)
 - **v2 (Roy 07.12: "it has to LOOK LIKE the exaggerated version, with the GRAPHICS of the new one"):** the cast is now the 06.12
   strip's composition, form for form (vortex, ring of flames, columns, shock rings, sun, widening ground ring and star, cracked
   scars), each drawn as fire; the table is in `vfxshapes.js` above `lastFireRise`. `flames.js` gained two ground pieces: `vortex`
   and `scorch` (pool of 8). The 8 s field of fire of the first showpiece is gone; the build-up stream is `RISE`, the calm dominion
   `lastFireStep`.
+- **v3, all the skills (Roy 08.12: "it looks good, run on all the skills, this is exactly the style we want"):** every one of the 31
+  shapes is the 06.12 picture (git `e734d1f6`: its forms, radii, reach and moments; an ultimate fills the screen, a first-tier skill
+  stays small) drawn in the real matter of the skill's element; The Last Fire is untouched. `flames.js` draws every element in the
+  same one instanced draw (`EL_KIND`: the sheet's kind is `aS.w`; fire's code unchanged) and its two ground pieces in every element
+  (uniform `uEl`; pool now 12). The vocabulary per element and the rule form for form are in the header of `vfxshapes.js`:
+  water = sheets of water (deep body, foam crest, drops), wet ground and ripples; wind = twists of air (two teal ribbons), streaks,
+  scoured dust; lightning = forked white-hot bolts that re-strike, a burn with blue cracks; earth = stone spikes, billows of dust,
+  chips, cracked ground; light = tongues of radiance (white, gold, amber), seared ground lit gold; dark = tongues of shadow (ink heart,
+  lilac rim), an ink pool with violet veins; neutral = pale dust and warm light. What stands for seconds is a stream record (pool 10,
+  one updater). Nothing allocated per frame.

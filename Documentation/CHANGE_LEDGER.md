@@ -3,6 +3,24 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-12-09 — Divine Paths v3: every campaign skill as the 06.12 picture drawn in its element's real matter (Roy 08.12; branch `skillanim`, not merged; CAMPAIGN ONLY)
+- **Asked (Roy 08.12, on The Last Fire v2):** "it looks good, run on all the skills, this is exactly the style we want." The other
+  59 skills (31 shapes): the 06.12 composition (git `e734d1f6`: forms, radii / reach, timing), every form drawn as real matter of the
+  skill's element; first-tier skills stay small; CP-021 untouched.
+- **Done (visuals only):** `js/divine/flames.js`: the one instanced draw now carries a kind per sheet (`EL_KIND`: fire, water,
+  wind, lightning, earth dust, light, shadow, pale dust; fire's code unchanged); the vortex and scorch ground pieces take the element
+  (`uEl`: wet ground and ripples, scoured dust, cracked earth, seared gold, burn with blue cracks, ink pool with violet veins); ground
+  pool 8 -> 12. `js/divine/vfxshapes.js`: all 31 shapes rewritten on a shared vocabulary (tongue, mote, spark, smoke, shock, pillar,
+  rock, scar, cut, bolt; streams for what stands); the rule form for form and the vocabulary per element are in its header.
+  `Documentation/CAMPAIGN_SKILLS.md` section 12 (v3).
+- **Unchanged:** every number and timing; no file under `js/skillsv4/`; CP-021's section byte-identical; online untouched.
+- **Verification:** `tests/divine_vfx.mjs` 9 / 0 (heaviest CP-021 idle 53 peak 62, +9; most pieces CP-033 31 of 67);
+  `tests/divine_paths.mjs` 60 / 0; `CHECK=1 tests/camp_ttk2.mjs` 197 / 0 (online hash 1433092162 = master).
+- **Cost (capture, 4 foes, high tier; the figure includes damage numbers and hit flashes):** cast peak adds CP-021 +23, CP-052 +23,
+  CP-059 +21, CP-048 +19, CP-011 +18, CP-014 +16; the whole view's highest 64 draws. Nothing allocated per frame.
+- **Pictures:** `shots-0712/anim/all/all-<element>.png` (8 sheets, 3 moments per skill at the default zoom),
+  `gif-cp014-water.gif`, `gif-cp059-dark.gif`, `gif-cp043-lightning.gif`.
+
 ## 2026-12-07 — The skill emblems, v3: the sword only up / down / left / right, or no sword at all (Roy 07.12; branch `skillicons`; CAMPAIGN ONLY)
 - **Asked (Roy 07.12):** "All these unclear angles with the sword are just embarrassing. The sword has to be either pointing up, or down,
   or to one of the sides. And you can also give up the sword if there is enough content in the skill's icon."
