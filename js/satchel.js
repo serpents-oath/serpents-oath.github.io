@@ -14,6 +14,7 @@
 // drachmas (6 rows: 48 -> 96 slots, 63,000 in all, for each tab).
 import { ITEMS, WEAPONS, GEAR, forgedWeapon } from './weapons.js';
 import { L } from './text.js';
+import { isOnline } from './mode.js';
 
 export const BAG = { base: 48, max: 96, row: 8, stack: 9999, price0: 1000, grow: 2, tabs: ['weapons', 'gear', 'use', 'items'] };
 export const MAX_ROWS = (BAG.max - BAG.base) / BAG.row; // 6
@@ -50,7 +51,12 @@ export function used(H, tab) {
   return n;
 }
 export const rows = (H, tab) => Math.max(0, Math.min(MAX_ROWS, (H?.bag?.[tab] | 0)));
-export const cap = (H, tab) => BAG.base + rows(H, tab) * BAG.row;
+// Roy 10.12 (CAMPAIGN ONLY): the weapons tab always has room for every weapon the story can hand her (the 65 campaign weapons, the
+// story's named gifts, the starting kit, spare copies): its full 96 slots from the start, nothing to buy. Online is unchanged.
+export const campWeaponRoom = (tab) => tab === 'weapons' && !isOnline();
+export const cap = (H, tab) => (campWeaponRoom(tab) ? BAG.max : BAG.base + rows(H, tab) * BAG.row);
+// the price of the next row of a tab for this hero, or null when there is none to buy
+export const nextPrice = (H, tab) => (campWeaponRoom(tab) ? null : rowPrice(rows(H, tab)));
 // the slots n more of id would take
 export function need(H, id, n = 1) {
   const t = tabOf(id); if (!t || n <= 0) return 0;
@@ -78,7 +84,7 @@ export function tradeRoom(H, gave, got) {
 // buy the next row of a tab: { ok, price, rows } or { ok: false, why: 'max' | 'money' }
 export function buyRow(H, tab) {
   if (!H || !BAG.tabs.includes(tab)) return { ok: false, why: 'tab' };
-  const k = rows(H, tab), price = rowPrice(k);
+  const k = rows(H, tab), price = campWeaponRoom(tab) ? null : rowPrice(k);
   if (price == null) return { ok: false, why: 'max' };
   if (H.count('drachma') < price) return { ok: false, why: 'money', price };
   H.takeItem('drachma', price); H.bag = { ...(H.bag || {}), [tab]: k + 1 };

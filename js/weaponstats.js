@@ -16,7 +16,11 @@
 // rarity, never only at a table's rows. docs/weapons/02_STATS_AUDIT.md holds the table at levels 1/10/30/60/100/200/300.
 export const RATING_STEP = .05;
 export const ratingK = (lvl) => 1 + RATING_STEP * (Math.max(1, +lvl || 1) - 1);
-const rate = (frac, lvl) => (frac == null || !Number.isFinite(+frac) ? null : Math.round(1000 * Math.max(0, +frac) * ratingK(lvl)));
+// Roy 10.12 (CAMPAIGN ONLY): "what good is 400 in SPEED? start from low numbers". The campaign shows the Speed and Crit ratings at a
+// tenth (setRatingScale, campweapons.js); only the number on the card changes, never the fraction combat uses. Online stays 1.
+let RATING_SCALE = 1;
+export const setRatingScale = (k) => { RATING_SCALE = k > 0 ? k : 1; };
+const rate = (frac, lvl) => (frac == null || !Number.isFinite(+frac) ? null : Math.max(0, Math.round(1000 * RATING_SCALE * Math.max(0, +frac) * ratingK(lvl))));
 export const speedRating = rate;
 export const critRating = rate;
 export const attackNum = (power) => (power == null || !Number.isFinite(+power) ? null : Math.round(+power));

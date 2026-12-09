@@ -12,12 +12,14 @@
 //   8 Tide Trident (Poseidon, chapter 4, at L12)          32.1  (as it was)
 // main.js calls installCampWeapons() on the campaign's page only, before anything is forged or shown; online is untouched.
 import { WEAPONS, CAMP_GIFT_K } from './weapons.js';
+import { setRatingScale } from './weaponstats.js';
 
 export const NAMED_K = { bronze_kopis: 1.341, harbor_daggers: 2.027, village_blade: 1.7, amazon_sagaris: 1.642, hermes_blades: 1.9 };
 export const GIFT_K = { keres_scythe: 1.03 };
 let done = false;
 export function installCampWeapons() {
   if (done) return; done = true;
+  setRatingScale(.1); // Roy 10.12: the cards' Speed / Crit ratings at a tenth in the campaign (weaponstats.js)
   for (const [id, k] of Object.entries(NAMED_K)) {
     const w = WEAPONS[id]; if (!w) continue;
     w.dmg = Math.round(w.dmg * k * 10) / 10; if (w.dps != null) w.dps = Math.round(w.dmg * w.speed * 10) / 10;

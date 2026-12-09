@@ -11,6 +11,7 @@ import { t, NAMES } from './i18n.js';
 import { actionKey } from './keys.js';
 import { WEAPONS, GEAR, ITEMS, SKILLS } from './rpg.js';
 import { rollWeapon, withGrade } from './weapons.js';
+import { NAMED_K } from './campweapons.js'; // Roy 10.12 (campaign): the named errand weapons, paid as drachmas now
 import { questGrade, questItem, itemRoll } from './drops.js';
 import { isOnline } from './mode.js';
 import { reqWord } from './reqword.js'; // Roy 05.12 (campaign only): a quest's level reads as the chapter that opens it
@@ -1369,6 +1370,7 @@ export class Quests {
     // Epic, three Legendary); a quest that names none adds one of its level and grade
     const gr = questGrade(q); let gotGear = false;
     for (const [id, n, g0] of R.items || []) { // (g0: a grade the piece comes in at least, v31b)
+      if (g.campGear && NAMED_K[id]) { g.give('drachma', 150 * (n || 1)); continue; } // Roy 10.12 (campaign): the weapons come 1 at a chapter's end + 2 a chapter (campgear.js), not from these errands: drachmas instead
       if (WEAPONS[id] || GEAR[id]) { gotGear = true; const gg = Math.max(gr, g0 | 0); g.give(gg ? withGrade(id, gg) : id, n); } else g.give(id, n);
     }
     // a weapon forged for her: around the quest's level, better the more `forge` says

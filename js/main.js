@@ -2649,7 +2649,7 @@ function invData() {
     quests: g.quests.list(),
     story: !isOnline() && g.story?.view ? g.story.view() : null, // Roy 01.12: the quests window's Story section (campaign only)
     mounts: g.vehicles?.mountCollection?.() || null, // round 33: all nine mounts, owned or not (the satchel's Mounts section)
-    bag: Object.fromEntries(SAT.BAG.tabs.map((k) => [k, { used: SAT.used(H, k), cap: SAT.cap(H, k), next: SAT.rowPrice(SAT.rows(H, k)) }])), // Roy 29.10: each tab's slots
+    bag: Object.fromEntries(SAT.BAG.tabs.map((k) => [k, { used: SAT.used(H, k), cap: SAT.cap(H, k), next: SAT.nextPrice(H, k) }])), // Roy 29.10: each tab's slots
     setStatus: setStatus(H), // round 33: the sets she wears (catalog.js): pieces, bonus %, next threshold, passive
   };
 }
