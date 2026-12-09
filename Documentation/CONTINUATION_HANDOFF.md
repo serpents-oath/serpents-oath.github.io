@@ -1,41 +1,57 @@
 # Continuation handoff
 
 Read this first in a new session (with `CLAUDE.md`). Replace, don't append. Load other docs only for the task at hand.
-**Last updated:** 2026-12-07 evening (checkpoint before a context clear, Roy's token-saving V3:
+**Last updated:** 2026-12-09 night (checkpoint before Roy's CLEAR; token-saving V3:
 `/mnt/project-files/serpents-oath/token-engine-0512/SerpentsOath_LOW_TOKEN_ENGINE_V3.md`).
 
 ## Where things are
 - Repo: `/home/claude/game` on `master` (no git remote). Task branches in worktrees `/home/claude/wt-<branch>`.
-- Backup of every ref: `/mnt/project-files/serpents-oath/backup/repo-full.bundle` (`git bundle verify` OK; restore:
-  `git clone repo-full.bundle game`). Refresh it after each merge batch.
+- Backup of every ref: `/mnt/project-files/serpents-oath/backup/repo-full-0912.bundle` (and the same file on Roy's PC in
+  `SerpentsOath\backup\`). Restore: `git clone repo-full-0912.bundle game`. Website repo backup: `backup/site-0912.bundle`.
+  Refresh after each merge batch. (Older: repo-full-0712.bundle, repo-full.bundle.)
 - Client copy: Roy's Windows folder (see CLAUDE.md). He receives release zips, not git.
 - Last published release: v1.061226, `BUILD_ROUND = 58` (`js/update.js`), built from 9d06a4ef. Upload folder:
   `/mnt/project-files/serpents-oath/upload-v1.061226/` (older: `upload-v1.031226/`). Launcher files for packaging: `upload-v1.251126/`.
 - Release signing key: `/mnt/project-files/.keys/serpents-oath/private.pem` (use only by path via
   `launcher/tools/release.mjs finalize`; never print, copy or commit).
 
-## IN FLIGHT, 09.12 15:45 Israel (if this session stopped mid-way, continue from here)
-Roy's order (09.12): 1) finish everything, pack a new package (with SQL) for him to upload to GitHub; 2) on his PC, tidy the
-game folder (DONE 09.12: backup\repo-full-0912.bundle verified, 5.3 GB of old files deleted on his approval, code updated
-to master, `GITHUB UPLOAD\` is where every package goes, rule in CLAUDE.md); 3) then a tidy CLEAR.
-Package v1.091226 (round 59, publish day 09.12) must contain, each on its own branch, NOT merged yet:
-- `skillanim` (/home/claude/wt-skillanim): all 60 campaign skill effects in the approved CP-021 style (Roy: "exactly the
-  style we want"); last commit d398c983, plus a pass making faint light/wind skills readable (may be uncommitted).
-- `launcherwide` (/home/claude/wt-launcherwide): launcher window 16:9 instead of 3:2 (Roy: "wider rather than squarish"),
-  verify the NEW logo in the setup splash/icons, launcher 1.8.0, new Setup.exe/Launcher.zip built to scratchpad l29/.
-- `signin` (/home/claude/wt-signin) + site branch `site-signin`: one "Sign in / Register" step, email only; registered email
-  -> password, unknown -> registration; username sign-in removed (the auto public name stays). New SQL function
-  email_registered (rate limited) -> /mnt/project-files/serpents-oath/upload-v1.091226/1-signin-email.sql. Roy chose: in TODAY's package.
-- Website (repo serpents-oath/serpents-oath.github.io, branch `site-0912`, worktree /home/claude/wt-site-0912): the PLAY FOR
-  FREE 404 (latest release v1.061226 had no SerpentsOath-Setup.exe; Mac zips missing since v39); phones get no download,
-  only "open the site on your computer" (Roy); news since 1.191126; wiki regenerated; stale numbers. Roy approves
-  screenshots BEFORE any push to gh-pages.
-Then: merge all into master, tests (divine_vfx 9/0, divine_paths 60/0, CHECK=1 camp_ttk2 197/0 hash 1433092162, launcher
-node --test), bump BUILD_ROUND 59 / BUILD_VERSION '1.091226', pack with scratchpad pack59.sh (it now puts Setup.exe +
-Launcher.zip INSIDE the upload zip: 14 files), Hebrew START-HERE.md, copy the package to Roy's PC
-`GITHUB UPLOAD\v1.091226\` in <25 MB parts joined there + sha256, refresh the backup bundle (cloud + PC), rewrite this doc.
-If a worktree is gone (container reclaimed), its committed work is in the newest bundle in
-/mnt/project-files/serpents-oath/backup/; uncommitted work is lost and must be redone from the briefs above.
+## STATE AT THE CLEAR, 09.12 night (read first; replaces everything below that says "not merged")
+Merged into master (all done and tested): skillanim (all 60 campaign skill effects in realistic element matter, Roy:
+"exactly the style we want"; divine_vfx 9/0, divine_paths 60/0, CHECK=1 camp_ttk2 197/0 hash 1433092162), launcherwide
+(launcher 1.8.0: window 16:9, Updates panel level with the clip, darker backdrop, status line in the footer, LEARN MORE in the
+title bar, floating CAMPAIGN/ONLINE buttons), signin (one "Sign in / Register" step with the email only; unknown email ->
+registration; username sign-in removed; new SQL function `email_registered`, migration 20270104100000; launcher tests green).
+NOT built, NOT published: package v1.091226 (round 59). Master still says `BUILD_ROUND = 58`, `BUILD_VERSION = '1.061226'`.
+FIRST THING TO DO next session, in this order:
+1. **Find the launcher build tools.** `launcher/build/build-launcher-win.sh` needs `exe-build` (Electron win32 zip cache,
+   `tools/node_modules/resedit`, `src/patch_exe.js`), expected at `/mnt/project-files/medusa-game/exe-build`, which does NOT exist
+   in the cloud or in Roy's `SerpentsOath` folder. Ask Roy where it is (maybe a `medusa-game` folder on his PC; request access
+   with device_request_folder_access) or rebuild the tools (official Electron v43.7.11 zip + resedit; rewrite patch_exe.js:
+   exe icon from launcher/app/icon.ico + version info; then build/harden.mjs win-integrity). Roy chose "wait for build":
+   nothing ships until launcher 1.8.0 (Setup.exe + Launcher.zip) exists. Do not merge a launcher version bump into a package
+   that carries the old 1.7.9 Setup.exe (the manifest would advertise a launcher that does not exist).
+   Scratch: new setup/zip go to scratchpad `l29/`; `pack59.sh` (scratchpad, may be gone) = pack58.sh with Setup.exe +
+   Launcher.zip INSIDE the upload zip (14 files); recreate from CLAUDE.md "Release" + `launcher/build/make-release.sh`.
+2. Bump `BUILD_ROUND` to 59 and `BUILD_VERSION` to `1.` + DDMMYY of the day Roy publishes (Israel time), tag `v1.DDMMYY`.
+3. Package into `C:\Users\roybn\OneDrive\Desktop\רועי\SerpentsOath\GITHUB UPLOAD\v<version>\` on Roy's PC (rule in CLAUDE.md;
+   files >25 MB in parts, joined there, sha256 checked) and a copy in `/mnt/project-files/serpents-oath/upload-v<version>/`:
+   game zip, `1-signin-email.sql` (already written, in `upload-v1.091226/`), Hebrew START-HERE.md (what is new since
+   v1.061226: skills v4, launcher, sign-in; he runs the SQL, then publishes). Sign with `release.mjs finalize` using the key by path.
+4. The Mac download on the site points at release v38 (Roy chose "Keep v38").
+Website (repo `serpents-oath/serpents-oath.github.io`, branch `site-0912` in `/home/claude/wt-site-0912`, backup in
+`backup/site-0912.bundle`): NOT pushed. Contains: PLAY FOR FREE 404 fix (links pinned to releases that carry the files),
+no downloads on phones (message instead), news for 1.201126..1.091226, wiki regenerated, corrected numbers, and the email-first
+sign-in merged in. Screenshots: `/mnt/project-files/serpents-oath/site-0912/` and `signin-0912/`. Roy has seen them; he must
+approve before anything is pushed to `gh-pages` (the live branch). The site's sign-in needs Roy to run `1-signin-email.sql`
+first (clients fall back gracefully until then). Questions left for Roy: "click Install" wording in step 2, "12 weapon kinds",
+Mana/LV labels on campaign skill cards on the wiki.
+Questions left for Roy about the launcher: error/retry buttons stay above CAMPAIGN while the status text is in the footer;
+footer version text no longer centred; the uninstaller's header picture is still the OLD logo (exe-build assets/header.bmp is
+outside the repo; offer to redraw from launcher/build/brand/). Roy's PC folder (done 09.12): backup\ with the bundle, 5.3 GB of old
+files deleted on his approval, code reset to master; `GITHUB UPLOAD\` does not exist yet (create with the first package).
+Old accounts that only ever signed in by username (made-up `@players.serpents-oath.invalid` address) can no longer sign in to
+the launcher/site by username: unknown how many exist; decide with Roy.
+Stutter test (V-Sync On) and icon v3 verdict are still unanswered by Roy (see below).
 
 ## AFTER THE CLEAR: Roy's open topics (09.12; when he asks "what is open", list these first)
 - **Game protection against hackers, at the data level (Roy 09.12, to do after the CLEAR).** His words: "we need to think
@@ -48,7 +64,7 @@ If a worktree is gone (container reclaimed), its committed work is in the newest
   campaign (local, editable: acceptable or not?); the anon key's reach; account enumeration by the new email-first sign-in;
   secrets that must never ship. Start with an audit report (no live DB writes; schema changes as SQL files Roy runs).
 
-## OPEN WORK, 07.12 evening (read this before anything else)
+## OLDER OPEN WORK, 07.12 evening (items 1 and 4 are DONE, see the state above)
 Master (e8ab41b7 + this doc) is far ahead of the published v1.061226 and holds, all CAMPAIGN ONLY, online hash 1433092162 unchanged:
 auto-equip + no mobility slot + Charge from chapter 2; first skill picked at the start (no temple skill); K window like online;
 difficulty picker floating/blurred; temple texts "draughts"; hit feel (`js/camphit.js`); combat (skill cd and stamina x.7, roll half
