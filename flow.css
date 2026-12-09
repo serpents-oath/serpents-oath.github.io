@@ -127,7 +127,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 }
 
 /* ---------- download and play: the marble step ---------- */
-.run { position: relative; z-index: 2; margin-top: -3.4vw; padding-block: calc(3.4vw + clamp(56px, 8vw, 110px)) clamp(64px, 8vw, 110px); color: var(--carve);
+.run { position: relative; z-index: 2; margin-top: -1vw; padding-block: calc(3.4vw + clamp(56px, 8vw, 110px)) clamp(64px, 8vw, 110px); color: var(--carve);
   clip-path: polygon(0 3.4vw, 50% 0, 100% 3.4vw, 100% 100%, 0 100%);
   background: linear-gradient(112deg, transparent 0 31%, rgba(110, 98, 80, .1) 31.4%, transparent 32.6%), linear-gradient(101deg, transparent 0 63%, rgba(110, 98, 80, .08) 63.3%, transparent 64.8%),
     linear-gradient(74deg, transparent 0 82%, rgba(110, 98, 80, .07) 82.2%, transparent 83%), linear-gradient(180deg, #f5f0e6, var(--marble) 30%, #e2d9c9); }
