@@ -7,6 +7,7 @@
 //   data.caveRules       caves: the online minimum level (poi.js CAVES_MIN), the mini-boss (mlevels.js LEADER), skipped caves
 //   data.attackPatterns  the 32 telegraph patterns and 4 self-buffs (species/patterns.js); monsters[].attacks, onlineMonsters[].attacks
 //   data.online.w200     Weapons 200: the jobs' current weapons and off hands (js/weapons200), with icons in wiki/img/w200-*.png
+//   data.skills[].img    the campaign Divine Paths skill icons (js/divine/icons.js), wiki/img/skill-CP-NNN.webp
 //   data.online.offJob   whose off hand each kind is (online/jobs.js OFF_JOB: the orb and the book are the wizard's)
 //   data.online.weapons[].retired   the older job pieces Weapons 200 replaced online (weapons200/replace.js)
 //
@@ -100,6 +101,14 @@ const { FF_ICONS } = await imp('js/fateforge_icons.js');
 for (const x of [...(D.items || []), ...(D.online?.items || [])]) {
   const m = /^data:image\/webp;base64,(.*)$/.exec(FF_ICONS[x.id] || ''); if (!m) continue;
   const f = safe((D.online?.items || []).includes(x) ? 'oitems-' + x.id : 'items-' + x.id) + '.webp', buf = Buffer.from(m[1], 'base64');
+  fs.writeFileSync(path.join(IMG, f), buf); x.img = f; pics++; bytes += buf.length;
+}
+// the campaign's Divine Paths skill icons are WebP too (js/divine/icons.js CP_ICONS, keyed cp-001): the generator names them
+// skill-CP-NNN.png but writes no file
+let CP_ICONS = {}; try { ({ CP_ICONS } = await imp('js/divine/icons.js')); } catch (e) { console.log('no js/divine/icons.js: campaign skill icons skipped'); }
+for (const x of D.skills || []) {
+  const m = /^CP-\d+$/.test(x.id || '') && /^data:image\/webp;base64,(.*)$/.exec(CP_ICONS[x.id.toLowerCase()] || ''); if (!m) continue;
+  const f = safe('skill-' + x.id) + '.webp', buf = Buffer.from(m[1], 'base64');
   fs.writeFileSync(path.join(IMG, f), buf); x.img = f; pics++; bytes += buf.length;
 }
 FF.catNames = onl.catNames;
