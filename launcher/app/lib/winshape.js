@@ -1,19 +1,22 @@
 'use strict';
-// The launcher window's shape (Roy 2.11: "when the launcher is resized it must keep its proportions").
-// The window is drawn for 3:2 (its first size has always been a 3:2 quarter of the screen); from 1.6.2 it stays 3:2:
-//   * a live resize is held to 3:2 by BrowserWindow.setAspectRatio (Windows, macOS);
-//   * the smallest size is 3:2 too (1020 x 680, less on a small screen);
-//   * "maximize" (the title-bar button, a double-click on the bar) does not fill the screen, which is seldom 3:2: it makes
-//     the largest 3:2 window that fits the work area, centred ("zoomed"), and the same button puts the earlier size back;
-//   * anything that still lands off 3:2 (a Windows snap to half the screen, a window manager that ignores the hint)
-//     is put back to 3:2 when the resize ends (conform).
+// The launcher window's shape (Roy 2.11: "when the launcher is resized it must keep its proportions"; Roy 09.12: "wider
+// rather than squarish"). The window is 16:9 (it was 3:2 from 1.6.2 to 1.7.9), the common wide shape that fits every
+// normal screen (16:9 laptops and monitors, 16:10, and an ultrawide, where it sits in the middle), and it stays 16:9:
+//   * a live resize is held to 16:9 by BrowserWindow.setAspectRatio (Windows, macOS);
+//   * the smallest size is 16:9 too (1209 x 680, less on a small screen);
+//   * "maximize" (the title-bar button, a double-click on the bar) does not fill the screen, which is not always 16:9: it
+//     makes the largest 16:9 window that fits the work area, centred ("zoomed"), and the same button puts the earlier size back;
+//   * anything that still lands off 16:9 (a Windows snap to half the screen, a window manager that ignores the hint)
+//     is put back to 16:9 when the resize ends (conform).
 // Plain geometry, no Electron here: test/winshape.test.mjs checks it.
 
-const ASPECT = 3 / 2;
-// The smallest size (Roy 4.11): the smallest 3:2 size at which every screen of the launcher (sign-in / register, the main page
+const ASPECT = 16 / 9;
+// The smallest size (Roy 4.11): the smallest size at which every screen of the launcher (sign-in / register, the main page
 // with its side panel, tiles and clip, install / update progress, the install panel, the dialogs, the footer) still fits whole, in
-// Hebrew, English and Spanish, with nothing clipped, overlapping or dropped by a media query. Below 1020 x 680 the Spanish footer
-// (the busy EXIT label, the HERCULES and account badges) no longer fits its row. test/minsize.test.mjs checks it in the real page.
+// Hebrew, English and Spanish, with nothing clipped, overlapping or dropped by a media query. At 3:2 that was 1020 x 680 (below
+// 1020 px the Spanish footer no longer fits its row); at 16:9 the window is wider for the same height, so the height is what
+// limits it: 680 px tall (1209 px wide), the same height as before, so no screen gets shorter than it was.
+// test/minsize.test.mjs checks it in the real page.
 const MIN_HEIGHT = 680;
 
 const round = (r) => ({ x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) });

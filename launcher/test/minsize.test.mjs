@@ -1,4 +1,4 @@
-// The launcher window's smallest size (lib/winshape.js MIN_HEIGHT, 3:2) is the smallest at which the real launcher page still fits whole:
+// The launcher window's smallest size (lib/winshape.js MIN_HEIGHT, 16:9; 3:2 until launcher 1.7.9) is the smallest at which the real launcher page still fits whole:
 // every screen and state (sign-in, register, forgot / reset, finish, confirm, main page with its side panel, tiles and clip, install panel,
 // install / update / repair / launch progress, status errors, banners, menus, dialogs, footer), in Hebrew, English and Spanish, with nothing
 // clipped, cut off, overlapping, outside the window or dropped by a media query (test/ui-sweep.mjs says what is checked).
@@ -16,8 +16,8 @@ const MIN = S.minSize(BIG);
 const skip = (await loadPlaywright()) ? false : 'playwright is not installed';
 const show = (bad) => Object.entries(bad).map(([k, v]) => `${k}\n    ${v.slice(0, 6).join('\n    ')}`).join('\n  ');
 
-test('the smallest size is 3:2 and the screens list covers the launcher', () => {
-  assert.ok(S.isAspect(MIN, 1.5, 1), JSON.stringify(MIN));
+test('the smallest size is 16:9 and the screens list covers the launcher', () => {
+  assert.ok(S.isAspect(MIN, 16 / 9, 1), JSON.stringify(MIN));
   assert.ok(SCREENS.length >= 40 && LANGS.length === 3);
 });
 
