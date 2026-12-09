@@ -34,9 +34,11 @@ test('the check has teeth: at the old 570x380 and a little under the smallest si
   try {
     const old = await sweepSize(sw, 570, 380, { screens: SCREENS.slice(0, 3), langs: ['en'] });
     assert.ok(Object.keys(old).length >= 2, 'the main page does not fit 570x380 (the side panel, the clip and the tiles are cramped or dropped)');
-    // the busiest Spanish footer (EXIT (finishing...), HERCULES and account badges) is what sets the smallest width
-    const busy = SCREENS.filter((s) => s.name === 'progress: installing files');
-    const under = await sweepSize(sw, MIN.width - 30, MIN.height - 20, { screens: busy, langs: ['es'] });
-    assert.ok(Object.keys(under).length === 1, `the Spanish footer should not fit ${MIN.width - 30}x${MIN.height - 20}`);
+    // (16:9, Roy 09.12) the height sets the smallest size now: the Spanish "HERCULES explained" dialog is the first screen that
+    // no longer fits a little under it (at 3:2 it was the width: the busiest Spanish footer)
+    const busy = SCREENS.filter((s) => s.name === 'dialog: HERCULES explained');
+    const uh = MIN.height - 16, uw = Math.round(uh * S.ASPECT);
+    const under = await sweepSize(sw, uw, uh, { screens: busy, langs: ['es'] });
+    assert.ok(Object.keys(under).length === 1, `the Spanish HERCULES dialog should not fit ${uw}x${uh}`);
   } finally { await sw.close(); }
 });

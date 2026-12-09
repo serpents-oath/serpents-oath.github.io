@@ -3,6 +3,22 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-12-09 — Launcher 1.8.0: the window is 16:9; the new logo checked through the whole install (Roy 09.12; branch `launcherwide`)
+- **Asked (Roy 09.12):** the launcher wider rather than squarish; and make sure the install screen (the logo with the progress bar)
+  really shows the NEW logo.
+- **Done:** `launcher/app/lib/winshape.js` ASPECT 3:2 -> 16:9, every behaviour kept (first size a quarter of the work area, smallest
+  size, live resize ratio, own "maximize" to the largest 16:9, restore, snap put back). Smallest size 1209x680: the same 680 px
+  height (the sweep shows the height is now the limit: at 1180x664 the Spanish HERCULES dialog no longer fits). No CSS change
+  was needed: the page is fluid and every screen fits at 1209x680, 1920x1080 and 2474x1392 (ultrawide zoom) in he/en/es.
+  Tests that pinned 3:2 updated (winshape, minsize; its "teeth" now the HERCULES dialog), launch162 version pin.
+- **Logo:** committed SplashWin.dll embeds exactly the new splash/logotype.png pixels (gen-assets BGRA found at offset 75104;
+  the old logotype's bytes are not in it); the 25.11 setup (1.7.9) carries that same DLL (sha256 5328...b139) and its setup,
+  uninstaller and launcher exe icons are byte-identical to the new icon.ico entries; make-brand.py regenerates every rendition
+  byte-identical to the committed files. Still old: the uninstaller's header bitmap (exe-build/assets/header.bmp, outside the
+  repo, the pixel snake coin): question for Roy.
+- **Not done:** the Windows build: the exe-build folder (Electron zip, resedit, patch_exe.js) is not on this machine.
+  Not run on real Windows.
+
 ## 2026-12-07 — The skill emblems, v3: the sword only up / down / left / right, or no sword at all (Roy 07.12; branch `skillicons`; CAMPAIGN ONLY)
 - **Asked (Roy 07.12):** "All these unclear angles with the sword are just embarrassing. The sword has to be either pointing up, or down,
   or to one of the sides. And you can also give up the sword if there is enough content in the skill's icon."
