@@ -29,7 +29,7 @@ catch { ok('setup.sql is up to date', false, 'run node server/supabase/make-setu
 if (!pgAvailable()) { ok('sql: (skipped: no local Postgres server binaries or not root)', true); done(); }
 
 const MIG = '20261211130000_security_hardening.sql';
-const ANON_OK = ['forum_filter_words', 'forum_home', 'forum_me', 'forum_ranks', 'forum_topic', 'forum_topics', 'forum_user',
+const ANON_OK = ['email_registered', 'forum_filter_words', 'forum_home', 'forum_me', 'forum_ranks', 'forum_topic', 'forum_topics', 'forum_user',
   'leaderboard_top', 'legal_info', 'login_email', 'submit_bug_report', 'username_status'];
 const defs = (pg, role) => pg.q(`select p.oid::regprocedure::text from pg_proc p join pg_namespace n on n.oid = p.pronamespace
   where n.nspname = 'public' and p.prosecdef and has_function_privilege('${role}', p.oid, 'execute') order by 1`);

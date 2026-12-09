@@ -1,5 +1,7 @@
 // The launcher's first page (Roy 30.10): sign in, create an account, Google (v5: no Facebook), forgot password, finish your
-// account, and the Terms / Privacy reader. It draws what main.js reports in model.account (lib/account.js view()) and
+// account, and the Terms / Privacy reader. Roy 09.12: one "Sign in / Register": the email first ('signin'), then the
+// password ('password') when it has an account, or the registration form ('register') with the address filled in.
+// It draws what main.js reports in model.account (lib/account.js view()) and
 // sends named actions (window.soLauncher.auth). Every rule is checked here for quick messages (rules.js) and again in
 // main.js and on the server. Nothing from the network goes in as markup (textContent only).
 (() => {
@@ -17,7 +19,11 @@
   };
   const fill = (s, v = {}) => String(s || '').replace(/\{(\w+)\}/g, (_, k) => (v[k] == null ? '' : String(v[k])));
   let T = window.SO_TEXT.en, L = 'en', acc = null, local = 'signin', key = '', errs = {}, msg = null;
+  // known: what the email step learned of the address (true: an account; false: none; null: not known, e.g. an older
+  // database: the password step then also offers "New here? Create an account")
+  let known = null;
   const drafts = { signin: { remember: true }, register: { remember: true }, forgot: {}, reset: {}, finish: {} };
+  drafts.password = drafts.signin; // (the password step: the same address and "remember me" as the email step)
 
   // which page: null = the launcher itself (signed in, offline, or the development runs that skip the account)
   function page(a) {
@@ -46,7 +52,7 @@
   }
   const text = (name, type, ac, extra = {}) => {
     const d = drafts[cur()] || {};
-    return el('input', { class: 'g-in', type, autocomplete: ac, spellcheck: 'false', autocapitalize: 'off', dir: type === 'email' || name === 'identifier' || name === 'code' || name === 'inviteCode' ? 'ltr' : 'auto', maxlength: extra.max || 254, value: type === 'password' ? null : d[name] || '', inputmode: extra.mode, ...extra.attrs });
+    return el('input', { class: 'g-in', type, autocomplete: ac, spellcheck: 'false', autocapitalize: 'off', dir: type === 'email' || name === 'code' || name === 'inviteCode' ? 'ltr' : 'auto', maxlength: extra.max || 254, value: type === 'password' ? null : d[name] || '', inputmode: extra.mode, ...extra.attrs });
   };
   // the invitation code (Roy 1.11): 8 letters and digits, shown in capitals, no spaces (typed or pasted, they are dropped)
   function inviteField(opts = {}) {
@@ -109,19 +115,27 @@
       h.textContent = T.g_checking; sub.textContent = a.username ? fill(T.g_finish_who, { who: a.username }) : '';
       form.append(el('div', { class: 'g-spin', 'aria-hidden': 'true' }));
     } else if (p === 'signin') {
-      h.textContent = T.g_title_signin; sub.textContent = T.g_sub_signin;
+      // (Roy 09.12: one "Sign in / Register": the email only; CONTINUE asks the server whether it has an account)
+      h.textContent = T.g_title_entry; sub.textContent = T.g_sub_entry;
+      form.append(field('email', T.g_email, text('email', 'email', 'email'), { wide: true }), submit(T.g_continue_btn));
+      social();
+    } else if (p === 'password') {
+      const email = drafts.signin.email || '';
+      h.textContent = T.g_title_signin; withEmail(sub, T.g_sub_password, email);
       form.append(
-        field('identifier', T.g_identifier, text('identifier', 'text', 'username', { max: 254 }), { wide: true }),
+        // (for the browser's password manager: the account this password belongs to)
+        el('input', { type: 'email', name: 'username', autocomplete: 'username', value: email, hidden: true, tabindex: '-1', 'aria-hidden': 'true', class: 'g-user' }),
+        el('p', { class: 'g-switch wide g-switch-top' }, link(T.g_change_email, () => go('signin'), 'g-toentry')),
         field('password', T.g_password, text('password', 'password', 'current-password', { max: 200 }), { wide: true }),
-        // (Roy 31.10: no Sign in / Register switch; sign in first, "Create an account" under "Forgot password?")
         el('div', { class: 'g-row wide' }, remember(), el('div', { class: 'g-links' },
-          link(T.g_forgot_link, () => go('forgot'), 'g-forgot'),
-          el('p', { class: 'g-switch' }, T.g_new_here + ' ', link(T.g_register_link, () => { keepDraft(); go('register'); }, 'g-toreg')))),
+          link(T.g_forgot_link, () => { drafts.forgot.email = drafts.forgot.email || email; go('forgot'); }, 'g-forgot'),
+          // (the address was not looked up: an older database, or its limit; registering stays one click away)
+          known === true ? null : el('p', { class: 'g-switch' }, T.g_new_here + ' ', link(T.g_register_link, () => { keepDraft(); toRegister(email); }, 'g-toreg')))),
         submit(T.g_signin_btn));
       social();
     } else if (p === 'register') {
-      h.textContent = T.g_title_register; sub.textContent = T.g_sub_register;
-      form.append(el('p', { class: 'g-switch wide g-switch-top' }, T.g_have_account + ' ', link(T.g_signin_link, () => { keepDraft(); go('signin'); }, 'g-tosignin')));
+      h.textContent = T.g_title_register; sub.textContent = known === false ? T.g_sub_register_new : T.g_sub_register;
+      form.append(el('p', { class: 'g-switch wide g-switch-top' }, T.g_have_account + ' ', link(T.g_signin_link, () => { keepDraft(); if (drafts.register.email) drafts.signin.email = drafts.register.email; go('signin'); }, 'g-tosignin')));
       const pw = text('password', 'password', 'new-password', { max: 200 });
       // (Roy 20.11: no code field while the server says sign-up needs none; account.inviteRequired, lib/account.js)
       if (a.inviteRequired !== false) form.append(inviteField({ wide: true }));
@@ -235,11 +249,12 @@
   }
   function backFromConfirm() {
     const e = (acc && acc.confirm && acc.confirm.email) || (acc && acc.confirmEmail) || '';
-    if (e) drafts.signin.identifier = e;
-    local = 'signin'; key = '';
+    if (e) { drafts.signin.email = e; known = true; }
+    local = e ? 'password' : 'signin'; key = '';
     send('confirm-back');
   }
 
+  function toRegister(email) { if (email) drafts.register.email = email; go('register'); }
   function go(p) { local = p; errs = {}; msg = null; key = ''; if (acc) renderGate(); const f = $('#g-form .g-in'); if (f) f.focus(); }
 
   // ---------- reading the form ----------
@@ -275,7 +290,8 @@
   }
   function problems(p, v) {
     const today = new Date();
-    if (p === 'signin') return R.signInProblems(v);
+    if (p === 'signin') { const e = R.emailProblem(v.email); return e ? { email: e } : {}; }
+    if (p === 'password') return R.signInProblems(v);
     if (p === 'register') return R.registerProblems(v, today, { needInvite: !(acc && acc.inviteRequired === false) });
     if (p === 'forgot') { const e = R.emailProblem(v.email); return e ? { email: e } : {}; }
     if (p === 'reset') return R.resetProblems({ ...v, code: acc && acc.recovery && acc.recovery.link ? '000000' : v.code, email: acc && acc.recovery && acc.recovery.email });
@@ -283,7 +299,7 @@
     if (p === 'finish') return R.finishProblems({ ...v, birthDate: (acc.need && acc.need.birthDate) || v.birthDate }, { needInvite: !!(acc.need && acc.need.invite) }, today);
     return {};
   }
-  const ACTION = { signin: 'signin', register: 'register', forgot: 'forgot', reset: 'reset', finish: 'finish', confirm: 'verify' };
+  const ACTION = { signin: 'lookup', password: 'signin', register: 'register', forgot: 'forgot', reset: 'reset', finish: 'finish', confirm: 'verify' };
 
   async function send(name, form) {
     const p = cur();
@@ -306,6 +322,7 @@
     const p = cur(); if (!p || (acc && acc.busy)) return;
     const v = read();
     keepDraft();
+    if (p === 'password') { delete v.username; v.email = drafts.signin.email || ''; }
     errs = problems(p, v);
     if (Object.keys(errs).length) {
       showErrs(); showMsg(T.ae_FORM, 'err');
@@ -313,11 +330,17 @@
       return;
     }
     showErrs();
-    await send(ACTION[p], v);
+    const r = await send(ACTION[p], v);
+    // the email step: its account's password next, or the registration form with the address filled in
+    if (p === 'signin' && r && r.ok && cur() === 'signin') {
+      drafts.signin.email = r.email || v.email; known = r.registered === true ? true : r.registered === false ? false : null;
+      if (known === false) toRegister(drafts.signin.email); else go('password');
+    }
   }
   function oauth(provider) {
     const rem = $('#g-form input[name=remember]');
-    send('oauth', { provider, remember: rem ? rem.checked : false });
+    // (the email step has no "remember me": what the sign-in page had, on by default)
+    send('oauth', { provider, remember: rem ? rem.checked : drafts.signin.remember !== false });
   }
 
   // ---------- the Terms / Privacy reader ----------
@@ -373,7 +396,7 @@
   function renderGate() {
     const a = acc, p = page(a);
     // once an account is in, what was typed for it is forgotten (the next account's forms start empty)
-    if (a && a.status !== lastStatus) { if (a.status === 'signed-in') { local = 'signin'; drafts.register = { remember: true }; drafts.forgot = {}; drafts.reset = {}; drafts.finish = {}; drafts.signin = { remember: drafts.signin.remember }; } lastStatus = a.status; }
+    if (a && a.status !== lastStatus) { if (a.status === 'signed-in') { local = 'signin'; drafts.register = { remember: true }; drafts.forgot = {}; drafts.reset = {}; drafts.finish = {}; drafts.signin = { remember: drafts.signin.remember }; drafts.password = drafts.signin; known = null; } lastStatus = a.status; }
     $('#gate').hidden = !p;
     cine(!!p);
     if (!p) { curPage = null; return false; }

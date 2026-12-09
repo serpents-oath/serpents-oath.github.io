@@ -134,6 +134,9 @@ authenticated set is identical before and after). The loop also covers the live-
 stay are needed by design: sign-in and sign-up run before there is a session, the campaign's bug reporter has no account,
 the website's forum and leaderboard are public. Each was reviewed: they return only public data (`forum_me` answers
 `signed_in: false`; `login_email` see #5).
+(2026-12-09) A 13th: `email_registered` (Roy 09.12, the "Sign in / Register" email step) says only whether an address has an
+account; against enumeration it is rate limited per caller address (10 at once, then 1 per 6 s) and for everybody (120 at once,
+then 2/s), RATE_LIMITED past that; the clients then show the password step with "Create an account" (never blocked).
 The "124 executable by authenticated" WARN is how this project works (every rule is a SECURITY DEFINER RPC with its own
 checks), not a defect; it stays.
 

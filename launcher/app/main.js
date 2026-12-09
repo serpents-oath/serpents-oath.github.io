@@ -814,6 +814,7 @@ function start() {
     if (!fromLauncher(e)) return null;
     const f = cleanForm(form);
     switch (name) {
+      case 'lookup': return account.lookup(f);
       case 'signin': return account.signIn(f);
       case 'register': return account.register(f);
       case 'oauth': return account.oauth(f.provider, { remember: f.remember === true });

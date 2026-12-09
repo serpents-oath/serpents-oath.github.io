@@ -1,6 +1,8 @@
 'use strict';
 // The player's account in the launcher (Roy 30.10): sign in, register, Google (v5, Roy 2.11: Facebook removed), "finish your account",
 // forgot password, remember me, log out, and the session handed to the game for BETA ONLINE.
+// Roy 09.12: one "Sign in / Register": lookup() takes the email first (public.email_registered); the page then asks for the
+// password (signIn, email only: no username sign-in) or shows the registration form (register) with the address filled in.
 // It holds the session (tokens) in this process only; the page gets view() (who is signed in, what is missing) and the
 // answer of each action ({ ok } or { ok: false, error, fields }). main.js wires it to IPC; test/account.test.mjs drives it
 // against a fake Supabase (test/fake-auth.mjs).
@@ -149,18 +151,28 @@ class Account extends EventEmitter {
   // try the remembered session again (the page's "try again" while offline)
   retry() { return this.start(); }
 
-  // ---------- sign in: username or email + password ----------
+  // ---------- "Sign in / Register" (Roy 09.12): the email first; has it an account? ----------
+  // registered: true (the password step next), false (the registration form, the address filled in), null (not known: a
+  // database without email_registered yet, its rate limit (RATE_LIMITED), or no network). Null never blocks: the page shows
+  // the password step with "New here? Create an account", as the sign-in page was before.
+  lookup(f) {
+    return this._run('lookup', async () => {
+      const email = String((f && f.email) || '').trim();
+      const ep = R.emailProblem(email);
+      if (ep) return { ok: false, error: 'FORM', fields: { email: ep } };
+      let registered = null;
+      try { const r = await this.auth.emailRegistered(email); if (r === true || r === false) registered = r; }
+      catch (e) { this.log('lookup', e && e.code); }
+      return { ok: true, email, registered };
+    });
+  }
+
+  // ---------- sign in: email + password (Roy 09.12: no username sign-in) ----------
   signIn(f) {
     return this._run('signin', async () => {
       const fields = R.signInProblems(f || {});
       if (Object.keys(fields).length) return { ok: false, error: 'FORM', fields };
-      const id = String(f.identifier).trim();
-      let email = id;
-      if (!R.looksLikeEmail(id)) {
-        // a username: its address comes back only with the account's password (server: public.login_email)
-        email = await this.auth.loginEmail(nfkc(id), f.password);
-        if (!email) return { ok: false, error: 'BAD_CREDENTIALS', fields: { password: 'BAD_CREDENTIALS' } };
-      }
+      const email = String(f.email).trim();
       let s;
       try { s = await this.auth.signInPassword(email, f.password); }
       catch (e) {
@@ -407,7 +419,7 @@ class Account extends EventEmitter {
 // The page's forms as main.js lets them through IPC (launcher:auth): only these fields, strings length-capped, the two
 // checkboxes as booleans. Every field a form sends must be listed here, or it reaches Account as missing: before 1.6.2
 // inviteCode was not, so the code typed on "Create account" was dropped and every launcher sign-up was refused (EMPTY).
-const FORM = { identifier: 254, password: 200, password2: 200, username: 32, email: 254, birthDate: 10, gender: 8, inviteCode: 16, code: 12, provider: 10, acceptTerms: 0, remember: 0 };
+const FORM = { password: 200, password2: 200, username: 32, email: 254, birthDate: 10, gender: 8, inviteCode: 16, code: 12, provider: 10, acceptTerms: 0, remember: 0 };
 function cleanForm(f) {
   const o = {};
   if (!f || typeof f !== 'object') return o;

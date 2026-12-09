@@ -56,6 +56,10 @@ const dl = (o = {}) => ({ kind: 'install', phase: 'downloading', step: 'game', d
 const base = mk();
 const newer = { ...base.remote, serial: 6, round: '34' };
 const out = acct({ status: 'signed-out' });
+// "Sign in / Register" (Roy 09.12): the email step, CONTINUE (the stub answers ok, the address not known), the password step;
+// TOREG then takes its "New here? Create an account" to the registration form
+const TOPW = "(async () => { document.querySelector('#g-form input[name=email]').value = 'player@example.com'; document.querySelector('#g-form .g-go').click(); await new Promise((r) => setTimeout(r, 80)); })()";
+const TOREG = TOPW.replace('})()', "document.querySelector('.g-toreg').click(); })()");
 export const SCREENS = [
   { name: 'main: up to date', model: base, main: true },
   { name: 'main: update available', model: mk({ remote: newer }), main: true },
@@ -97,17 +101,18 @@ export const SCREENS = [
   { name: 'dialog: HERCULES notice failed', model: mk({ herculesNotice: { stage: 'failed', code: 'DAMAGED', problems: [{ path: 'js/a.js', problem: 'hash' }], detail: 'd' } }), root: '#hnotice' },
   { name: 'gate: sign in', model: mk({ account: out }), gate: true },
   { name: 'gate: sign in (notice)', model: mk({ account: { ...out, notice: 'SESSION_EXPIRED' } }), gate: true },
-  { name: 'gate: register', model: mk({ account: out }), gate: true, scrolls: true, act: "document.querySelector('.g-toreg').click()" },
-  { name: 'gate: register (errors)', model: mk({ account: out }), gate: true, scrolls: true, act: "document.querySelector('.g-toreg').click(); document.querySelector('#g-form .g-go').click()" },
-  { name: 'gate: forgot password', model: mk({ account: out }), gate: true, act: "document.querySelector('.g-forgot').click()" },
-  { name: 'gate: reset (code)', model: mk({ account: out }), gate: true, act: "document.querySelector('.g-forgot').click()", then: mk({ account: { ...out, recovery: { email: 'player@example.com', link: false } } }) },
-  { name: 'gate: reset (link)', model: mk({ account: out }), gate: true, act: "document.querySelector('.g-forgot').click()", then: mk({ account: { ...out, recovery: { email: 'a@b.co', link: true } } }) },
+  { name: 'gate: password', model: mk({ account: out }), gate: true, act: TOPW },
+  { name: 'gate: register', model: mk({ account: out }), gate: true, scrolls: true, act: TOREG },
+  { name: 'gate: register (errors)', model: mk({ account: out }), gate: true, scrolls: true, act: TOREG.replace('})()', "document.querySelector('#g-form input[name=email]').value = ''; document.querySelector('#g-form .g-go').click(); })()") },
+  { name: 'gate: forgot password', model: mk({ account: out }), gate: true, act: TOPW.replace('})()', "document.querySelector('.g-forgot').click(); })()") },
+  { name: 'gate: reset (code)', model: mk({ account: out }), gate: true, act: TOPW.replace('})()', "document.querySelector('.g-forgot').click(); })()"), then: mk({ account: { ...out, recovery: { email: 'player@example.com', link: false } } }) },
+  { name: 'gate: reset (link)', model: mk({ account: out }), gate: true, act: TOPW.replace('})()', "document.querySelector('.g-forgot').click(); })()"), then: mk({ account: { ...out, recovery: { email: 'a@b.co', link: true } } }) },
   { name: 'gate: finish account (all fields)', model: mk({ account: acct({ status: 'incomplete', email: 'a@b.co', need: { username: true, invite: true, problem: null, birthDate: null, gender: null } }) }), gate: true, scrolls: true },
   { name: 'gate: finish account (terms only)', model: mk({ account: acct({ status: 'incomplete', username: 'Medusa', need: { username: false, invite: false, problem: 'TERMS_OUTDATED', birthDate: '2000-01-01', gender: 'other' } }) }), gate: true },
   { name: 'gate: confirm code', model: mk({ account: acct({ status: 'confirm', confirm: { email: 'player@example.com', from: 'register', resendAt: Date.now() + 60000, sent: true } }) }), gate: true },
   { name: 'gate: checking', model: mk({ account: acct({ status: 'checking', username: 'Medusa' }) }), gate: true },
   { name: 'gate: waiting for the browser', model: mk({ account: out }), gate: true, act: "document.querySelector('#g-wait').hidden = false", root: '#g-wait' },
-  { name: 'dialog: Terms reader', model: mk({ account: out }), act: "document.querySelector('.g-toreg').click(); document.querySelector('.g-link[data-doc=terms]').click()", root: '#legal' },
+  { name: 'dialog: Terms reader', model: mk({ account: out }), act: TOREG.replace('})()', "document.querySelector('.g-link[data-doc=terms]').click(); })()"), root: '#legal' },
   { name: 'dialog: change name', model: base, act: "document.querySelector('#b-acct').click()", root: '#nmodal' },
   { name: 'dialog: change name (an error on the field)', model: base, act: "document.querySelector('#b-acct').click(); document.querySelector('#n-in').value = '9'; document.querySelector('#n-ok').click()", root: '#nmodal' },
   { name: 'dialog: change name (waiting for the 3 months)', model: mk({ account: { ...base.account, nameChangeAt: '2099-02-18T10:00:00Z' } }), act: "document.querySelector('#b-acct').click()", root: '#nmodal' },

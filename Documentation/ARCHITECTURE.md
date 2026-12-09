@@ -110,7 +110,8 @@ three.js and `@supabase/supabase-js` 2.117.3 are vendored in `js/`.
   2026-11-22, ahead of the calendar (inferred: used as an ordering sequence, not real dates).
 
 ### Launcher (`launcher/`)
-- **Does:** Electron app: account sign-in (email/Google), install/verify/repair/update content from signed manifest,
+- **Does:** Electron app: account sign-in (one "Sign in / Register": the email first, `public.email_registered` decides password
+  step or registration; Google), install/verify/repair/update content from signed manifest,
   self-update (1.4.0+), news (site `updates.js`), launches CAMPAIGN/ONLINE through one `LaunchCoordinator`.
 - **Files:** `app/main.js`, `app/lib/` (`install.js`, `manifest.js`, `launch.js`, `selfupdate.js`, `hercules.js`, `auth.js`,
   `account.js`, `winshape.js`, `stickykeys.js`), `app/ui/`, `build/` (`make-release.sh`, `build-content.mjs`, NSIS

@@ -52,7 +52,11 @@ test('the launcher page: no username at sign-up, the code field by the server\'s
     // ---- sign-up
     for (const [inviteRequired, want] of [[true, 'inviteCode,email,password,password2,birthDate,gender,acceptTerms,remember'], [undefined, 'inviteCode,email,password,password2,birthDate,gender,acceptTerms,remember'], [false, 'email,password,password2,birthDate,gender,acceptTerms,remember']]) {
       const { ctx, page, errors } = await open(model({ status: 'signed-out', username: null, email: null, inviteRequired }));
-      await page.click('.g-toreg'); await page.waitForTimeout(80);
+      // (Roy 09.12) the email step first: an address with no account -> the registration form, the address filled in
+      await page.evaluate(() => { window.__answer = { ok: true, email: 'new@example.com', registered: false }; });
+      await page.fill('#g-form input[name=email]', 'new@example.com'); await page.click('#g-form .g-go'); await page.waitForTimeout(80);
+      assert.equal(await page.inputValue('#g-form input[name=email]'), 'new@example.com');
+      await page.evaluate(() => { window.__auth = []; window.__answer = { ok: true }; });
       assert.equal(await fields(page), want, `register, inviteRequired ${inviteRequired}`);
       assert.match(await page.textContent('#g-form'), /Player4821/, 'the form says the public name is automatic');
       await page.click('#g-form .g-go'); await page.waitForTimeout(80);
