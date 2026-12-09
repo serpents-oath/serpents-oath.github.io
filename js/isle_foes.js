@@ -581,9 +581,9 @@ export class EchoBoss extends Boss {
     if (this.frozen || g.cutscene || !p || p.dead) { st.stun = 0; if (!this.act) { st.act = 'idle'; st.ph = 'idle'; } this.finish(dt); return; }
     if (this.stunT > 0 && !this.act) { this.stunT -= dt; st.stun = this.stunT; this.finish(dt); return; }
     st.stun = 0; this.stunT = 0;
-    if (!this.act && !this.phase2 && this.hp < this.maxHp * .5) { this.phase2 = true; this.begin('call'); g.onBossPhase?.(this, 2); }
-    else if (!this.act && this.phase2 && this.summons < 2 && this.hp < this.maxHp * .22) this.begin('call');
-    if (this.act) this.step(dt);
+    if (!this.act && !this.phase2 && this.hp < this.maxHp * .5) { this.phase2 = true; this.begin('call'); this.phaseCue(2, L('המקהלה', 'The Chorus'), '#7ff7e8'); g.onBossPhase?.(this, 2); }
+    else if (!this.act && this.phase2 && this.summons < 2 && this.hp < this.maxHp * .22) { this.begin('call'); this.phaseCue(3, L('הד אחרון', 'Final Echo'), '#ffffff'); }
+    if (this.act) { const k0 = this.act.kind; this.step(dt); if (g.camp && !this.act && (k0 === 'roar' || k0 === 'call')) { this.vuln = 2.4; g.floatAt?.(this.pos, t(L('חשופה!', 'Opening!')), 'crit', 4.4); } } // (Roy 10.12 CAMPAIGN ONLY: after the call she is left open)
     else {
       const d = Math.hypot(p.pos.x - this.pos.x, p.pos.z - this.pos.z);
       this.faceTo(p.pos, 1 - Math.pow(.03, dt));

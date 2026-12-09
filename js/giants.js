@@ -14,7 +14,7 @@ import { L } from './text.js';
 import { t, NAMES } from './i18n.js';
 import { Enemy, ETYPES, lerpAng } from './entities.js';
 import { makeCyclops, makeHeifer, animateBiped } from './bestiary.js';
-import { bossBar } from './boss.js';
+import { bossBar, barTicks, barBanner } from './boss.js';
 import { audio } from './audio.js';
 import { box, tcyl, ball, cone, mat } from './models.js';
 import { PXART, paTile, ramp, skin } from './pxart.js';
@@ -140,7 +140,7 @@ class Heifer extends Enemy {
   engage() {
     if (this.engaged) return;
     this.engaged = true; this.state = 'chase';
-    this.ui = bossBar(TX.bossName, TX.bossTitle); this.drawHp();
+    this.ui = bossBar(TX.bossName, TX.bossTitle); this.drawHp(); if (this.g.camp) barTicks(this.ui, [.5]); // (Roy 10.12, campaign: the bar shows where she turns)
     sfx('moo', { vol: 1 }); sfx('boss_roar', { vol: .5, delay: .2 }); this.g.shake(.35);
   }
   disengage() {
@@ -159,7 +159,7 @@ class Heifer extends Enemy {
     const g = this.g; this.rage = true; this.rig.rage = true;
     const B = this.T; this.T = { ...B, speed: B.speed * 1.25, windup: B.windup * .75, recover: B.recover * .7, combo: .6, leap: { ...B.leap, cd: B.leap.cd * .6 } };
     sfx('moo', { vol: 1.1 }); sfx('boss_roar', { vol: .7, delay: .15 }); g.shake(.5); g.flash?.(.25, '#ff4a2a');
-    g.S?.toast?.(TX.rage, 3500);
+    g.S?.toast?.(TX.rage, 3500); if (g.camp && this.ui) { barBanner(this.ui, L('שלב ב: זעם', 'PHASE II: RAGE'), '#ff6a4a'); g.skillFx?.ring?.({ x: this.pos.x, y: g.world.ground(this.pos.x, this.pos.z), z: this.pos.z }, { r0: .5, r1: 9, color: '#ff6a4a', life: .8 }); }
     g.fx.spawn(V3(this.pos.x, this.pos.y + 3.2, this.pos.z), 30, { colors: ['#ffffff', '#ffb0a0', '#ff4a2a'], speed: 4, life: 1.2, gravity: -2, size: .3, spread: 1 });
   }
   die() {

@@ -24,7 +24,7 @@ import { makeFarIsland, shallowRing } from './farisles.js';
 import { SKY_PARS, withSky } from './skydome.js';
 import { toonRamp, pxRig, LOOK, addOutline, GFX } from './render.js';
 import { Enemy, ETYPES } from './entities.js';
-import { bossBar } from './boss.js';
+import { bossBar, barTicks, barBanner } from './boss.js';
 import { audio, BATTLE_OF } from './audio.js';
 import { NAMES, t } from './i18n.js';
 import { L } from './text.js';
@@ -1328,7 +1328,7 @@ class Kraken {
     for (const sx of [-1, 1]) for (const z of [-8, 0, 8, 15.5]) this.spots.push({ x: sx * (hwZ(z) + 1.7), z, yaw: -sx * HP + (z > 10 ? -sx * -.14 : 0), arm: null });
     this.spots.push({ x: 0, z: SHIP.L / 2 + 2.6, yaw: Math.PI, arm: null });
     for (let i = 0; i < ARMS; i++) { const s = this.spots[i % this.spots.length]; this.arms.push(g.spawnEnemy('krakenArm', s.x, s.z, { level: KRAKEN_LEVEL, night: false, kraken: this })); }
-    this.armMax = this.arms[0].maxHp; this.ui = bossBar(KRAKEN_NAME, KRAKEN_TITLE); this.ghost = 1; this.drawBar();
+    this.armMax = this.arms[0].maxHp; this.ui = bossBar(KRAKEN_NAME, KRAKEN_TITLE); this.ghost = 1; this.cue = 0; if (g.camp) barTicks(this.ui, [.5, .25]); this.drawBar(); // (Roy 10.12, campaign: the phases are marked on the bar and named)
     this.nextUp = 0; realm.kraken = this;
   }
   get p2() { return this.hp() < .5; }
@@ -1336,6 +1336,7 @@ class Kraken {
   drawBar() {
     if (!this.ui) return;
     const k = this.hp(); this.ghost = Math.max(k, this.ghost - .004);
+    if (this.g.camp && this.cue < 2 && k < (this.cue ? .25 : .5)) { this.cue++; barBanner(this.ui, this.cue === 1 ? L('שלב ב: הים זועם', 'PHASE II: THE SEA RAGES') : L('שלב ג: שמונה זרועות', 'PHASE III: ALL ARMS'), this.cue === 1 ? '#9a6aff' : '#ff4a6a'); this.g.shake?.(.5); sfx('boss_roar'); }
     this.ui.querySelector('.bb-fill').style.width = (k * 100).toFixed(1) + '%'; this.ui.querySelector('.bb-ghost').style.width = (this.ghost * 100).toFixed(1) + '%';
   }
   hideBar() { if (this.ui) { this.ui.classList.add('gone'); const el = this.ui, tok = el.tok; setTimeout(() => { if (el.tok === tok) el.hidden = true; }, 900); this.ui = null; } }

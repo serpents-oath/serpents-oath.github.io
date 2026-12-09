@@ -449,12 +449,23 @@ let barEl = null;
 export function bossBar(name, title) {
   if (!barEl) {
     barEl = document.createElement('div'); barEl.className = 'bossbar';
-    barEl.innerHTML = '<div class="bb-name"><b></b><span></span></div><div class="bb-frame"><div class="bb-ghost"></div><div class="bb-fill"></div><div class="bb-mark"></div></div>';
+    barEl.innerHTML = '<div class="bb-name"><b></b><span></span></div><div class="bb-frame"><div class="bb-ghost"></div><div class="bb-fill"></div><div class="bb-mark"></div></div><div class="bb-phase"></div>';
     (document.getElementById('hud') || document.getElementById('ui') || document.body).appendChild(barEl);
   }
   barEl.querySelector('b').textContent = t(name); barEl.querySelector('span').textContent = t(title);
   barEl.hidden = false; barEl.classList.remove('gone'); barEl.tok = (barEl.tok || 0) + 1; // a fresh owner: an old boss's hide timer must not hide it
   return barEl;
+}
+
+// Roy 10.12 (CAMPAIGN ONLY, the callers check g.camp): the boss bar's phase ticks and the phase's name flashed under it
+export function barTicks(ui, at) {
+  const fr = ui?.querySelector('.bb-frame'); if (!fr) return;
+  fr.querySelectorAll('.bb-tick').forEach((e) => e.remove());
+  for (const k of at) { const e = document.createElement('div'); e.className = 'bb-tick'; e.style.left = (k * 100) + '%'; fr.appendChild(e); }
+}
+export function barBanner(ui, text, color) {
+  const b = ui?.querySelector('.bb-phase'); if (!b) return;
+  b.textContent = t(text); b.style.setProperty('--pc', color); b.classList.remove('show'); void b.offsetWidth; b.classList.add('show');
 }
 
 export class Boss extends Enemy {
@@ -466,6 +477,7 @@ export class Boss extends Enemy {
     this.globs = []; this.puddles = []; this.teles = []; this.vuln = 0; this.dying = -1; this.frozen = !!opts.frozen; // teles, not `tele`: Enemy keeps its own single telegraph there
     this.st = { act: 'idle', ph: 'idle', p: 0, moving: false, speed: 1, flinch: 0, stun: 0, dying: -1 };
     this.ui = bossBar(B.name, B.title); this.ghost = 1; this.drawHp();
+    if (g.camp && this.ui) this.cueTicks([.5, .22]); // Roy 10.12 (CAMPAIGN ONLY: g.camp is null online, so the masters' duels are as they were)
     this.facing = opts.facing ?? 0;
     // a fifth bigger than her model: she fills the arena and can't be pinned in a corner
     this.center = opts.center ? { x: opts.center.x, z: opts.center.z } : this.home;
@@ -531,6 +543,14 @@ export class Boss extends Enemy {
     paceAttack(g.camp, A); // Roy 03.12 (campaign difficulty): the wind-up by the tier's attack rate; the contact frame, the hitbox and the sound follow it
     this.act = A; this.history.push(kind); if (this.history.length > 3) this.history.shift();
     if (A.tele) this.teles.push(A.tele);
+  }
+  // Roy 10.12 (CAMPAIGN ONLY): the bar shows where the phases begin; a phase change names itself, she rings out, and the roar that follows leaves her open
+  cueTicks(at) { barTicks(this.ui, at); }
+  phaseCue(n, name, color) {
+    const g = this.g; if (!g.camp) return;
+    barBanner(this.ui, L(`שלב ${n === 2 ? 'ב' : 'ג'}: ${name.he}`, `PHASE ${n === 2 ? 'II' : 'III'}: ${name.en}`), color);
+    g.skillFx?.ring?.({ x: this.pos.x, y: g.world.ground(this.pos.x, this.pos.z), z: this.pos.z }, { r0: .5, r1: 9, color, life: .8 });
+    g.fx.spawn(tmp.set(this.pos.x, this.pos.y + 1.2, this.pos.z), 30, { colors: ['#ffffff', color], speed: 8, life: 1, gravity: 2, spread: 2 });
   }
   choose(d) {
     const ok = (k) => !(this.history.length >= 2 && this.history[this.history.length - 1] === k && this.history[this.history.length - 2] === k);
@@ -662,9 +682,9 @@ export class Boss extends Enemy {
     if (this.stunT > 0 && !this.act) { this.stunT -= dt; st.stun = this.stunT; this.finish(dt); return; }
     st.stun = 0; this.stunT = 0;
     // the second phase at half health: she rears and calls the stolen souls to her
-    if (!this.act && !this.phase2 && this.hp < this.maxHp * .5) { this.phase2 = true; this.begin('roar'); g.onBossPhase?.(this, 2); }
-    else if (!this.act && this.phase2 && this.summons < 2 && this.hp < this.maxHp * .22) this.begin('roar');
-    if (this.act) this.step(dt);
+    if (!this.act && !this.phase2 && this.hp < this.maxHp * .5) { this.phase2 = true; this.begin('roar'); this.phaseCue(2, L('נשמות גנובות', 'Stolen Souls'), '#9fffd8'); g.onBossPhase?.(this, 2); }
+    else if (!this.act && this.phase2 && this.summons < 2 && this.hp < this.maxHp * .22) { this.begin('roar'); this.phaseCue(3, L('הרעב האחרון', 'Last Hunger'), '#ff6a4a'); }
+    if (this.act) { const k0 = this.act.kind; this.step(dt); if (g.camp && !this.act && (k0 === 'roar' || k0 === 'call')) { this.vuln = 2.4; g.floatAt?.(this.pos, t(L('חשופה!', 'Opening!')), 'crit', 4.4); } } // (Roy 10.12: after the call she is left open)
     else {
       const d = Math.hypot(p.pos.x - this.pos.x, p.pos.z - this.pos.z);
       this.faceTo(p.pos, 1 - Math.pow(.03, dt));

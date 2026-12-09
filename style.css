@@ -1907,6 +1907,11 @@ html[lang="he"] .bossbar .bb-name b, html[lang="he"] .bossbar .bb-name span { fo
 .bossbar .bb-ghost { background: var(--parch-2); opacity: .7; }
 .bossbar .bb-fill { background: linear-gradient(var(--hp-hi) 0 3px, var(--hp) 3px); transition: width .12s linear; }
 .bossbar.fed .bb-fill { background: linear-gradient(#b4ffdc 0 3px, #3aa878 3px); }
+.bossbar .bb-tick { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--parch-hi); opacity: .85; box-shadow: 0 0 4px #000; pointer-events: none; }
+.bossbar .bb-phase { margin-top: 6px; text-align: center; font: 700 15px/1 var(--font-title); letter-spacing: .12em; color: var(--pc, #ffd08a); text-shadow: var(--outline); opacity: 0; }
+html[lang="he"] .bossbar .bb-phase { font-family: "Rubik", sans-serif; letter-spacing: 0; }
+.bossbar .bb-phase.show { animation: bb-phase 3.2s ease-out forwards; }
+@keyframes bb-phase { 0% { opacity: 0; transform: scale(1.5); } 12% { opacity: 1; transform: scale(1); } 80% { opacity: 1; } 100% { opacity: 0; } }
 .bossbar .bb-mark { position: absolute; left: 50%; top: -3px; bottom: -3px; width: 2px; background: var(--parch-hi); opacity: .6; }
 @media (max-width: 640px) { .bossbar { top: calc(var(--saT) + 54px); } .bossbar .bb-name b { font-size: 18px; } .bossbar .bb-frame { height: 14px; } }
 

@@ -23,6 +23,7 @@ import { TELE_K } from '../projectiles.js';
 import { teleCircle, teleSector, teleLane, TELE_MAT, bossBar } from '../boss.js';
 import { windFor, MORTAL_MUL_CAP } from '../campdiff.js'; // Roy 03.12: the campaign's difficulty (g.camp; null online and without a tier: everything below is then as it was)
 import { applyVariants } from './cbvariants.js';
+import { PHASE_PLAN } from './cbphases.js';
 
 const TAU = Math.PI * 2, tmp = new THREE.Vector3();
 const sfx = (n, o) => { if (n) audio.sfxPlay(n, o); };
@@ -41,6 +42,8 @@ export function teleRing(g, x, z, r0, r1, lift = .08) {
 }
 
 export function registerCBoss(id, def) {
+  // Roy 10.12 (CAMPAIGN ONLY): the phase plan (cbphases.js) lays names, colours, a new tempo and a signature mechanic over each phase
+  if (PHASE_PLAN[id] && def.phases) def.phases = def.phases.map((ph, i) => ({ ...ph, ...(PHASE_PLAN[id][i] || {}) }));
   DEFS[id] = def;
   ETYPES[id] = {
     hp: def.hp || 800, dmg: def.dmg || 20, speed: def.speed || 3.4, range: def.keep || 3, windup: 1, lunge: 0, radius: def.radius || 1, recover: 1,
@@ -58,13 +61,14 @@ export class CBoss extends Enemy {
     this.state = 'chase'; this.act = null; this.recoverT = D.firstWait ?? 2; this.phase = 0; this.history = [];
     this.teles = []; this.zones = []; this.adds = []; this.vuln = 0; this.shield = false; this.yielded = false; this.dying = -1; this.frozen = !!opts.frozen;
     this.ui = bossBar(D.name, D.title); this.ghost = 1;
+    this.trans = 0; this.phaseAt = 0; this.rainT = 0; this.auraT = 0; this.focusT = 0; this.pendingEnter = null;
     this.facing = opts.facing ?? 0;
     this.center = opts.center || D.leash || { x, z, r: 40 };
     if (D.scale) { this.baseScale *= D.scale; this.rig.root.scale.setScalar(this.baseScale); }
     this.seed = 12345; this.cd = {};
     // Roy 03.12 (campaign difficulty): this boss's own attack table and phase lists for its tier (DEMIGOD+: the tier's extra attacks, cbvariants.js); the shared D is never changed
     { const V = applyVariants(type, D, g.camp); this.atk = V ? V.atk : D.attacks; this.PH = V ? V.PH : D.phases; this.tierAdv = V ? V.adv : null; this.tierExt = V ? V.ext : null; }
-    this.drawHp(); D.onSpawn?.(this);
+    this.drawTicks(); this.drawHp(); D.onSpawn?.(this);
   }
   rnd() { this.seed = (this.seed * 16807) % 2147483647; return this.seed / 2147483647; } // its own stream: the same fight from the same start
   updateBar() { this.bar.visible = false; }
@@ -74,11 +78,23 @@ export class CBoss extends Enemy {
     this.ui.querySelector('.bb-fill').style.width = (k * 100).toFixed(1) + '%';
     this.ui.querySelector('.bb-ghost').style.width = (this.ghost * 100).toFixed(1) + '%';
   }
+  // Roy 10.12: a tick on the bar where each phase begins, and the phase's name flashed under it
+  drawTicks() {
+    const fr = this.ui?.querySelector('.bb-frame'); if (!fr) return;
+    fr.querySelectorAll('.bb-tick').forEach((e) => e.remove());
+    this.PH.forEach((ph, i) => { if (i < 1) return; const e = document.createElement('div'); e.className = 'bb-tick'; e.style.left = (ph.hp * 100) + '%'; fr.appendChild(e); });
+    const b = this.ui.querySelector('.bb-phase'); if (b) { b.className = 'bb-phase'; b.textContent = ''; }
+  }
+  banner(txt, color) {
+    const b = this.ui?.querySelector('.bb-phase'); if (!b) return;
+    b.textContent = t(txt); b.style.setProperty('--pc', color || '#ffd08a'); b.classList.remove('show'); void b.offsetWidth; b.classList.add('show');
+  }
   hideBar() { if (this.ui) { this.ui.classList.add('gone'); const el = this.ui, tok = el.tok; setTimeout(() => { if (el.tok === tok) el.hidden = true; }, 900); this.ui = null; } }
   say(txt, kind = 'crit') { this.g.floatAt?.(this.pos, t(txt), kind, (this.T.height || 2.6) * (this.D.scale || 1) + .4); }
   damage(amount, from, o = {}) {
     if (this.dead || this.dying >= 0 || this.yielded) return false;
     const g = this.g;
+    if (this.trans > 0) { if (!this.transT || g.time > this.transT) { this.transT = g.time + 1; this.say(L('מתעורר...', 'Awakening...'), 'miss'); } sfx('clang', { vol: .4 }); return false; } // (Roy 10.12: the phase change is a beat, not a hit window)
     if (this.shield) {
       sfx('clang'); g.fx.spawn(tmp.set(this.pos.x, this.pos.y + 1.4, this.pos.z), 5, { colors: ['#ffffff', this.D.shieldColor || '#9fe8ff'], speed: 3, life: .25 });
       if (!this.shieldT || g.time > this.shieldT) { this.shieldT = g.time + 3.5; this.say(this.D.shieldText || L('חסין', 'Immune'), 'miss'); this.D.onShieldHit?.(this); }
@@ -135,7 +151,7 @@ export class CBoss extends Enemy {
     const k = this.g.flags.c_easy ? 1.35 : 1; A.wind *= k; // (the package's Story setting: wider telegraphs)
     // Roy 03.12 (campaign difficulty): the tier's attack rate speeds or slows the wind-up (a tell is never cut under WIND_FLOOR), its recovery factor
     // scales the recovery once; the blow lands when the wind-up ends, so the hitbox, the sound and the effect keep to the contact frame
-    { const C = this.g.camp; if (C) { A.wind = windFor(A.wind, C.rate, def.windFloor); A.rec *= C.rec; } }
+    { const C = this.g.camp, pr = this.PH[this.phase].rate || 1; if (C) { A.wind = windFor(A.wind, C.rate / pr, def.windFloor); A.rec *= C.rec * (this.PH[this.phase].gap || 1); } else A.wind *= pr; }
     this.act = A; this.history.push(id); if (this.history.length > 3) this.history.shift();
     if (def.cd) this.cd[id] = this.g.time + def.cd;
     const list = typeof def.shapes === 'function' ? def.shapes(this, A) : def.shapes;
@@ -150,8 +166,9 @@ export class CBoss extends Enemy {
     if (this.g.camp?.easy && list.length > 1) { const mild = list.filter((id) => (A9[id].mul ?? 1) < MORTAL_MUL_CAP); if (mild.length) list = mild; } // Roy 03.12: MORTAL leaves out the heaviest blows while another attack remains
     const fresh = list.filter((id) => id !== H[H.length - 1]); if (fresh.length) list = fresh; // no immediate repeat when there is another
     if (!list.length) return null;
-    let tot = 0; for (const id of list) tot += A9[id].weight ?? 1;
-    let r = this.rnd() * tot; for (const id of list) { r -= A9[id].weight ?? 1; if (r <= 0) return id; }
+    const wt = (id) => (A9[id].weight ?? 1) * (ph.focus === id && this.focusT > 0 ? 2.6 : 1); // Roy 10.12: the phase's new move is shown early and often
+    let tot = 0; for (const id of list) tot += wt(id);
+    let r = this.rnd() * tot; for (const id of list) { r -= wt(id); if (r <= 0) return id; }
     return list[0];
   }
   step(dt) {
@@ -188,7 +205,7 @@ export class CBoss extends Enemy {
       this.anim.attackT = Math.min(1, .1 + (A.t - A.wind) / .35);
       if (this.dash) this.dashStep(dt);
       def.step?.(this, A, dt, 1);
-      if (A.t >= A.wind + A.rec && !this.dash) { this.anim.attackT = -1; this.act = null; def.end?.(this, A); this.recoverT = (this.D.gap ?? .9) * (.8 + this.rnd() * .5) * (this.g.camp ? this.g.camp.rec : 1); }
+      if (A.t >= A.wind + A.rec && !this.dash) { this.anim.attackT = -1; this.act = null; def.end?.(this, A); this.recoverT = (this.D.gap ?? .9) * (.8 + this.rnd() * .5) * (this.g.camp ? this.g.camp.rec : 1); const cb = this.PH[this.phase].combo; if (cb && this.rnd() < cb) this.recoverT = Math.min(this.recoverT, .35); } // (a combo: the next blow follows at once; every one still has its full tell)
     }
   }
   // a charge runs down its lane; D.dashStop(b, x, z) names what stands in the way (a pillar): the chapter decides what follows
@@ -219,11 +236,36 @@ export class CBoss extends Enemy {
     if (this.yielded || this.frozen || g.cutscene || !p || p.dead) { an.moving = false; an.windup = 0; if (!this.act) an.attackT = -1; this.finish(dt); this.drawHp(); return; }
     D.onUpdate?.(this, dt);
     if (this.stunT > 0) { this.stunT -= dt; an.moving = false; this.finish(dt); this.drawHp(); return; }
-    // the next phase: one at a time, between attacks, stale shapes gone
+    // Roy 10.12: a phase change is a beat: she roars and cannot be hurt (the player breathes, steps back), the phase is named, and
+    // then the boss is left open for a moment: the reward for getting this far (cbphases.js; the engine's own rules below)
+    if (this.trans > 0) {
+      an.moving = false; an.windup = 0; an.attackT = -1;
+      if ((this.auraT -= dt) <= 0) { this.auraT = .12; g.fx.spawn(tmp.set(this.pos.x + (this.rnd() - .5) * 2.4, this.pos.y + .4, this.pos.z + (this.rnd() - .5) * 2.4), 3, { colors: ['#ffffff', this.PH[this.phase].color || '#ffd08a'], speed: 4, life: .8, gravity: -3 }); }
+      if ((this.trans -= dt) <= 0) {
+        this.trans = 0; const ph = this.PH[this.phase]; this.recoverT = 1;
+        try { ph.onEnter?.(this); } catch (err) { console.warn('boss phase onEnter', err); } this.focusT = ph.focus ? 28 : 0; this.rainT = ph.rain ? (ph.rain.first ?? 3) : 0;
+        if (ph.adds) this.summon(ph.adds);
+        if (!this.act && !this.yielded) this.stun(ph.exposed ?? 2.2);
+        g.onCBossPhase?.(this, this.phase);
+      }
+      this.finish(dt); this.drawHp(); return;
+    }
     const nx = this.PH[this.phase + 1];
     if (!this.act && nx && this.hp <= this.maxHp * nx.hp && (!this.PH[this.phase].hold || this.PH[this.phase].hold(this))) {
-      this.phase++; this.clearFx(); this.history.length = 0; this.recoverT = 1.6; g.shake?.(.4); sfx('boss_roar'); nx.onEnter?.(this); g.onCBossPhase?.(this, this.phase);
+      this.phase++; this.clearFx(); this.history.length = 0; this.recoverT = 1.6; this.trans = 1.7; this.transT = 0; this.focusT = 0; this.rainT = 0;
+      const col = nx.color || '#ffd08a'; g.shake?.(.5); sfx('boss_roar');
+      g.skillFx?.ring?.({ x: this.pos.x, y: g.world.ground(this.pos.x, this.pos.z), z: this.pos.z }, { r0: .5, r1: 9, color: col, life: .8 });
+      g.fx.spawn(tmp.set(this.pos.x, this.pos.y + 1.2, this.pos.z), 34, { colors: ['#ffffff', col], speed: 8, life: 1, gravity: 2, spread: 2 });
+      this.banner(L(`שלב ${['', 'ב', 'ג', 'ד', 'ה'][this.phase] || this.phase + 1}: ${nx.name?.he || ''}`, `PHASE ${['', 'II', 'III', 'IV', 'V'][this.phase] || this.phase + 1}: ${nx.name?.en || ''}`), col);
+      this.say(nx.name || L('שלב חדש', 'New phase'), 'crit');
     }
+    // Roy 10.12: the phase's own weather (cbphases.js rain): blasts that fall near her, each with its full telegraph, never more than a few at once
+    { const ph = this.PH[this.phase]; if (this.focusT > 0) this.focusT -= dt;
+      if (ph.rain && !this.yielded && this.rainT > 0 && (this.rainT -= dt) <= 0) {
+        const R = ph.rain; this.rainT = R.every; const pp = p.pos;
+        if (this.zones.length < 5) for (let i = 0; i < (R.n || 1); i++) { const a = this.rnd() * TAU, d = i ? 2 + this.rnd() * 5 : this.rnd() * 1.5; const q = { x: pp.x + Math.sin(a) * d, z: pp.z + Math.cos(a) * d }; const c = this.center; let x = q.x, zz = q.z; if (c?.r) { const dd = Math.hypot(x - c.x, zz - c.z); if (dd > c.r) { x = c.x + (x - c.x) / dd * c.r; zz = c.z + (zz - c.z) / dd * c.r; } } this.zone({ x, z: zz, r: R.r || 2.2, delay: R.delay || 1.5, mul: R.mul ?? .6, color: R.color || ph.color || '#ff8a4a', sfx: R.sfx }); }
+      }
+      if (this.phase > 0 && (this.auraT -= dt) <= 0) { this.auraT = .3; g.fx.spawn(tmp.set(this.pos.x + (this.rnd() - .5) * 1.6, this.pos.y + 1 + this.rnd() * 1.6, this.pos.z + (this.rnd() - .5) * 1.6), 1, { colors: [ph.color || '#ffd08a', '#ffffff'], speed: 1, life: .9, gravity: -1.5 }); } }
     if (this.act) this.step(dt);
     else {
       const d = Math.hypot(p.pos.x - this.pos.x, p.pos.z - this.pos.z), keep = D.keep ?? 3;
