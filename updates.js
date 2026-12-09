@@ -34,6 +34,195 @@ window.SITE = {
 
 window.UPDATES = [
   {
+    v: '1.091226', date: '2026-12-09',
+    he: { title: 'גרסה 1.091226: הסקיל הראשון כבר בהתחלה, קלפים יווניים וקרב חד יותר בקמפיין', items: [
+      'קמפיין: הסקיל הראשון נבחר כבר בהתחלה, לפני הפרק הראשון, בלי ללכת למקדש. Charge מצטרף עם הפרס של פרק 2',
+      'חלון הסקילים (K) עוצב מחדש בסגנון חלון הסקילים של ה-ONLINE',
+      'קלפי הבחירה: קלף יווני אחד שמתהפך באמת, עם צלילים משלו, אישור מתחת לקלף ומדוזה על הגב',
+      '60 סמלים מצוירים ביד לסקילים של הקמפיין, על הקלף וגם כאייקונים',
+      'אפקטים חדשים לסקילים של הקמפיין, עם הזוהר של סקילי ה-ONLINE ותנוחה לכל סוג של סקיל',
+      'קרב בקמפיין: זמן ההמתנה והסטמינה של הסקילים ירדו ב-30%, גלגול בחצי סטמינה, אין יותר מכה טעונה, הכפתור הימני חוסם כמו ב-ONLINE ובחסימה עומדים במקום, ומכה עוצרת את הריצה',
+      'מפלצות בקמפיין מגיבות חזק יותר למכות, והמכה הרביעית בקומבו מסתיימת בזינוק קצר ורגע של הילוך איטי',
+      'הבוסים קיבלו חיים מחדש, כדי שהקרבות איתם יישארו באורך שלהם אחרי שהסקילים נעשו זולים ומהירים',
+      'שמלת הקרב השחורה נראית כמו שצריך, מה שנקנה בהתחלה נלבש לבד, ו-Space נשאר הגלגול',
+      'מסך בחירת הרמה מעוצב מחדש, וטקסטי המקדש מדברים רק על שיקויים',
+      'בשיחות Val מחזיקה את החרב על הגב'
+    ] },
+    en: { title: 'Version 1.091226: the first skill at the start, Greek cards and sharper campaign combat', items: [
+      'Campaign: the first skill is chosen right at the start, before chapter 1, with no trip to the temple. Charge joins with chapter 2\'s reward',
+      'The skills window (K) is redesigned in the look of the ONLINE skills window',
+      'The pick cards: one Greek card that really turns over, with its own sounds, the confirm button under the card and Medusa on the back',
+      '60 hand-drawn emblems for the campaign skills, on the card and as the icons',
+      'New effects for the campaign skills, with the glow of the ONLINE skills and a pose for every kind of skill',
+      'Campaign combat: skill cooldowns and stamina down 30%, the roll costs half the stamina, no more charged blow, the right button blocks as ONLINE and blocking stands still, and a blow ends the run',
+      'Campaign monsters react more to every hit, and the fourth blow of the combo ends with a short lunge and a moment of slow motion',
+      'Bosses\' health is re-fitted, so boss fights keep their length now that skills are cheaper and faster',
+      'The black battle dress shows as it should, what you buy at the start is put on by itself, and Space stays the roll',
+      'The difficulty screen is redesigned, and the temple\'s texts speak of draughts only',
+      'In conversations Val carries her sword on her back'
+    ] },
+    es: { title: 'Versión 1.091226: la primera habilidad desde el inicio, cartas griegas y un combate más fino en la campaña', items: [
+      'Campaña: la primera habilidad se elige nada más empezar, antes del capítulo 1, sin ir al templo. Charge llega con la recompensa del capítulo 2',
+      'La ventana de habilidades (K) se rediseñó con el aspecto de la ventana de habilidades ONLINE',
+      'Las cartas de elección: una carta griega que de verdad se da la vuelta, con sus propios sonidos, el botón de confirmar bajo la carta y Medusa en el reverso',
+      '60 emblemas dibujados a mano para las habilidades de la campaña, en la carta y como iconos',
+      'Efectos nuevos para las habilidades de la campaña, con el brillo de las habilidades ONLINE y una pose para cada tipo de habilidad',
+      'Combate en la campaña: el tiempo de recarga y la resistencia de las habilidades bajan un 30%, la voltereta cuesta la mitad de resistencia, ya no hay golpe cargado, el botón derecho bloquea como en ONLINE y al bloquear no se mueve, y un golpe corta la carrera',
+      'Los monstruos de la campaña reaccionan más a cada golpe, y el cuarto golpe del combo termina con una embestida corta y un instante a cámara lenta',
+      'La vida de los jefes se reajustó, para que los combates contra ellos mantengan su duración ahora que las habilidades son más baratas y rápidas',
+      'El vestido de batalla negro se ve como debe, lo que se compra al principio se equipa solo, y Space sigue siendo la voltereta',
+      'La pantalla de dificultad se rediseñó, y los textos del templo solo hablan de pociones',
+      'En las conversaciones Val lleva la espada a la espalda'
+    ] }
+  },
+  {
+    v: '1.061226', date: '2026-12-06',
+    he: { title: 'גרסה 1.061226: Divine Paths, רמות קושי, ציוד משלו ומשימות צד בקמפיין', items: [
+      'Divine Paths: מערכת סקילים חדשה רק לקמפיין. 60 סקילים, לפני כל פרק מ-2 עד 20 בוחרים קלף אחד מתוך שלושה, והפרס של כל פרק הוא המהלך של הבוס שלו. אין יותר סקילים בחנויות של הקמפיין',
+      'ארבע רמות קושי לקמפיין: MORTAL, HERO, DEMIGOD ו-TITAN',
+      'בלי רמות בקמפיין: הכוח גדל מפרק לפרק, וציוד ומשימות נפתחים אחרי פרקים. הסקילים עולים רק סטמינה, בלי פס מאנה ובלי שיקויי מאנה',
+      'לקמפיין יש 60 נשקים ו-60 סטים משלו: נשק חדש כפרס אחרי כל פרק, סטים אצל כל שריין, ומערת המימיק',
+      'משימות צד שמספרות עוד מהסיפור: 23 בין הפרקים ו-19 אחרי הסוף, עם מזכרות ותארים',
+      'סצנות חדשות בפרולוג ופנים שמדברות, חלק "סיפור" בחלונות המשימות, וסימן זהב שמוביל ליעד של הפרק',
+      'מכות חדות יותר באותה מהירות התקפה, ותנועות שמתאימות לכל נשק',
+      'הגדרות › תצוגה › הסתרת כל הממשק, בקמפיין וב-ONLINE',
+      'ONLINE: אין יותר סירות משוטים קטנות, ודברים נעשים שקופים רק כשהם מסתירים את רוב הדמות',
+      'צליל קסום בכניסה למשחק, ממשק תחתון יציב יותר, פחות קפיצות בזמן משחק, וסצנת האביר השחור מהירה יותר'
+    ] },
+    en: { title: 'Version 1.061226: Divine Paths, difficulty tiers, gear of its own and side quests in the campaign', items: [
+      'Divine Paths: a new skill system for the campaign only. 60 skills, before each chapter from 2 to 20 you pick one card of three, and each chapter\'s reward is its boss\'s own move. No more skills in the campaign\'s shops',
+      'Four campaign difficulty tiers: MORTAL, HERO, DEMIGOD and TITAN',
+      'No levels in the campaign: strength grows chapter by chapter, and gear and quests open after chapters. Skills cost stamina only, with no mana bar and no mana potions',
+      'The campaign has 60 weapons and 60 sets of its own: a new weapon as the reward after every chapter, sets at every armourer, and the Mimic\'s Cave',
+      'Side quests that tell more of the story: 23 between the chapters and 19 after the ending, with keepsakes and titles',
+      'New prologue scenes and talking faces, a Story section in the quest windows, and a gold mark that leads to the chapter\'s goal',
+      'Snappier blows at the same attack speed, and swings that fit each weapon',
+      'Settings › Display › Hide all UI, in the campaign and ONLINE',
+      'ONLINE: no more small rowing boats, and things turn see-through only when they hide most of the hero',
+      'A magical sound when entering the game, a steadier HUD, fewer hitches in play, and a quicker Black Knight scene'
+    ] },
+    es: { title: 'Versión 1.061226: Divine Paths, niveles de dificultad, equipo propio y misiones secundarias en la campaña', items: [
+      'Divine Paths: un sistema de habilidades nuevo solo para la campaña. 60 habilidades, antes de cada capítulo del 2 al 20 se elige una carta de tres, y la recompensa de cada capítulo es el movimiento de su jefe. Ya no hay habilidades en las tiendas de la campaña',
+      'Cuatro niveles de dificultad en la campaña: MORTAL, HERO, DEMIGOD y TITAN',
+      'Sin niveles en la campaña: la fuerza crece capítulo a capítulo, y el equipo y las misiones se abren tras los capítulos. Las habilidades solo cuestan resistencia, sin barra de maná ni pociones de maná',
+      'La campaña tiene 60 armas y 60 conjuntos propios: un arma nueva como recompensa tras cada capítulo, conjuntos en cada armero, y la Cueva del Mimic',
+      'Misiones secundarias que cuentan más de la historia: 23 entre los capítulos y 19 después del final, con recuerdos y títulos',
+      'Escenas nuevas en el prólogo y caras que hablan, una sección Historia en las ventanas de misiones, y una marca dorada que lleva al objetivo del capítulo',
+      'Golpes más ágiles con la misma velocidad de ataque, y movimientos que se ajustan a cada arma',
+      'Ajustes › Pantalla › Ocultar toda la interfaz, en la campaña y en ONLINE',
+      'ONLINE: ya no hay pequeñas barcas de remos, y las cosas solo se vuelven transparentes cuando tapan casi todo el héroe',
+      'Un sonido mágico al entrar en el juego, un HUD más estable, menos tirones al jugar, y una escena del Caballero Negro más rápida'
+    ] }
+  },
+  {
+    v: '1.281126', date: '2026-12-01',
+    he: { title: 'גרסה 1.281126: הקמפיין עד פרק 20 וסקילים חדשים לכל המקצועות ב-ONLINE', items: [
+      'קמפיין: פרקים 5 עד 20. הסיפור ממשיך דרך השאול ועד לפסגת האולימפוס',
+      'Roye נלחם לצד Val, במכות קלות',
+      'ONLINE: הסקילים של הלוחם והקשת (64), של הנוכל (32) ושל האשף (56) נבנו מחדש',
+      'שיקויים שהם אוכל נאכלים, עם אנימציה של אכילה, ולא נשתים',
+      'הפגיונות של הנוכל בנדן על המותניים, הידיים נחות בעמידה, וצליל הפגיון קל יותר',
+      'כפרי המאסטרים: בית המאסטר בראש הרחוב, ופחות עומס על המחשב',
+      'ONLINE: בגדים מהחייט כבר לא נעלמים בכניסה למשחק',
+      'קמפיין: מחוץ לעיר Val תמיד רצה, ובעיר הולכת. בלי מספרי נזק, וכל נשק בסיפור חזק מהקודם',
+      'מסך הכניסה ומסך בחירת הדמות מתמלאים גם במסך רחב, וצלילי המכות בקמפיין רכים יותר'
+    ] },
+    en: { title: 'Version 1.281126: the campaign to chapter 20 and new skills for every job ONLINE', items: [
+      'Campaign: chapters 5 to 20. The story goes on through the underworld to the summit of Olympus',
+      'Roye fights beside Val, with light blows',
+      'ONLINE: the skills of the warrior and the archer (64), the rogue (32) and the mage (56) are rebuilt',
+      'Food draughts are eaten, with an eating animation, not drunk',
+      'The rogue\'s daggers are sheathed at the hips, arms hang at ease when standing, and the dagger sounds lighter',
+      'The masters\' towns: the master\'s house at the head of the street, and less load on the computer',
+      'ONLINE: outfits from the clothier no longer go missing when entering the game',
+      'Campaign: outside towns Val always runs, in towns she walks. No damage numbers, and every weapon of the story is stronger than the last',
+      'The entry screen and the character select fill wide screens, and the campaign\'s hit sounds are softer'
+    ] },
+    es: { title: 'Versión 1.281126: la campaña hasta el capítulo 20 y habilidades nuevas para cada profesión en ONLINE', items: [
+      'Campaña: capítulos 5 a 20. La historia sigue por el inframundo hasta la cumbre del Olimpo',
+      'Roye lucha junto a Val, con golpes ligeros',
+      'ONLINE: las habilidades del guerrero y el arquero (64), del pícaro (32) y del mago (56) se rehicieron',
+      'Las pociones que son comida se comen, con animación de comer, en vez de beberse',
+      'Las dagas del pícaro van envainadas en las caderas, los brazos cuelgan relajados al estar quieto, y la daga suena más ligera',
+      'Las aldeas de maestros: la casa del maestro al fondo de la calle, y menos carga para el ordenador',
+      'ONLINE: la ropa del sastre ya no desaparece al entrar en el juego',
+      'Campaña: fuera de las ciudades Val siempre corre, y en las ciudades camina. Sin números de daño, y cada arma de la historia es más fuerte que la anterior',
+      'La pantalla de entrada y la selección de personaje llenan las pantallas anchas, y los golpes de la campaña suenan más suaves'
+    ] }
+  },
+  {
+    v: '1.251126', date: '2026-11-25',
+    he: { title: 'גרסה 1.251126: תנועה טבעית יותר, תיקונים ותקרה לנזק הסקילים', items: [
+      'תיקונים: הדמות כבר לא שחורה עד המכה הראשונה, מפלצות לא נעלמות, ואין יותר אנשים שקופים',
+      'כיוון: בהליכה הדמות פונה לאן שהיא הולכת, והעכבר מסובב אותה רק בזמן התקפה או כשהכפתור לחוץ. ריצה לאחור עובדת',
+      'כפתור עכבר לחוץ נותן מכה אחת בכל לחיצה, ולא תוקף בלי סוף',
+      'גלגול זקוף יותר, ומכות וסקילים בפגיון הם דקירה קדימה',
+      'יותר גוף בהליכה ובריצה: הטיה, כתפיים ותנועת ידיים',
+      'תקרה לנזק הסקילים: סקיל רגיל לוקח בערך 95% מהחיים של מפלצת באותה רמה, וסקיל חזק במיוחד עד 110%, וכל מקצוע שומר על התפקיד שלו',
+      'מסך בחירת הדמות מנגן את השיר של מסך הפתיחה'
+    ] },
+    en: { title: 'Version 1.251126: more natural movement, fixes and a cap on skill damage', items: [
+      'Fixes: the hero is no longer black until the first hit, monsters no longer vanish, and no more see-through people',
+      'Facing: walking, the hero faces the way of travel, and the mouse turns the hero only while attacking or while the button is held. Running backwards works',
+      'A held mouse button gives one blow per press instead of attacking forever',
+      'A more upright roll, and dagger blows and skills are forward jabs',
+      'More body in the walk and the run: lean, shoulders and arm swing',
+      'A cap on skill damage: a regular skill takes about 95% of an on-level monster\'s health, an especially strong one at most 110%, and every job keeps its role',
+      'The character select plays the home screen\'s song'
+    ] },
+    es: { title: 'Versión 1.251126: movimiento más natural, arreglos y un tope al daño de las habilidades', items: [
+      'Arreglos: el héroe ya no se ve negro hasta el primer golpe, los monstruos ya no desaparecen, y no hay más personas transparentes',
+      'Orientación: al caminar, el héroe mira hacia donde va, y el ratón solo lo gira al atacar o con el botón pulsado. Correr hacia atrás funciona',
+      'Mantener pulsado el botón del ratón da un golpe por pulsación en vez de atacar sin fin',
+      'Una voltereta más erguida, y los golpes y habilidades con daga son estocadas hacia delante',
+      'Más cuerpo al caminar y al correr: inclinación, hombros y balanceo de brazos',
+      'Un tope al daño de las habilidades: una habilidad normal quita cerca del 95% de la vida de un monstruo de su nivel, una especialmente fuerte como mucho el 110%, y cada profesión mantiene su papel',
+      'La selección de personaje suena con la canción de la pantalla de inicio'
+    ] }
+  },
+  {
+    v: '1.201126', date: '2026-11-21',
+    he: { title: 'גרסה 1.201126: Fateforge, אירועים מיוחדים, טרטרוס ולוגו חדש', items: [
+      'ONLINE, ה-Fateforge: חוטי גורל משדרגים ציוד, בלשונית חדשה בחלון האלכימאי. החוט הנדיר ביותר, Divine, לוקח חודשים',
+      'ONLINE, אירועים מיוחדים פעם ביום בשעה אקראית: טרטרוס, בוס לעד 20 גיבורים בקרב של כ-3 דקות, ואווזת הזהב',
+      'מערות גדולות ורחבות יותר, עם מכשולים, גבישים ומיני-בוס בכל מערה. ב-ONLINE אין מערות מתחת לרמה 15. והמימיק הפחדן: תיבה שבורחת',
+      'מפלצות מסמנות באדום על הקרקע לפני מתקפה, עם 32 דפוסי התקפה, ומרמה 40 חלקן מחזקות את עצמן',
+      'בערים נמכר ציוד אקראי ברמת העיר, ומתחלף כל 4 שעות',
+      'במסחר רואים את הדמות של השחקן השני ליד חלון המסחר',
+      'לוגו, כיתוב ואייקונים חדשים במשחק ובמשגר. בהרשמה צריך רק כתובת אימייל: השם הציבורי נוצר לבד ואפשר לשנות אותו, בפעם הראשונה מיד ואחר כך פעם ב-3 חודשים. סיסמה צריכה רק 8 תווים מכל סוג',
+      'לכל 43 השיקויים שמות ותמונות חדשים, וחומרים וגביעים של מפלצות קיבלו שמות ומראה חדשים. מסע מהיר עולה 700 דרכמות',
+      'לחיצות מהירות נותנות מכה אחת כל אחת, בלי תור של התקפות. Salmon Toss עף כסלמון תלת-ממדי אמיתי',
+      'ממשק: כל חלון נגרר מהכותרת, כל השיקויים יחד בממשק התחתון, אין מסך טעינה (מעבר לשחור וחזרה), ומספרי נזק נעלמים כשהמפלצת מתה',
+      'WASD שוב לפי כיווני המסך, וריצה מלאה פי 1.3 מההליכה'
+    ] },
+    en: { title: 'Version 1.201126: the Fateforge, special events, Tartarus and a new logo', items: [
+      'ONLINE, the Fateforge: Fate Threads upgrade gear, in a new tab of the alchemist\'s window. The rarest thread, Divine, takes months',
+      'ONLINE, special events once a day at a random hour: Tartarus, a boss for up to 20 heroes in a fight of about 3 minutes, and the Golden Goose',
+      'Caves are bigger and wider, with obstacles, crystals and a mini-boss in every cave. ONLINE there are no caves under level 15. And the Cowardly Mimic: a chest that runs away',
+      'Monsters mark the ground in red before they strike, with 32 attack patterns, and from level 40 some of them buff themselves',
+      'Towns sell random gear of the town\'s level, new every 4 hours',
+      'In a trade, the other player\'s figure shows beside the trade window',
+      'A new logo, logotype and icons in the game and the launcher. Sign-up needs only an email address: the public name is made for you and can be changed, the first time at once, then once every 3 months. A password needs only 8 characters of any kind',
+      'All 43 draughts have new names and pictures, and monster materials and trophies have new names and looks. Fast travel costs 700 drachmas',
+      'Fast clicks give one blow each, with no queue of attacks. Salmon Toss flies as a real 3D salmon',
+      'Interface: every window drags by its title, all potions together on the HUD, no loading screen (a fade to black and back), and damage numbers go when the monster dies',
+      'WASD follows the screen again, and the full run is 1.3 times the walk'
+    ] },
+    es: { title: 'Versión 1.201126: la Fateforge, eventos especiales, Tártaro y un logo nuevo', items: [
+      'ONLINE, la Fateforge: los Hilos del Destino mejoran el equipo, en una pestaña nueva de la ventana del alquimista. El hilo más raro, Divine, lleva meses',
+      'ONLINE, eventos especiales una vez al día a una hora al azar: Tártaro, un jefe para hasta 20 héroes en un combate de unos 3 minutos, y el Ganso de Oro',
+      'Las cuevas son más grandes y anchas, con obstáculos, cristales y un minijefe en cada cueva. En ONLINE no hay cuevas por debajo del nivel 15. Y el Mimic Cobarde: un cofre que huye',
+      'Los monstruos marcan el suelo en rojo antes de atacar, con 32 patrones de ataque, y desde el nivel 40 algunos se refuerzan a sí mismos',
+      'Las ciudades venden equipo al azar del nivel de la ciudad, que cambia cada 4 horas',
+      'En un intercambio, la figura del otro jugador aparece junto a la ventana de intercambio',
+      'Logo, logotipo e iconos nuevos en el juego y el launcher. El registro solo pide un correo: el nombre público se crea solo y se puede cambiar, la primera vez al momento y después una vez cada 3 meses. Una contraseña solo necesita 8 caracteres de cualquier tipo',
+      'Las 43 pociones tienen nombres e imágenes nuevos, y los materiales y trofeos de los monstruos tienen nombres y aspecto nuevos. El viaje rápido cuesta 700 dracmas',
+      'Los clics rápidos dan un golpe cada uno, sin cola de ataques. Salmon Toss vuela como un salmón 3D de verdad',
+      'Interfaz: cada ventana se arrastra por su título, todas las pociones juntas en el HUD, sin pantalla de carga (un fundido a negro y vuelta), y los números de daño se van cuando muere el monstruo',
+      'WASD vuelve a seguir la pantalla, y la carrera completa es 1,3 veces el paso'
+    ] }
+  },
+  {
     v: '1.191126', date: '2026-11-19',
     he: { title: 'גרסה 1.191126: 193 סקילים חדשים, 200 נשקים חדשים, כפרי מאסטרים ועולם משודרג', items: [
       'סקילים: כל 193 הסקילים חדשים ודולקים לכולם, כל אחד עם אנימציה וזוהר משלו, וחיתוכי חרב חדים. Salmon Toss מחליף את Charge. סקילים שכבר נקנו עוברים לבד לסקיל החדש המקביל, ומה שאין לו מקביל מוחזר במטבעות',
