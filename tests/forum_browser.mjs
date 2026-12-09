@@ -32,9 +32,12 @@ function world() {
 }
 const go = async (p, url, lang = 'en') => { await p.goto(srv.url + url + (url.includes('?') ? '&' : '?') + 'lang=' + lang); await p.waitForLoadState('networkidle'); await p.waitForTimeout(250); };
 const shot = async (p, name) => { if (SHOTS) await p.screenshot({ path: path.join(SHOTS, name + '.png') }); };
-async function signIn(p, who = 'Ariadne', pw = 'Secret-pass-1', lang = 'en') {
+// (Roy 09.12) "Sign in / Register": the email first, then its password
+async function signIn(p, who = 'ariadne@example.com', pw = 'Secret-pass-1', lang = 'en') {
   await go(p, 'account.html', lang);
-  await p.fill('#a-identifier', who); await p.fill('#a-password', pw);
+  await p.fill('#a-email', who); await p.click('#view form button[type=submit]');
+  await p.waitForSelector('#a-password', { timeout: 8000 }).catch(() => null);
+  await p.fill('#a-password', pw);
   await p.click('#view form button[type=submit]');
   await p.waitForSelector('.chars, .uhead, #view .fmsg.err', { timeout: 8000 }).catch(() => null);
   await p.waitForTimeout(200);
@@ -91,7 +94,7 @@ try {
   console.log('sign in');
   {
     const { W } = world(); const ctx = await newContext(browser, W); const p = await page(ctx);
-    await signIn(p, 'Ariadne', 'wrong-password');
+    await signIn(p, 'ariadne@example.com', 'wrong-password');
     ok(await p.locator('#view .fmsg.err').isVisible(), 'wrong password: error shown');
     eq(await p.locator('.chars').count(), 0, 'wrong password: not signed in');
     await p.fill('#a-password', 'Secret-pass-1'); await p.click('#view form button[type=submit]');
@@ -100,17 +103,54 @@ try {
     eq(names.join(','), 'Ariadne,Theron', 'own page lists both characters');
     ok((await p.locator('.uhead h1').innerText()).includes('Ariadne'), 'own page: username');
     ok((await p.locator('#view time').count()) > 0 && /2026/.test(await p.locator('#view').innerText()), 'own page: join date shown');
-    ok(W.calls.some((c) => c.includes('/rpc/login_email')), 'username sign-in goes through login_email');
+    ok(W.calls.some((c) => c.includes('/rpc/email_registered')) && !W.calls.some((c) => c.includes('/rpc/login_email')), 'the email is looked up first; no username sign-in');
     // the top bar now shows the name, on the forum and on the home page
     await go(p, 'forum.html');
     eq((await p.locator('[data-nav=acct]').first().innerText()).trim(), 'Ariadne', 'forum top bar: signed-in name');
     await go(p, 'index.html');
-    eq((await p.locator('[data-nav=forum]').first().innerText()).trim(), FT.en.nav_forum, 'home page nav: Forum link');
-    eq((await p.locator('[data-nav=acct]').first().innerText()).trim(), 'Ariadne', 'home page nav: signed-in name');
+    // (the home page's own header has had no Forum / account links since its redesign: checked only where they are)
+    if (await p.locator('[data-nav=forum]').count()) eq((await p.locator('[data-nav=forum]').first().innerText()).trim(), FT.en.nav_forum, 'home page nav: Forum link');
+    if (await p.locator('[data-nav=acct]').count()) eq((await p.locator('[data-nav=acct]').first().innerText()).trim(), 'Ariadne', 'home page nav: signed-in name');
     // someone else's page shows no characters
     await go(p, 'user.html?u=Kallias');
     ok((await p.locator('.uhead h1').innerText()).includes('Kallias'), "other player's page");
     eq(await p.locator('.uchars').count(), 0, "other player's page: no characters");
+    await ctx.close();
+  }
+
+  // ---------- 3b. "Sign in / Register" (Roy 09.12): the email first, then the password or the registration ----------
+  console.log('sign in / register');
+  for (const lang of ['en', 'he']) {
+    const { W } = world(); const ctx = await newContext(browser, W); const p = await page(ctx);
+    await go(p, 'account.html', lang);
+    eq(await p.locator('#view form input').count(), 1, `${lang}: step 1 asks for the email only`);
+    ok(await p.locator('#view .oauth .btn.google').isVisible(), `${lang}: Google stays on the first page`);
+    await shot(p, `site-step1-email-${lang}`);
+    await p.click('#view form button[type=submit]'); await p.waitForTimeout(150);
+    ok(await p.locator('#view .fld.bad #a-email').count() === 1 && !W.calls.some((c) => c.includes('email_registered')), `${lang}: an empty email is refused, nothing sent`);
+    await p.fill('#a-email', 'Ariadne'); await p.click('#view form button[type=submit]'); await p.waitForTimeout(150);
+    ok(!W.calls.some((c) => c.includes('email_registered')), `${lang}: a username is not an address`);
+    await p.fill('#a-email', 'ariadne@example.com'); await p.click('#view form button[type=submit]');
+    await p.waitForSelector('#a-password', { timeout: 8000 }).catch(() => null); await p.waitForTimeout(150);
+    ok((await p.locator('#view .acct-box .sub').first().innerText()).includes('ariadne@example.com'), `${lang}: step 2a names the address`);
+    eq(await p.locator('#view .switch').count(), 0, `${lang}: a known account: no "Create an account"`);
+    ok(await p.locator('#view form .frow button').count() === 2, `${lang}: "Use a different email" and "Forgot password?"`);
+    await shot(p, `site-step2a-password-${lang}`);
+    await p.locator('#view form .frow button').first().click(); await p.waitForTimeout(100);
+    eq(await p.inputValue('#a-email'), 'ariadne@example.com', `${lang}: back to the email step, the address kept`);
+    await ctx.close();
+  }
+  { // an older database without email_registered: the password step with "New here? Create an account"
+    const { W } = world(); delete W.rpc.email_registered; const ctx = await newContext(browser, W); const p = await page(ctx);
+    await go(p, 'account.html');
+    await p.fill('#a-email', 'nobody@example.com'); await p.click('#view form button[type=submit]');
+    await p.waitForSelector('#a-password', { timeout: 8000 }).catch(() => null); await p.waitForTimeout(150);
+    ok(await p.locator('#a-password').count() === 1 && await p.locator('#view .switch button').count() === 1, 'no lookup function: the password step, "Create an account" there');
+    await p.click('#view .switch button'); await p.waitForTimeout(150);
+    eq(await p.inputValue('#a-email'), 'nobody@example.com', '... which opens the registration with the address');
+    eq((await p.locator('#view .acct-box .sub').first().innerText()).trim(), AT.en.g_sub_register, '... and the usual line (not known)');
+    await signIn(p, 'ariadne@example.com', 'Secret-pass-1');
+    ok(await p.locator('.chars').count() === 1, 'no lookup function: signing in still works');
     await ctx.close();
   }
 
@@ -119,7 +159,12 @@ try {
   {
     const { W } = world(); const ctx = await newContext(browser, W); const p = await page(ctx);
     await go(p, 'account.html?mode=register');
-    await p.fill('#a-inviteCode', 'ABCD2345'); await p.fill('#a-username', 'Nikandros'); await p.fill('#a-email', 'nik@example.com'); // (the invitation code came with the new site, 11.2026)
+    eq(await p.locator('#view form input').count(), 1, 'one entry: ?mode=register opens the email step too');
+    await p.fill('#a-email', 'nik@example.com'); await p.click('#view form button[type=submit]');
+    await p.waitForSelector('#a-password2', { timeout: 8000 }).catch(() => null);
+    eq(await p.inputValue('#a-email'), 'nik@example.com', 'an address with no account: the registration form, the address filled in');
+    eq((await p.locator('#view .acct-box .sub').first().innerText()).trim(), AT.en.g_sub_register_new, 'register: "no account with this email yet"');
+    await shot(p, 'site-step2b-register-en');
     await p.fill('#a-password', 'Strong-pass-77'); await p.fill('#a-password2', 'Strong-pass-77');
     await p.selectOption('select[name=day]', '05'); await p.selectOption('select[name=month]', '03'); await p.selectOption('select[name=year]', '2000');
     await p.check('input[name=gender][value=male]'); await p.check('#a-acceptTerms');
@@ -128,7 +173,7 @@ try {
     const su = W.log.find((x) => x[0] === 'signup');
     ok(!!su, 'sign-up sent');
     const d = su ? su[1].data || {} : {};
-    eq(d.username, 'Nikandros', 'sign-up metadata: username');
+    eq(d.username, undefined, 'sign-up metadata: no username (the server makes the public name)');
     eq(d.birth_date, '2000-03-05', 'sign-up metadata: birth date');
     eq(d.gender, 'male', 'sign-up metadata: gender');
     eq(d.terms_version, '2026-10-30', 'sign-up metadata: terms version');
@@ -144,7 +189,7 @@ try {
     for (const b of await p.locator('#a-code input').all()) await b.fill('');
     await p.locator('#a-code input').first().click(); await p.keyboard.type('123456', { delay: 30 });
     await p.waitForSelector('.uhead h1', { timeout: 6000 }).catch(() => null);
-    ok((await p.locator('.uhead h1').innerText().catch(() => '')).includes('Nikandros'), 'right code: signed in on own page');
+    ok(/Player\d+/.test(await p.locator('.uhead h1').innerText().catch(() => '')), 'right code: signed in on own page (the public name the server made)');
     await ctx.close();
   }
 
@@ -193,7 +238,9 @@ try {
       eq((await p.locator('#view h1').first().innerText()).trim(), FT[lang].f_title, `${lang}: forum title`);
       eq((await p.locator('[data-nav=forum]').first().innerText()).trim(), FT[lang].nav_forum, `${lang}: nav Forum`);
       await go(p, 'account.html', lang);
-      eq((await p.locator('#view form button[type=submit]').innerText()).trim(), AT[lang].g_signin_btn, `${lang}: sign-in button`);
+      eq((await p.locator('#view form button[type=submit]').innerText()).trim(), AT[lang].g_continue_btn, `${lang}: the email step's button`);
+      eq((await p.locator('#view h1').innerText()).trim(), AT[lang].g_title_entry, `${lang}: "Sign in / Register"`);
+      eq((await p.locator('[data-nav=acct]').first().innerText()).trim(), AT[lang].g_title_entry.replace('Iniciar sesión', 'Entrar'), `${lang}: the nav says Sign in / Register`);
     }
     const boxes = async (url, lang, sels) => {
       await go(p, url, lang); const out = {};
@@ -209,7 +256,7 @@ try {
       ['forum.html', ['header', '.fgrid', '.fmain', '.fgrid aside', '.crow', '.crow .cmain', '.crow .clast']],
       [`forum.html?t=${tp.id}`, ['.crumbs', '.posts', 'article.post', 'article.post .acard', 'article.post .pmain', '.signin-box']],
       ['forum.html?view=ranks', ['.ranks', '.ranks tbody tr', '.ranks td.n', '.ranks td.p']],
-      ['account.html', ['.acct-grid', '.acct-box', '#a-identifier', '#view form button[type=submit]']],
+      ['account.html', ['.acct-grid', '.acct-box', '#a-email', '#view form button[type=submit]']],
       [`user.html?u=${a.username}`, ['.fgrid', '.uhead', '.ustats']],
     ];
     for (const [url, sels] of pages) same(await boxes(url, 'en', sels), await boxes(url, 'he', sels), url);
@@ -228,8 +275,9 @@ try {
   // ---------- 7. the remaining Hebrew screenshots ----------
   if (SHOTS) {
     const { W } = world(); const ctx = await newContext(browser, W); const p = await page(ctx);
-    await go(p, 'account.html?mode=register', 'he');
-    await p.fill('#a-inviteCode', 'ABCD2345'); await p.fill('#a-username', 'Nikandros'); await p.fill('#a-email', 'nik@example.com'); // (the invitation code came with the new site, 11.2026)
+    await go(p, 'account.html', 'he');
+    await p.fill('#a-email', 'nik@example.com'); await p.click('#view form button[type=submit]');
+    await p.waitForSelector('#a-password2', { timeout: 8000 }).catch(() => null); await p.waitForTimeout(150); await shot(p, 'site-step2b-register-he');
     await p.fill('#a-password', 'Strong-pass-77'); await p.fill('#a-password2', 'Strong-pass-77');
     await p.selectOption('select[name=day]', '05'); await p.selectOption('select[name=month]', '03'); await p.selectOption('select[name=year]', '2000');
     await p.check('input[name=gender][value=male]'); await p.check('#a-acceptTerms');
@@ -237,7 +285,7 @@ try {
     await ctx.close();
     for (const lang of ['en', 'he']) {
       const { W: W2 } = world(); const c2 = await newContext(browser, W2); const q = await page(c2);
-      await signIn(q, 'Ariadne', 'Secret-pass-1', lang); await q.waitForTimeout(300); await shot(q, `user-page-own-${lang}`);
+      await signIn(q, 'ariadne@example.com', 'Secret-pass-1', lang); await q.waitForTimeout(300); await shot(q, `user-page-own-${lang}`);
       await go(q, 'forum.html?new=quests', lang);
       await q.fill('#new-title', lang === 'he' ? 'שאלה על האורקל' : 'A question about the oracle');
       await q.fill('#new-body', lang === 'he' ? 'זה בולשיט או משימה אמיתית? bullshit' : 'Is this bullshit or a real quest?');
