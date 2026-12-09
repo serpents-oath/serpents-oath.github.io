@@ -1,11 +1,15 @@
 // The Serpent's Oath site: the download and the updates board.
 // The site hands out the LAUNCHER only: the launcher installs the game, keeps it up to date and starts it, so a new
 // game release needs no change here (the launcher reads the release's signed game-manifest.json from GitHub).
-//   - LAUNCHER_URL / MAC_*: the launcher packages on the latest GitHub release ("latest" always serves the newest one).
+//   - LAUNCHER_URL / MAC_*: the launcher packages, each PINNED to a release tag that really carries the file (checked
+//     with the GitHub releases API), never releases/latest: a game release that carries only the game's content files
+//     (as v1.281126 and v1.061226 did) would make a "latest" link a GitHub 404. Pinning an older launcher is safe: from
+//     launcher 1.4.0 on it updates the game and itself from the newest signed release.
 //     Windows: the setup program SerpentsOath-Setup.exe (the portable SerpentsOath-Launcher.zip stays on the release
-//     but is not linked);
-//     change them only if the file names change. *_MB are the download sizes shown on the buttons.
-//   - set MAC_URL to '' to hide the Mac button (e.g. if a Mac build is not attached to the release).
+//     but is not linked). Move the tag forward when a release carries a newer launcher; keep the file names.
+//     *_MB are the download sizes shown on the buttons (the asset's bytes / 1048576, rounded).
+//   - set MAC_URL to '' to hide the Mac button (e.g. if no release carries a Mac build).
+//     Mac: the newest Mac packages are on v38 (launcher 1.7.0, which still accepts the current signed manifests).
 //   - SUPABASE_URL / ANON_KEY: the online beta's Supabase project and its public key, for the hall of fame on the home
 //     page (#heroes: the top 5 characters by level, from the read-only RPC leaderboard_top). While either is empty,
 //     or the call fails (e.g. the RPC isn't there yet), the section says the online beta opens soon.
@@ -14,10 +18,10 @@
 // Each entry: v (version, optional), date (YYYY-MM-DD), he/en/es: { title, items: [one plain line per change] }.
 // (es: the site's Spanish; the game and the launcher are Hebrew and English, and the launcher reads he/en only.)
 window.SITE = {
-  LAUNCHER_URL: 'https://github.com/serpents-oath/serpents-oath.github.io/releases/latest/download/SerpentsOath-Setup.exe',
-  LAUNCHER_MB: 164,
-  MAC_URL: 'https://github.com/serpents-oath/serpents-oath.github.io/releases/latest/download/SerpentsOath-Launcher-Mac.zip',
-  MAC_INTEL_URL: 'https://github.com/serpents-oath/serpents-oath.github.io/releases/latest/download/SerpentsOath-Launcher-Mac-Intel.zip',
+  LAUNCHER_URL: 'https://github.com/serpents-oath/serpents-oath.github.io/releases/download/v1.251126/SerpentsOath-Setup.exe',
+  LAUNCHER_MB: 166,
+  MAC_URL: 'https://github.com/serpents-oath/serpents-oath.github.io/releases/download/v38/SerpentsOath-Launcher-Mac.zip',
+  MAC_INTEL_URL: 'https://github.com/serpents-oath/serpents-oath.github.io/releases/download/v38/SerpentsOath-Launcher-Mac-Intel.zip',
   MAC_MB: 172,
   // the launcher's cinematic for the 'Watch the trailer' button, without its extension (assets/trailer.webm + .mp4);
   // '' plays the hero clip instead. Set it when the 1080p cinematic (cinematic-v4) is dropped into assets/.
