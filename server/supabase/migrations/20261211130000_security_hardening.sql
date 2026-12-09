@@ -426,7 +426,7 @@ grant execute on function public.rt_nudge(uuid) to authenticated;
 -- ---------------------------------------------------------------------------------------------------------------------
 do $$
 declare f record;
-  keep text[] := array['login_email', 'username_status', 'legal_info', 'submit_bug_report', 'leaderboard_top',
+  keep text[] := array['login_email', 'email_registered', 'username_status', 'legal_info', 'submit_bug_report', 'leaderboard_top',
                        'forum_home', 'forum_topics', 'forum_topic', 'forum_user', 'forum_ranks', 'forum_filter_words', 'forum_me'];
 begin
   for f in select p.oid::regprocedure as sig, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace

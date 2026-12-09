@@ -3,6 +3,21 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-12-09 — One "Sign in / Register": the email first; no username sign-in (Roy 09.12; branch `signin`, site branch `site-signin`)
+- **Asked (Roy 09.12):** "No need for both REGISTER and SIGN IN ... you just enter the email; if the system recognizes it, the password;
+  if not, our registration ... there is really no need for usernames, the email alone is enough."
+- **Done:** launcher (`lib/account.js` `lookup()`, `lib/auth.js` `emailRegistered`, `main.js` IPC `lookup`, `ui/account.js`, `ui/rules.js`
+  `signInProblems` email only, `ui/i18n.js` he/en/es): step 1 the email (+ Google), step 2a the password (forgot / remember me / the code
+  page for unconfirmed addresses as before), step 2b the registration form unchanged with the address filled in. `login_email` is no
+  longer called; the public name (profiles.username, "Change name") is unchanged. Server: `20270104100000_email_registered.sql`
+  (`public.email_registered(p_email) -> boolean`, anon, SECURITY DEFINER, rate limited per IP and globally via `private.rl_take`); added
+  to the anon keep list of `20261211130000_security_hardening.sql`; `setup.sql` regenerated. Not known (older DB, RATE_LIMITED, network):
+  the password step with "New here? Create an account". Website: the same flow in `account.js` / `account-i18n.js` / `account-rules.js`,
+  the nav says "Sign in / Register".
+- **Verification:** `tests/email_registered_sql.mjs`, `tests/security_sql.mjs`, `tests/auto_username_sql.mjs` (local Postgres); launcher
+  `account`, `signin-ui`, `name-ui`, `minsize` suites; site `tests/forum_browser.mjs`. Electron e2e not run (no Electron here); not run
+  against the live DB.
+
 ## 2026-12-07 — The skill emblems, v3: the sword only up / down / left / right, or no sword at all (Roy 07.12; branch `skillicons`; CAMPAIGN ONLY)
 - **Asked (Roy 07.12):** "All these unclear angles with the sword are just embarrassing. The sword has to be either pointing up, or down,
   or to one of the sides. And you can also give up the sword if there is enough content in the skill's icon."

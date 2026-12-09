@@ -2,7 +2,7 @@
 // The launcher's link to Supabase Auth and the account functions (main process only; the page never sees a token).
 // Plain HTTPS calls, as the game's js/online/client.js makes them:
 //   Auth  <url>/auth/v1/token?grant_type=password|refresh_token|pkce, /signup, /logout, /user, /recover, /verify, /resend, /authorize
-//   REST  <url>/rest/v1/rpc/<fn>  (login_email, username_status, account_status, complete_profile, redeem_invite, legal_info)
+//   REST  <url>/rest/v1/rpc/<fn>  (email_registered, username_status, account_status, complete_profile, redeem_invite, legal_info)
 // The key is the project's publishable key (public by design, sent as `apikey` only; a legacy anon JWT also as Bearer).
 const crypto = require('crypto');
 
@@ -100,7 +100,8 @@ function createAuth({ url, key, fetch, timeoutMs = 20000 }) {
     // the code from the "Confirm signup" mail ({{ .Token }} in the template): confirms the address and starts the session
     verifySignup: async (email, token) => toSession(await call('/auth/v1/verify', { body: { type: 'signup', email, token } })),
     authorizeUrl: (provider, redirectTo, challenge) => `${base}/auth/v1/authorize?${new URLSearchParams({ provider, redirect_to: redirectTo, code_challenge: challenge, code_challenge_method: 's256' })}`,
-    loginEmail: (username, password) => rpc('login_email', { p_username: username, p_password: password }),
+    // "Sign in / Register" (Roy 09.12): has this address an account? true / false (20270104100000_email_registered.sql)
+    emailRegistered: (email) => rpc('email_registered', { p_email: email }),
     usernameStatus: (username) => rpc('username_status', { p_username: username }),
     legalInfo: () => rpc('legal_info'),
     // the public name (Roy 20.11): the first change at once, then once in 90 days (returns account_status)

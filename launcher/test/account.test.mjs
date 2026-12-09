@@ -1,6 +1,6 @@
 // The launcher's account (app/lib/account.js + auth.js + vault.js + loopback.js + ui/rules.js) against a fake Supabase
 // (test/fake-auth.mjs, real HTTP): the form rules (username, email, password strength, the age gate of 13, the terms),
-// sign in by username or email, register, remember me (kept, restored, forgotten), log out, Google (no Facebook) through the
+// "Sign in / Register" (Roy 09.12: the email first, looked up; sign in by email only; a database without the lookup), register, remember me (kept, restored, forgotten), log out, Google (no Facebook) through the
 // loopback redirect with PKCE and the "finish your account" step, forgot password (code and link), the session handed to
 // the game (refresh, rotation, sign-out from the game), offline start, and the legal texts / Supabase settings in sync.
 //   node --test launcher/test/account.test.mjs
@@ -102,21 +102,23 @@ test('rules: the registration form needs everything, matching passwords, a gende
 });
 
 // ---------------------------------------------------------------------------------------------------- sign in, remember, log out
-test('sign in with a username or an email; a wrong password; remember me off keeps nothing on disk', async (t) => {
+test('sign in with the email (Roy 09.12: no username sign-in); a wrong password; remember me off keeps nothing on disk', async (t) => {
   const { fa, file, acct } = await setup(t);
   fa.addUser({ username: 'Ariadne', email: 'ari@example.com', password: 'Thread-0f-gold', birth_date: ADULT, gender: 'female', terms_version: LEGAL.version });
   await acct.start();
   assert.equal(acct.status, 'signed-out');
-  let r = await acct.signIn({ identifier: 'ariadne', password: 'nope-nope-1', remember: false });
+  let r = await acct.signIn({ email: 'ari@example.com', password: 'nope-nope-1', remember: false });
   assert.equal(r.ok, false); assert.equal(r.error, 'BAD_CREDENTIALS'); assert.equal(r.fields.password, 'BAD_CREDENTIALS');
-  r = await acct.signIn({ identifier: '', password: '' });
-  assert.deepEqual(r.fields, { identifier: 'EMPTY', password: 'EMPTY' });
-  r = await acct.signIn({ identifier: 'ariadne', password: 'Thread-0f-gold', remember: false });
-  assert.equal(r.ok, true); assert.equal(acct.status, 'signed-in'); assert.equal(acct.view().username, 'Ariadne');
+  r = await acct.signIn({ email: '', password: '' });
+  assert.deepEqual(r.fields, { email: 'EMPTY', password: 'EMPTY' });
+  r = await acct.signIn({ email: 'ariadne', password: 'Thread-0f-gold' });
+  assert.deepEqual(r.fields, { email: 'FORMAT' }, 'a username is not an address: refused on the field, nothing sent');
+  r = await acct.signIn({ email: 'ari@example.com', password: 'Thread-0f-gold', remember: false });
+  assert.equal(r.ok, true); assert.equal(acct.status, 'signed-in'); assert.equal(acct.view().username, 'Ariadne', 'the public name is shown as before');
   assert.ok(!fs.existsSync(file), 'nothing remembered');
-  assert.ok(fa.log.some((l) => l.path === '/rest/v1/rpc/login_email'), 'the username was turned into the address by the server');
+  assert.ok(!fa.log.some((l) => l.path === '/rest/v1/rpc/login_email'), 'no username lookup any more');
   await acct.signOut();
-  r = await acct.signIn({ identifier: 'ARI@example.com', password: 'Thread-0f-gold' });
+  r = await acct.signIn({ email: 'ARI@example.com', password: 'Thread-0f-gold' });
   assert.equal(r.ok, true, JSON.stringify(r));
   assert.ok(!JSON.stringify(acct.view()).includes(acct.session.access_token), 'the page never sees a token');
 });
@@ -125,7 +127,7 @@ test('remember me: the session survives a restart (skips the sign-in page); log 
   const { fa, file, mk, acct } = await setup(t);
   fa.addUser({ username: 'Theseus', email: 'theseus@example.com', password: 'Labyrinth-77', birth_date: ADULT, gender: 'male', terms_version: LEGAL.version });
   await acct.start();
-  assert.equal((await acct.signIn({ identifier: 'Theseus', password: 'Labyrinth-77', remember: true })).ok, true);
+  assert.equal((await acct.signIn({ email: 'theseus@example.com', password: 'Labyrinth-77', remember: true })).ok, true);
   assert.ok(fs.existsSync(file), 'kept on disk');
   const raw = fs.readFileSync(file, 'utf8');
   assert.ok(!raw.includes('Labyrinth-77'), 'never the password');
@@ -149,7 +151,7 @@ test('remember me: the session survives a restart (skips the sign-in page); log 
 test('remember me: a remembered session the server no longer knows -> the sign-in page, and the file is deleted', async (t) => {
   const { fa, file, mk, acct } = await setup(t);
   fa.addUser({ username: 'Icarus', email: 'icarus@example.com', password: 'Wax-wings-1', birth_date: ADULT, gender: 'male', terms_version: LEGAL.version });
-  await acct.signIn({ identifier: 'icarus', password: 'Wax-wings-1', remember: true });
+  await acct.signIn({ email: 'icarus@example.com', password: 'Wax-wings-1', remember: true });
   fa.refresh.clear();
   const again = mk(); await again.start();
   assert.equal(again.status, 'signed-out'); assert.equal(again.notice, 'SESSION_EXPIRED'); assert.ok(!fs.existsSync(file));
@@ -158,7 +160,7 @@ test('remember me: a remembered session the server no longer knows -> the sign-i
 test('remember me while offline: the launcher opens (status offline), keeps the file, and tries again later', async (t) => {
   const { fa, file, mk, acct } = await setup(t);
   fa.addUser({ username: 'Daedalus', email: 'dae@example.com', password: 'Maze-maker-2', birth_date: ADULT, gender: 'male', terms_version: LEGAL.version });
-  await acct.signIn({ identifier: 'daedalus', password: 'Maze-maker-2', remember: true });
+  await acct.signIn({ email: 'dae@example.com', password: 'Maze-maker-2', remember: true });
   fa.down = true;
   const off = mk(); await off.start();
   assert.equal(off.status, 'offline'); assert.equal(off.view().username, 'Daedalus'); assert.ok(fs.existsSync(file));
@@ -296,12 +298,11 @@ test('confirm: an expired code says so; back to sign in; signing in unconfirmed 
   assert.equal(late.error, 'CODE_EXPIRED'); assert.deepEqual(late.fields, { code: 'CODE_EXPIRED' });
   acct.backFromConfirm();
   assert.equal(acct.status, 'signed-out'); assert.equal(acct.view().confirm, null);
-  // a wrong password says nothing about the address; the right one (by username) leads to the code page and a new mail
-  const publicName = fa.byEmail('perseus@example.com').profile.username; // (the generated public name signs in too, as a username always did)
-  assert.equal((await acct.signIn({ identifier: publicName, password: 'Wrong-pass-11' })).error, 'BAD_CREDENTIALS');
+  // a wrong password says nothing about the address; the right one leads to the code page and a new mail
+  assert.equal((await acct.signIn({ email: 'perseus@example.com', password: 'Wrong-pass-11' })).error, 'BAD_CREDENTIALS');
   fa.otpTtl = 3600; acct.codeTtlMs = 3600000;
   const mails = fa.mail.length;
-  const r = await acct.signIn({ identifier: publicName, password: 'Gorgon-slayer9', remember: false });
+  const r = await acct.signIn({ email: 'perseus@example.com', password: 'Gorgon-slayer9', remember: false });
   assert.equal(r.ok, true); assert.equal(r.confirm, true); assert.equal(r.sent, true);
   assert.equal(acct.status, 'confirm'); assert.equal(acct.view().confirm.from, 'signin'); assert.equal(acct.view().confirm.email, 'perseus@example.com');
   assert.equal(fa.mail.length, mails + 1);
@@ -309,7 +310,7 @@ test('confirm: an expired code says so; back to sign in; signing in unconfirmed 
   assert.equal(acct.status, 'signed-in');
   // once confirmed, a plain sign-in
   await acct.signOut();
-  assert.equal((await acct.signIn({ identifier: 'perseus@example.com', password: 'Gorgon-slayer9' })).status, 'signed-in');
+  assert.equal((await acct.signIn({ email: 'perseus@example.com', password: 'Gorgon-slayer9' })).status, 'signed-in');
 });
 
 test('confirm: signing in unconfirmed right after registering (Supabase refuses a second mail so soon): the code page still, counting down', async (t) => {
@@ -317,7 +318,7 @@ test('confirm: signing in unconfirmed right after registering (Supabase refuses 
   await acct.start();
   await acct.register(regForm());
   acct.backFromConfirm();
-  const r = await acct.signIn({ identifier: 'perseus@example.com', password: 'Gorgon-slayer9' });
+  const r = await acct.signIn({ email: 'perseus@example.com', password: 'Gorgon-slayer9' });
   assert.equal(r.confirm, true); assert.equal(r.sent, true);
   assert.ok(acct.view().confirm.resendAt > Date.now() + 50000);
   assert.equal(fa.mail.filter((m) => m.kind === 'confirm').length, 1);
@@ -412,12 +413,12 @@ test('an old in-game account (no birth date / terms) and new terms: both are ask
   const { fa, acct } = await setup(t);
   fa.addUser({ username: 'Oldie', email: 'oldie@players.serpents-oath.invalid', password: 'old-pass-12' });
   await acct.start();
-  assert.equal((await acct.signIn({ identifier: 'oldie', password: 'old-pass-12' })).ok, true);
+  assert.equal((await acct.signIn({ email: 'oldie@players.serpents-oath.invalid', password: 'old-pass-12' })).ok, true);
   assert.equal(acct.status, 'incomplete');
   assert.equal((await acct.finish({ birthDate: ADULT, gender: 'male', acceptTerms: true })).ok, true);
   await acct.signOut();
   fa.addUser({ username: 'Stale', email: 'stale@example.com', password: 'stale-pass-1', birth_date: ADULT, gender: 'male', terms_version: '2020-01-01' });
-  await acct.signIn({ identifier: 'stale', password: 'stale-pass-1' });
+  await acct.signIn({ email: 'stale@example.com', password: 'stale-pass-1' });
   assert.equal(acct.status, 'incomplete'); assert.equal(acct.view().need.problem, 'TERMS_OUTDATED'); assert.equal(acct.view().need.birthDate, ADULT);
   // the stored birth date is sent as it is, whatever the form says
   assert.equal((await acct.finish({ birthDate: iso(1980, 1, 1), gender: 'male', acceptTerms: true })).ok, true);
@@ -440,7 +441,7 @@ test('forgot password: Supabase\'s reset mail; the code from it and a new passwo
   const r = await acct.resetPassword({ code: mail.code, password: 'Ithaca-home-2', password2: 'Ithaca-home-2' });
   assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(acct.status, 'signed-in');
   await acct.signOut();
-  assert.equal((await acct.signIn({ identifier: 'penelope', password: 'Ithaca-home-2' })).ok, true);
+  assert.equal((await acct.signIn({ email: 'pen@example.com', password: 'Ithaca-home-2' })).ok, true);
 });
 
 test('forgot password: the mail\'s link comes back to the launcher (no code to type)', async (t) => {
@@ -461,7 +462,7 @@ test('forgot password: the mail\'s link comes back to the launcher (no code to t
 test('the session for the game: refreshed when it is about to end; rotated tokens from the game kept; sign-out from the game', async (t) => {
   const { fa, file, mk, acct } = await setup(t, { fa: { accessTtl: 200 } }); // < 5 minutes: refreshed before the hand-over
   fa.addUser({ username: 'Atalanta', email: 'ata@example.com', password: 'Golden-apple1', birth_date: ADULT, gender: 'female', terms_version: LEGAL.version });
-  await acct.signIn({ identifier: 'atalanta', password: 'Golden-apple1', remember: true });
+  await acct.signIn({ email: 'ata@example.com', password: 'Golden-apple1', remember: true });
   const before = acct.session.refresh_token;
   const s = await acct.sessionForGame();
   assert.ok(s.access_token && s.refresh_token && s.user.id && s.user.username === 'Atalanta');
@@ -480,7 +481,7 @@ test('the session for the game: refreshed when it is about to end; rotated token
 test('the session for the game: a session that cannot be renewed -> none (the game shows its own sign-in), signed out', async (t) => {
   const { fa, acct } = await setup(t, { fa: { accessTtl: 100 } });
   fa.addUser({ username: 'Orpheus', email: 'orph@example.com', password: 'Lyre-strings4', birth_date: ADULT, gender: 'male', terms_version: LEGAL.version });
-  await acct.signIn({ identifier: 'orpheus', password: 'Lyre-strings4' });
+  await acct.signIn({ email: 'orph@example.com', password: 'Lyre-strings4' });
   fa.refresh.clear();
   assert.equal(await acct.sessionForGame(), null);
   assert.equal(acct.status, 'signed-out');
@@ -569,19 +570,20 @@ test('the public name: sign-up sends no username and gets Player####; the addres
   assert.equal(acct.view().email, 'perseus@example.com'); assert.equal(acct.view().nameChangeAt, null, 'never changed: it may be changed now');
   assert.equal(fa.log.filter((l) => l.path.endsWith('/username_status')).length, 0, 'no username to check');
   await acct.signOut();
-  assert.equal((await acct.signIn({ identifier: 'perseus@example.com', password: 'Gorgon-slayer9' })).ok, true, 'sign-in with the address');
+  assert.equal((await acct.signIn({ email: 'perseus@example.com', password: 'Gorgon-slayer9' })).ok, true, 'sign-in with the address');
   await acct.signOut();
-  assert.equal((await acct.signIn({ identifier: name, password: 'Gorgon-slayer9' })).ok, true, 'the public name still signs in, as a username did');
+  const n = await acct.signIn({ email: name, password: 'Gorgon-slayer9' });
+  assert.equal(n.ok, false, 'Roy 09.12: the public name no longer signs in (email only)'); assert.deepEqual(n.fields, { email: 'FORMAT' });
   // two accounts never share a generated name
   for (let i = 0; i < 40; i++) fa.addUser({ username: fa.newName(), email: `p${i}@example.com`, password: 'x' });
   assert.equal(new Set([...fa.users.values()].map((u) => u.profile.username_norm)).size, fa.users.size);
 });
 
-test('the public name: an existing account keeps its name and signs in with it', async (t) => {
+test('the public name: an existing account keeps its name (shown after signing in with the address)', async (t) => {
   const { fa, acct } = await setup(t);
   fa.addUser({ username: 'Atalanta', email: 'ata@example.com', password: 'Golden-apple1', birth_date: ADULT, gender: 'female', terms_version: LEGAL.version });
   await acct.start();
-  assert.equal((await acct.signIn({ identifier: 'atalanta', password: 'Golden-apple1' })).ok, true);
+  assert.equal((await acct.signIn({ email: 'ata@example.com', password: 'Golden-apple1' })).ok, true);
   assert.equal(acct.view().username, 'Atalanta'); assert.equal(acct.view().nameChangeAt, null);
 });
 
@@ -623,12 +625,75 @@ test('change name: the first change at once; a second inside 90 days refused wit
   fa.clockSkew = 90 * 86400e3 + 60000;
   r = await acct.changeName({ username: 'Perseus_8' });
   assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(acct.view().username, 'Perseus_8');
-  // the old name is free for someone else; the new one signs in; the remembered account shows the new name
+  // the old name is free for someone else; the remembered account shows the new name; the address signs in
   assert.equal(fa.byName('perseus_7'), null);
   assert.ok(fs.existsSync(file));
   const again = mk(); await again.start();
   assert.equal(again.status, 'signed-in'); assert.equal(again.view().username, 'Perseus_8');
   await again.signOut();
-  assert.equal((await again.signIn({ identifier: 'perseus_8', password: 'Gorgon-slayer9' })).ok, true);
-  assert.equal((await again.signIn({ identifier: 'perseus@example.com', password: 'Gorgon-slayer9' })).ok, true);
+  assert.equal((await again.signIn({ email: 'perseus@example.com', password: 'Gorgon-slayer9' })).ok, true);
+});
+
+// ---------------------------------------------------------------------------------------------------- "Sign in / Register" (Roy 09.12)
+test('Sign in / Register: the email first; an account -> the password; none -> the registration with the address; checked first', async (t) => {
+  const { fa, acct } = await setup(t, { fa: { confirmEmail: true } });
+  fa.addUser({ username: 'Ariadne', email: 'ari@example.com', password: 'Thread-0f-gold', birth_date: ADULT, gender: 'female', terms_version: LEGAL.version });
+  const g = fa.addUser({ email: 'g.player@gmail.com', provider: 'google' });
+  await acct.start();
+  const looks = () => fa.log.filter((l) => l.path === '/rest/v1/rpc/email_registered');
+  for (const [email, why] of [['', 'EMPTY'], ['ariadne', 'FORMAT'], ['a@b', 'FORMAT'], ['has space@x.com', 'FORMAT']]) {
+    const r = await acct.lookup({ email });
+    assert.equal(r.ok, false); assert.equal(r.error, 'FORM'); assert.deepEqual(r.fields, { email: why }, email);
+  }
+  assert.equal(looks().length, 0, 'nothing sent while the address is wrong');
+  let r = await acct.lookup({ email: '  ARI@example.com ' });
+  assert.deepEqual(r, { ok: true, email: 'ARI@example.com', registered: true });
+  assert.equal(looks().pop().body.p_email, 'ARI@example.com');
+  assert.equal((await acct.lookup({ email: g.email })).registered, true, 'a Google account\'s address is registered too');
+  r = await acct.lookup({ email: 'newcomer@example.com' });
+  assert.deepEqual(r, { ok: true, email: 'newcomer@example.com', registered: false });
+  assert.equal(acct.status, 'signed-out', 'a lookup changes nothing');
+  assert.equal(acct.view().busy, null);
+  // the registration with that address: as before (here the project confirms addresses: the code page)
+  r = await acct.register(regForm({ email: 'newcomer@example.com', username: undefined }));
+  assert.equal(r.confirm, true); assert.equal(acct.view().confirm.email, 'newcomer@example.com');
+  acct.backFromConfirm();
+  // now the address has an account (not confirmed yet): the password step, and signing in leads to the code page
+  assert.equal((await acct.lookup({ email: 'newcomer@example.com' })).registered, true);
+  r = await acct.signIn({ email: 'newcomer@example.com', password: 'Gorgon-slayer9' });
+  assert.equal(r.confirm, true); assert.equal(acct.status, 'confirm');
+  acct.backFromConfirm();
+  r = await acct.signIn({ email: 'ari@example.com', password: 'Thread-0f-gold' });
+  assert.equal(r.ok, true); assert.equal(acct.view().username, 'Ariadne');
+});
+
+test('Sign in / Register: a database without email_registered, its rate limit, or no network -> not known (null), never blocked', async (t) => {
+  const { fa, acct } = await setup(t);
+  fa.addUser({ username: 'Ariadne', email: 'ari@example.com', password: 'Thread-0f-gold', birth_date: ADULT, gender: 'female', terms_version: LEGAL.version });
+  await acct.start();
+  fa.emailLookup = 'absent';
+  let r = await acct.lookup({ email: 'ari@example.com' });
+  assert.deepEqual(r, { ok: true, email: 'ari@example.com', registered: null }, 'an older database: not known');
+  assert.equal(acct.view().busy, null); assert.equal(acct.view().notice, null);
+  // the password step works as ever
+  assert.equal((await acct.signIn({ email: 'ari@example.com', password: 'Thread-0f-gold' })).ok, true);
+  await acct.signOut();
+  // and "New here? Create an account" still makes an account
+  assert.equal((await acct.lookup({ email: 'perseus@example.com' })).registered, null);
+  assert.equal((await acct.register(regForm())).ok, true);
+  await acct.signOut();
+  fa.emailLookup = 'limited';
+  assert.deepEqual(await acct.lookup({ email: 'ari@example.com' }), { ok: true, email: 'ari@example.com', registered: null }, 'RATE_LIMITED: not known');
+  fa.emailLookup = 'ok'; fa.down = true;
+  assert.deepEqual(await acct.lookup({ email: 'ari@example.com' }), { ok: true, email: 'ari@example.com', registered: null }, 'no network: not known (the sign-in itself then says so)');
+  assert.equal((await acct.signIn({ email: 'ari@example.com', password: 'Thread-0f-gold' })).error, 'NETWORK');
+  fa.down = false;
+});
+
+test('IPC: "lookup" is one of the account actions main.js passes on, with the email field', () => {
+  const main = fs.readFileSync(path.join(APP, 'main.js'), 'utf8');
+  assert.match(main, /case 'lookup': return account\.lookup\(f\);/);
+  assert.deepEqual(cleanForm({ email: 'a@b.co', identifier: 'old' }), { email: 'a@b.co' }, 'the old identifier field is gone');
+  const page = fs.readFileSync(path.join(APP, 'ui', 'account.js'), 'utf8');
+  assert.match(page, /signin: 'lookup', password: 'signin'/, 'the email step looks up, the password step signs in');
 });

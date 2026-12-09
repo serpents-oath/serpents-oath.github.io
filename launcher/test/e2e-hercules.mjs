@@ -112,8 +112,10 @@ try {
   // ======================================================== 1. install: the game, then HERCULES (its own phase, real progress)
   step('1. install');
   ({ app, page } = await launch());
-  await page.waitForSelector('#g-form input[name=identifier]', { state: 'visible' });
-  await page.fill('#g-form input[name=identifier]', 'Selene'); await page.fill('#g-form input[name=password]', 'selene-pass-7');
+  await page.waitForSelector('#g-form input[name=email]', { state: 'visible' });
+  await page.fill('#g-form input[name=email]', 'selene@example.com'); await page.click('#g-form .g-go'); // (Roy 09.12: the email first)
+  await page.waitForSelector('#g-form input[name=password]', { state: 'visible' });
+  await page.fill('#g-form input[name=password]', 'selene-pass-7');
   await page.click('#g-form .g-go');
   await waitFor(async () => (await page.evaluate(() => document.querySelector('#gate').hidden && document.querySelector('#primary').dataset.kind)) === 'install', { what: 'signed in, DOWNLOAD' });
   let m = await M(app);

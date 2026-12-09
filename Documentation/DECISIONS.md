@@ -5,6 +5,7 @@ Source in brackets; "inferred" = reasoning reconstructed from code, not stated.
 
 | Date | Decision | Why / source |
 |---|---|---|
+| 2026-12-09 | One "Sign in / Register" (email first, then password or registration); no username sign-in (email only); the public name stays | Roy 09.12 [`launcher/app/lib/account.js` lookup, site `account.js`, `20270104100000_email_registered.sql`] |
 | 2026-11-04 | Studio docs live in `Documentation/`; older docs (`ENGINE.md`, `DESIGN.md`, `PROGRESSION.md`, `docs/`) stay and are linked, not copied | Client charter §8.1/§3.1: one source of truth, small `CLAUDE.md` |
 | 2026-11-02 | Facebook sign-in removed; Google + email only | Launcher v5 [`launcher/app/lib/account.js`, site v36 notes] |
 | 2026-10 | ADMIN/GM roles only in the DB (`staff_role`, per character); game asks the server | [`js/online/staffrole.js`, `20261114120000_staff.sql`] |

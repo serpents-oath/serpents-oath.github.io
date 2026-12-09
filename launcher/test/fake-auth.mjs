@@ -199,6 +199,14 @@ export class FakeAuth {
     // (legalInvite: undefined = a server before 20261230100000_invite_optional.sql, which does not say; else what it says)
     if (fn === 'legal_info') return send(200, { terms_version: this.termsVersion, min_age: 13, ...(this.legalInvite === undefined ? {} : { invite_required: this.legalInvite }) });
     if (fn === 'username_status') { const pr = R.usernameProblem(j.p_username); return send(200, pr ? 'INVALID:' + pr : this.byName(j.p_username) ? 'TAKEN' : 'AVAILABLE'); }
+    // 20270104100000_email_registered.sql (Roy 09.12: the email first). emailLookup: 'ok' (the default), 'absent' (an older
+    // database: PostgREST's 404 PGRST202) or 'limited' (its rate limit: P0001 RATE_LIMITED)
+    if (fn === 'email_registered') {
+      if (this.emailLookup === 'absent') return send(404, { code: 'PGRST202', message: 'Could not find the function public.email_registered(p_email) in the schema cache' });
+      if (this.emailLookup === 'limited') return p0001('RATE_LIMITED');
+      const e = String(j.p_email ?? '').trim();
+      return send(200, !!e && e.includes('@') && !!this.byEmail(e));
+    }
     if (fn === 'login_email') { const usr = this.byName(j.p_username); return send(200, usr && usr.password && usr.password === j.p_password ? usr.email : null); }
     if (fn === 'account_status') { const w = this.who(req); return w ? send(200, this.status(w)) : send(401, { code: 'PGRST301', message: 'JWT expired' }); }
     if (fn === 'redeem_invite') {
