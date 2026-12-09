@@ -58,6 +58,8 @@ export function makeWorld() {
   W.rpc = {
     legal_info: () => ({ terms_version: '2026-10-30', min_age: 13 }),
     username_status: (a) => (/^[A-Za-zא-ת][A-Za-z0-9_א-ת]{2,15}$/.test(a.p_username) ? (W.users.some((u) => u.username.toLowerCase() === a.p_username.toLowerCase()) ? 'TAKEN' : 'AVAILABLE') : 'INVALID:CHARS'),
+    // 20270104100000_email_registered.sql (Roy 09.12: the email first); a test deletes it for an older database (404 PGRST202)
+    email_registered: (a) => W.users.some((x) => x.email.toLowerCase() === String(a.p_email || '').trim().toLowerCase()),
     login_email: (a) => { const u = W.users.find((x) => x.username.toLowerCase() === String(a.p_username).toLowerCase()); return u && u.password === a.p_password ? u.email : null; },
     account_status: (a, u) => (u.has_profile ? { has_profile: true, username: u.username, ready: u.ready, problem: u.ready ? null : 'BIRTH_DATE_INVALID', birth_date: u.ready ? '2000-01-01' : null, gender: u.ready ? 'other' : null, terms_current: '2026-10-30', min_age: 13 }
       : { has_profile: false, ready: false, problem: 'NO_PROFILE', terms_current: '2026-10-30', min_age: 13 }),
@@ -167,7 +169,7 @@ export async function install(context, W) {
       const d = body.data || {};
       if (W.users.some((u) => u.email === body.email)) { const u = W.users.find((x) => x.email === body.email); return send(200, { ...userJson(u), identities: [] }); }
       if (W.users.some((u) => u.username.toLowerCase() === String(d.username).toLowerCase())) return send(500, { code: 500, error_code: 'unexpected_failure', msg: 'Database error saving new user' });
-      const u = W.addUser({ username: d.username, email: body.email, password: body.password, confirmed: false, created_at: new Date().toISOString() });
+      const u = W.addUser({ username: d.username || 'Player' + (4000 + W.seq), email: body.email, password: body.password, confirmed: false, created_at: new Date().toISOString() });
       u.meta = d; W.codes[u.email] = '123456'; W.log.push(['signup', body]);
       return send(200, userJson(u));
     }

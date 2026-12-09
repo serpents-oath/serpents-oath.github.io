@@ -127,12 +127,10 @@
     if (f.acceptTerms !== true) out.acceptTerms = 'REQUIRED';
     return out;
   }
+  // (Roy 09.12: one "Sign in / Register": the email only; signing in with a username is gone)
   function signInProblems(f) {
     const out = {};
-    const id = String(f.identifier || '').trim();
-    if (!id) out.identifier = 'EMPTY';
-    else if (looksLikeEmail(id)) { const e = emailProblem(id); if (e) out.identifier = e; }
-    else { const u = usernameProblem(id); if (u) out.identifier = 'USER_' + u; }
+    const e = emailProblem(f.email); if (e) out.email = e;
     if (!f.password) out.password = 'EMPTY';
     return out;
   }

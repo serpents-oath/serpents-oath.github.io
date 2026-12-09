@@ -1,8 +1,11 @@
 // The account on the website (account.html), the same account as the launcher and the game (Roy 31.10: "Make the site
 // have Sign in and Register, so it can be done from the website too"). The same steps as the launcher
 // (game repo launcher/app/lib/account.js), through supabase-js:
-//   * sign in with a username or an email and the password (a username: public.login_email() hands back the address
-//     only with the right password); an address never confirmed goes to the code step with a fresh code;
+//   * one "Sign in / Register" (Roy 09.12): the email first; public.email_registered() says whether it has an account: then
+//     its password (email only, no username sign-in), else the registration form with the address filled in. When the
+//     answer is not known (an older database without the function, its rate limit, the network) the password step shows,
+//     with "New here? Create an account", so signing in is never blocked. An address never confirmed goes to the code
+//     step with a fresh code;
 //   * register: invitation code (8 letters and digits, sent as the sign-up's invite_code; BETA), username, email, password (8+), date of birth, gender, the terms (the launcher's own form and rules,
 //     account-rules.js); the sign-up trigger makes the same profile the game reads. "Confirm email" is on: Supabase mails
 //     a 6-digit code ({{ .Token }}), typed here (verifyOtp type 'signup');
@@ -10,7 +13,7 @@
 //   * Google / Facebook (OAuth, back to this page); a first OAuth sign-in or an older account finishes here
 //     (redeem_invite when account_status.needs_invite, then complete_profile: username, birth date, gender, the terms), as in the launcher;
 //   * signed in: your own page (profile.js) with your characters, and Sign out.
-// ?next=<forum.html?...> comes back to that page after signing in; ?mode=register opens the registration.
+// ?next=<forum.html?...> comes back to that page after signing in; ?mode=register opens the email step too (one entry).
 (() => {
   const F = window.SoF, R = window.SO_RULES, el = F.el, t = F.t;
   const Q = new URLSearchParams(location.search);
@@ -18,7 +21,7 @@
   const wantsDownload = Q.get('next') === 'download';
   const next = wantsDownload ? 'index.html?download=1' : F.safeNext(Q.get('next'));
   const S = { view: 'loading', notice: null, noticeOk: false, busy: false, legal: { terms_version: '2026-10-30', min_age: 13 }, providers: null,
-    email: '', confirmFrom: 'register', sentAt: 0, resendAt: 0, status: null, user: null, me: null, chars: null, charsErr: null, recoveryLink: false };
+    known: null, email: '', confirmFrom: 'register', sentAt: 0, resendAt: 0, status: null, user: null, me: null, chars: null, charsErr: null, recoveryLink: false };
   const draft = {}; // what is typed, kept across views and language switches
   const FIELD = { USERNAME_TAKEN: 'username', USERNAME_INVALID: 'username', EMAIL_TAKEN: 'email', EMAIL_INVALID: 'email', TOO_YOUNG: 'birthDate',
     BIRTH_DATE_INVALID: 'birthDate', BIRTH_DATE_LOCKED: 'birthDate', GENDER_INVALID: 'gender', TERMS_REQUIRED: 'acceptTerms', TERMS_OUTDATED: 'acceptTerms',
@@ -175,14 +178,25 @@
     return p;
   }
 
+  // (Roy 09.12) one "Sign in / Register": the email only; CONTINUE asks the server whether it has an account
   function vSignin() {
+    const f = form(lookup);
+    f.append(fld('email', 'g_email', inp('email', 'email', 'email')), noticeEl(), submit('g_continue_btn'), el('p', 'or', t('g_or')), oauthButtons());
+    return shell('g_title_entry', t('g_sub_entry'), f);
+  }
+  // its password (S.known: true = the address has an account; null = not known, so "New here?" stays one click away)
+  function vPassword() {
     const f = form(signIn);
-    const id = inp('identifier', 'text', 'username'), pw = inp('password', 'password', 'current-password');
-    f.append(fld('identifier', 'g_identifier', id), fld('password', 'g_password', pw));
-    const row = el('div', 'frow'); row.append(el('span', 'grow'), textBtn('g_forgot_link', () => go('forgot'))); f.append(row);
+    const pw = inp('password', 'password', 'current-password');
+    // (for the browser's password manager: the account this password belongs to)
+    const user = el('input'); user.type = 'email'; user.name = 'username'; user.autocomplete = 'username'; user.value = draft.email || ''; user.hidden = true; user.tabIndex = -1; user.setAttribute('aria-hidden', 'true');
+    f.append(fld('password', 'g_password', pw), user);
+    const row = el('div', 'frow'); row.append(textBtn('g_change_email', () => go('signin')), el('span', 'grow'), textBtn('g_forgot_link', () => go('forgot'))); f.append(row);
     f.append(noticeEl(), submit('g_signin_btn'), el('p', 'or', t('g_or')), oauthButtons());
-    const sw = el('p', 'switch'); sw.append(t('g_new_here') + ' ', textBtn('g_register_link', () => go('register'))); f.append(sw);
-    return shell('g_title_signin', t('g_sub_signin'), f);
+    if (S.known !== true) { const sw = el('p', 'switch'); sw.append(t('g_new_here') + ' ', textBtn('g_register_link', () => go('register'))); f.append(sw); }
+    const sub = el('p', 'sub'); sub.append(F.tn('g_sub_password', { email: el('b', 'ltrnum', draft.email || '') }));
+    const g = shell('g_title_signin', null, f); g.querySelector('h1').after(sub);
+    return g;
   }
   function vRegister() {
     const f = form(register);
@@ -193,7 +207,7 @@
     const gd = el('div', 'fld' + (errs.gender ? ' bad' : '')); gd.append(el('span', 'lbl', t('g_gender')), genderPicker(), el('div', 'ferrm', errs.gender ? feText(errs.gender) : '')); f.append(gd);
     f.append(acceptBox(), el('p', 'hint', t('g_parent')), noticeEl(), submit('g_register_btn'), el('p', 'or', t('g_or')), oauthButtons());
     const sw = el('p', 'switch'); sw.append(t('g_have_account') + ' ', textBtn('g_signin_link', () => go('signin'))); f.append(sw);
-    return shell('g_title_register', t('g_sub_register'), f);
+    return shell('g_title_register', t(S.known === false ? 'g_sub_register_new' : 'g_sub_register'), f);
   }
   function vConfirm() {
     const f = form(verify);
@@ -210,7 +224,7 @@
       if (wait) setTimeout(tick, 1000);
     };
     tick();
-    row.append(rs, el('span', 'grow'), textBtn('g_back', () => { draft.identifier = S.email; go('signin'); }));
+    row.append(rs, el('span', 'grow'), textBtn('g_back', () => { draft.email = S.email; go('password', { known: true }); }));
     f.append(row);
     const em = el('b', 'ltrnum', S.email);
     const sub = el('p', 'sub'); sub.append(F.tn(S.confirmFrom === 'signin' ? 'g_confirm_sub_signin' : 'g_confirm_sub', { email: em }));
@@ -264,25 +278,34 @@
     const v = document.getElementById('view'); v.textContent = '';
     v.setAttribute('aria-busy', String(S.busy || S.view === 'loading'));
     if (S.view === 'loading') { v.append(el('p', 'loading', t('g_checking'))); return; }
-    const titles = { signin: 'g_title_signin', register: 'g_title_register', confirm: 'g_confirm_title', forgot: 'g_forgot_title', reset: 'g_reset_title', finish: 'g_finish_title', me: 'my_account', fatal: 'my_account' };
+    const titles = { signin: 'g_title_entry', password: 'g_title_signin', register: 'g_title_register', confirm: 'g_confirm_title', forgot: 'g_forgot_title', reset: 'g_reset_title', finish: 'g_finish_title', me: 'my_account', fatal: 'my_account' };
     document.title = `${t(titles[S.view] || 'my_account')} · The Serpent's Oath`;
     if (S.view === 'fatal') { v.append(F.errorBox(S.notice)); return; }
-    const view = { signin: vSignin, register: vRegister, confirm: vConfirm, forgot: vForgot, reset: vReset, finish: vFinish, me: vMe }[S.view]();
+    const view = { signin: vSignin, password: vPassword, register: vRegister, confirm: vConfirm, forgot: vForgot, reset: vReset, finish: vFinish, me: vMe }[S.view]();
     v.append(view);
     if (S.busy) v.querySelectorAll('button, input, select').forEach((x) => { x.disabled = true; });
   }
 
   // ---------- the actions ----------
+  // the email step: has this address an account? (public.email_registered: true / false; anything else: not known)
+  async function lookup() {
+    const e = R.emailProblem(draft.email);
+    if (e) { errs = { email: e }; S.notice = 'FORM'; render(); focusFirst(); return; }
+    await run(async () => {
+      const email = String(draft.email).trim(); draft.email = email;
+      let known = null;
+      try { const r = await F.rpc('email_registered', { p_email: email }); if (r === true || r === false) known = r; }
+      catch (er) { /* an older database without it, its rate limit, the network: not known (the password step, with "New here?") */ }
+      S.busy = false;
+      go(known === false ? 'register' : 'password', { known });
+    });
+  }
   async function signIn() {
-    errs = R.signInProblems({ identifier: draft.identifier, password: val('password') });
+    errs = R.signInProblems({ email: draft.email, password: val('password') });
     if (Object.keys(errs).length) { S.notice = 'FORM'; render(); focusFirst(); return; }
     const pw = val('password');
     await run(async () => {
-      let email = String(draft.identifier).trim();
-      if (!R.looksLikeEmail(email)) {
-        email = await F.rpc('login_email', { p_username: nfkc(email), p_password: pw });
-        if (!email) throw Object.assign(new Error(''), { soCode: 'BAD_CREDENTIALS' });
-      }
+      const email = String(draft.email).trim();
       const { data, error } = await sb().auth.signInWithPassword({ email, password: pw });
       if (error) {
         if (F.code(error) === 'EMAIL_NOT_CONFIRMED') { await toConfirm(email, 'signin'); return; }
@@ -432,7 +455,7 @@
     if (S.view === 'reset') return; // (a password-reset link: choose the new password first)
     if (session) { try { await adopt(session); } catch (e) { S.view = 'signin'; fail(e); } return; }
     window.SoNav?.set(null);
-    go(Q.get('mode') === 'register' ? 'register' : 'signin');
+    go('signin');
     if (oerr) { S.notice = /expired|flow_state/i.test(oerr) ? 'OAUTH_EXPIRED' : 'OAUTH_DENIED'; render(); }
   }
   F.boot(render);
