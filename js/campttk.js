@@ -110,12 +110,17 @@ export const BOSS_K = { // (x its HP as the game makes it; tests/camp_ttk2.mjs p
   // Roy 06.12 (CAMPAIGN ONLY): skills 30% cheaper and faster (2eb588e4) shortened every boss fight by ~30%; HP raised to the old lengths (the test's
   // kFor); was kampe 5.62, isleEcho 7.08, c5 6.41, c6 5.82, c7 6.19, c8 5.95, c9 7.1, c10 7.04, c11 6.96, c12 6.67, c13 6.73, c14 6.12,
   // c15 11.45, c16 9.63, c17 11.12, c18 9.16, c19 9.18, c20 14.51
-  kampe: 7.89, isleEcho: 10.71,
-  c5_hound: 9.74, c6_warden: 9.06, c7_oracle: 9.87, c8_asterion: 9.34, c9_charon: 11.22, c10_cerberus: 11.14, c11_erinyes: 10.9, c12_hades: 10.78,
-  c13_deucalion: 10.84, c14_sentinel: 9.53, c15_hermes: 17.66, c16_colossus: 14.31, c17_hera: 16.55, c18_ares: 13.45, c19_eagle: 13.3, c20_zeus: 21.08,
+  // Roy 10.12 (CAMPAIGN ONLY): every fight shorter: the first boss (Kampe) 3 minutes, rising evenly to 5 for the last judge (was 5 .. 20);
+  // was kampe 7.89, isleEcho 10.71, c5 9.74, c6 9.06, c7 9.87, c8 9.34, c9 11.22, c10 11.14, c11 10.9, c12 10.78, c13 10.84, c14 9.53,
+  // c15 17.66, c16 14.31, c17 16.55, c18 13.45, c19 13.3, c20 21.08
+  kampe: 4.74, isleEcho: 6.48,
+  c5_hound: 5.6, c6_warden: 5.15, c7_oracle: 5.62, c8_asterion: 5.28, c9_charon: 6.32, c10_cerberus: 6.05, c11_erinyes: 5.71, c12_hades: 5.82,
+  c13_deucalion: 5.71, c14_sentinel: 5.02, c15_hermes: 9.2, c16_colossus: 7.44, c17_hera: 8.65, c18_ares: 6.92, c19_eagle: 6.95, c20_zeus: 5.36,
 };
 // the HP factor of a monster as it spawns (entities.js): type, its level, whether it is a boss of any kind
-export const hpK = (type, L, bossy) => (bossy ? (BOSS_K[type] ? BOSS_K[type] * (TIER_BOSS[G?.camp?.id] ?? 1) : 1) : regK(L));
+// Roy 10.12: every monster 25% weaker: its hit points (a chapter boss's length is set by BOSS_K alone) and the blows it deals (entities.js g.campDmg)
+export const WEAKEN = .75;
+export const hpK = (type, L, bossy) => (bossy ? (BOSS_K[type] ? BOSS_K[type] * (TIER_BOSS[G?.camp?.id] ?? 1) : WEAKEN) : regK(L) * WEAKEN);
 
 // the chapters' floor (chapters 5-20: campaign/chapter.js C.lv, monsterdb.js baseLevelAt past chapter 4): her power there
 // (Roy 04.12 had 10 + one level every three chapters, under a level she earned; Roy 05.12: the chapter's power, 11 .. 26)
@@ -150,7 +155,7 @@ export function syncPower(g = G) {
 export function installCampTtk(g) {
   if (isOnline()) return;
   G = g;
-  g.campHp = hpK;
+  g.campHp = hpK; g.campDmg = WEAKEN;
   g.noLevels = true; g.syncPower = syncPower;
   setReqWord(reqText, reqChip);
   setStoryFloor(storyFloor, storyCap);
