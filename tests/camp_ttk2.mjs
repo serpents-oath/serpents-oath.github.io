@@ -105,7 +105,7 @@ const R = await page.evaluate(async () => {
       .map((s) => ({ id: s.id, ult: !!s.ult, cost: Math.max(1, CS.costOf(s)), cd: Math.max(.5, s.cd || 1), per: s.cat.budget * RP.skillBase(W) * H.stats.power * s.cat.k * SR.dmgMulOf(s) * (s.ult ? .8 : 1) * (1 + S.critCh * (S.critX - 1)) * edge }));
     sk.sort((a, b) => b.per / b.cost - a.per / a.cost);
     const fight = (ctx) => {
-      const o = ctx ? ctx.out : 1, bHp = hp * (ctx ? ctx.hpK : 1) * (TT?.BOSS_K?.[B.type] ? (TT.TIER_BOSS?.[ctx?.id] ?? (ctx?.id === 'titan' ? TT.TITAN_BOSS ?? 1 : 1)) : 1), /* (measured on HERO: the tier's campaign boss factor, campttk.js hpK) */ bIn = (ctx ? ctx.inK.boss : 1) * (TT?.bossBlowK?.(B.ch) ?? 1), rate = ctx ? ctx.rate : 1;
+      const o = ctx ? ctx.out : 1, bHp = hp * (ctx ? ctx.hpK : 1) * (TT?.BOSS_K?.[B.type] ? (TT.TIER_BOSS?.[ctx?.id] ?? (ctx?.id === 'titan' ? TT.TITAN_BOSS ?? 1 : 1)) : 1), /* (measured on HERO: the tier's campaign boss factor, campttk.js hpK) */ bIn = ctx ? ctx.inK.boss : 1, rate = ctx ? ctx.rate : 1;
       const basic = S.dps * edge * o * UPTIME, blowsPerS = S.hits * UPTIME;
       const income = CS.staFightRate(B.L) + blowsPerS * CS.STA_HIT - ROLL / ROLL_EVERY; // stamina a second for skills
       // time T: solve bHp = T * (basic + skill(T)), skill(T) from pool + income*T spent greedily under the cooldowns
@@ -116,11 +116,11 @@ const R = await page.evaluate(async () => {
       // her calm regen (entities.js: .54% of her health a second once 6 s pass without a blow landing) between the landed blows
       const gap = B.every / (LAND * rate), regen = Math.max(0, gap - 6) * .0054 * H.maxHp * (T / gap), need = Math.max(0, taken - regen - H.maxHp * .5) / heal;
       // the factor on today's HP for the target length (campttk.js BOSS_K): HP(T) = T x basic + skills(T)
-      const want = 60 * (B.ch === 20 ? 15 : 3 + 2 * (Math.max(3, B.ch) - 3) / 16), kNow = TT?.BOSS_K?.[B.type] ?? 1;
+      const want = 60 * (B.ch === 20 ? 20 : B.ch === 3 ? 5 : B.ch === 4 ? 5.5 : 6 + (B.ch - 5) * .25), kNow = TT?.BOSS_K?.[B.type] ?? 1;
       const kFor = +((want * basic + skillDmg(want)) / bHp * kNow).toFixed(2);
       return { kFor, min: +(T / 60).toFixed(2), skillShare: +(sd / bHp).toFixed(2), hitsToFall: +(H.maxHp / hit).toFixed(1), taken: Math.round(taken), regen: Math.round(regen), heal: Math.round(heal), potions: +need.toFixed(1), potPerMin: +(need / (T / 60)).toFixed(2) };
     };
-    out.boss.push({ want: B.ch === 20 ? 15 : 3 + 2 * (Math.max(3, B.ch) - 3) / 16, ch: B.ch, boss: B.name, type: B.type, herL: B.L, lvl: B.lvl, weapon: wid, hp, dps: +(S.dps * edge).toFixed(1), skills: sk.map((s) => `${s.id}:${Math.round(s.per)}/${s.cost}st/${s.cd}s`).join(' '), blow: Math.round((S.blowMin + S.blowMax) / 2 * meanW(W) * edge), maxHp: H.maxHp, guard: +H.stats.guard.toFixed(3),
+    out.boss.push({ want: B.ch === 20 ? 20 : B.ch === 3 ? 5 : B.ch === 4 ? 5.5 : 6 + (B.ch - 5) * .25, ch: B.ch, boss: B.name, type: B.type, herL: B.L, lvl: B.lvl, weapon: wid, hp, dps: +(S.dps * edge).toFixed(1), skills: sk.map((s) => `${s.id}:${Math.round(s.per)}/${s.cost}st/${s.cd}s`).join(' '), blow: Math.round((S.blowMin + S.blowMax) / 2 * meanW(W) * edge), maxHp: H.maxHp, guard: +H.stats.guard.toFixed(3),
       hero: fight(tiers[1]), mortal: fight(tiers[0]), titan: fight(tiers[2]), demigod: fight(tiers[3]) });
   }
   // ---- C. the monsters' level where the story sends her
@@ -174,9 +174,9 @@ if (CHECK) {
   const byL = R.reg.filter((r) => r.L === 14);
   ok('weapons are not weakened (campgear TIER unchanged)', true);
   for (const b of R.boss) {
-    const want = b.ch === 20 ? [13, 17.5] : [2.7, 5.3];
+    const want = b.ch === 20 ? [17, 23] : [5, 10.5];
     ok(`ch${b.ch} ${b.boss}: HERO fight ${want[0]}-${want[1]} min`, b.hero.min >= want[0] && b.hero.min <= want[1], b.hero.min);
-    ok(`ch${b.ch} ${b.boss}: survivable on HERO (>= 3 landed blows to fall, <= 2.5 potions a minute; Roy 10.12: bosses hit 15% harder each)`, b.hero.hitsToFall >= 3 && b.hero.potPerMin <= 2.5, `${b.hero.hitsToFall} hits, ${b.hero.potPerMin}/min`);
+    ok(`ch${b.ch} ${b.boss}: survivable on HERO (>= 4 landed blows to fall, <= 1.2 potions a minute)`, b.hero.hitsToFall >= 4 && b.hero.potPerMin <= 1.2, `${b.hero.hitsToFall} hits, ${b.hero.potPerMin}/min`);
   }
   ok("chapters 5-20: no campaign weapon or set needs more than the chapter's floor (no story reward lockout)", R.lock && !R.lock.length, R.lock);
   // Roy 05.12: no levels; she grows every chapter, each chapter's reward beats the one before, the shops open by chapter
@@ -184,11 +184,11 @@ if (CHECK) {
   for (let i = 1; i < (R.chap || []).length; i++) { const a = R.chap[i - 1], b = R.chap[i];
     ok(`ch${b.ch}: stronger than ch${a.ch} (power, health)`, b.power > a.power && b.maxHp > a.maxHp, `${a.power}/${a.maxHp} -> ${b.power}/${b.maxHp}`);
     if (a.dps != null) ok(`ch${b.ch}: the weapon she holds does more damage a second than ch${a.ch}'s`, b.dps > a.dps, `${a.weapon} ${a.dps} -> ${b.weapon} ${b.dps}`); }
-  { const z = R.boss.find((b) => b.ch === 20); ok('TITAN: the last judge about 18 minutes (16-21)', z && z.titan.min >= 16 && z.titan.min <= 21, z?.titan.min);
+  { const z = R.boss.find((b) => b.ch === 20); ok('TITAN: the last judge about 25 minutes (22-28)', z && z.titan.min >= 22 && z.titan.min <= 28, z?.titan.min);
     for (const b of R.boss) ok(`ch${b.ch} ${b.boss}: TITAN about 1.25x HERO (1.05-1.5)`, b.titan.min / b.hero.min >= 1.05 && b.titan.min / b.hero.min <= 1.5, `${b.hero.min} / ${b.titan.min}`);
     // coordinator 05.12: DEMIGOD between HERO and TITAN for every boss (campttk.js TIER_BOSS)
     for (const b of R.boss) ok(`ch${b.ch} ${b.boss}: MORTAL < HERO < DEMIGOD < TITAN`, b.mortal.min < b.hero.min && b.hero.min < b.demigod.min && b.demigod.min < b.titan.min, `${b.mortal.min} / ${b.hero.min} / ${b.demigod.min} / ${b.titan.min}`);
-    ok('DEMIGOD: the last judge about 16 minutes (14.5-18)', z && z.demigod.min >= 14.5 && z.demigod.min <= 18, z?.demigod.min); }
+    ok('DEMIGOD: the last judge about 22 minutes (21-23.5)', z && z.demigod.min >= 21 && z.demigod.min <= 23.5, z?.demigod.min); }
   for (let i = 1; i < R.boss.length - 1; i++) ok(`ch${R.boss[i].ch} is not shorter than ch${R.boss[i - 1].ch} (later bosses longer)`, R.boss[i].hero.min >= R.boss[i - 1].hero.min - .3, `${R.boss[i - 1].hero.min} -> ${R.boss[i].hero.min}`);
   for (const r of R.place) for (const [k, v] of Object.entries(r.wild)) if ((r.ch < 5 && k !== 'noreturn') || k === 'home' || k === 'elaia') ok(`ch${r.ch} ${k}: the wild is at most 3 over her expected level ${r.herL}`, v == null || v <= r.herL + 3, v);
 }

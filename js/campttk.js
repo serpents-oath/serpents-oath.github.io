@@ -110,28 +110,19 @@ export const BOSS_K = { // (x its HP as the game makes it; tests/camp_ttk2.mjs p
   // Roy 06.12 (CAMPAIGN ONLY): skills 30% cheaper and faster (2eb588e4) shortened every boss fight by ~30%; HP raised to the old lengths (the test's
   // kFor); was kampe 5.62, isleEcho 7.08, c5 6.41, c6 5.82, c7 6.19, c8 5.95, c9 7.1, c10 7.04, c11 6.96, c12 6.67, c13 6.73, c14 6.12,
   // c15 11.45, c16 9.63, c17 11.12, c18 9.16, c19 9.18, c20 14.51
-  // Roy 10.12: re-fitted to BOSS_MIN (3 .. 5 minutes, Zeus 15) from the 05-06.12 lengths (5 .. 9.5, Zeus 20): each x new / old minutes
-  kampe: 4.73, isleEcho: 6.09,
-  c5_hound: 5.28, c6_warden: 4.89, c7_oracle: 5.31, c8_asterion: 5.02, c9_charon: 6.01, c10_cerberus: 5.95, c11_erinyes: 5.81, c12_hades: 5.74,
-  c13_deucalion: 5.76, c14_sentinel: 5.05, c15_hermes: 9.35, c16_colossus: 7.56, c17_hera: 8.73, c18_ares: 7.09, c19_eagle: 7.00, c20_zeus: 15.81,
+  kampe: 7.89, isleEcho: 10.71,
+  c5_hound: 9.74, c6_warden: 9.06, c7_oracle: 9.87, c8_asterion: 9.34, c9_charon: 11.22, c10_cerberus: 11.14, c11_erinyes: 10.9, c12_hades: 10.78,
+  c13_deucalion: 10.84, c14_sentinel: 9.53, c15_hermes: 17.66, c16_colossus: 14.31, c17_hera: 16.55, c18_ares: 13.45, c19_eagle: 13.3, c20_zeus: 21.08,
 };
-// Roy 10.12 (CAMPAIGN ONLY): three separate dials, so each can be tuned alone.
-//   1. CHAPTER DIFFICULTY: every chapter is 15% harder than the one before, compounding. A regular monster's strength is its HP x
-//      its blow, so each of the two rises 1.15^(1/2) a chapter (CH_STEP): a chapter-10 monster is as it was, chapter 1 about half as
-//      hard on each side, chapter 20 about twice (x14 in all from 1 to 20, against her own growth in power and health).
-//   2. BOSS DIFFICULTY: every boss hits 15% harder than the boss before, compounding (BOSS_STEP), anchored at chapter 13 (about where it was).
-//      It is the blow only (and the pressure of its attacks); its length is dial 3.
-//   3. BOSS TIME: 3 to 5 minutes for a chapter boss on HERO, the stronger the longer (BOSS_MIN), Zeus 15 (a long fight with many
-//      phases). BOSS_K below is fitted to these minutes by tests/camp_ttk2.mjs (kFor).
-export const CH_STEP = Math.sqrt(1.15), BOSS_STEP = 1.15, CH_ANCHOR = 10, BOSS_ANCHOR = 13;
-export const BOSS_MIN = (ch) => (ch >= 20 ? 15 : 3 + 2 * (Math.max(3, ch) - 3) / 16);
-const chNow = () => Math.max(0, G?.story?.chN?.() ?? 0);
-export const chapterK = (n) => CH_STEP ** (Math.max(1, n | 0) - CH_ANCHOR); // a regular monster's HP factor and blow factor in chapter n
-export const bossBlowK = (n) => BOSS_STEP ** (Math.max(3, n | 0) - BOSS_ANCHOR); // a boss's blow factor in chapter n's boss (chapter 1-2: as chapter 3)
-// the blow she takes, by its source (entities.js Player.damage, once, next to the difficulty tier's own factor): a boss's by its chapter's boss
-export const threatK = (cat) => (cat === 'boss' ? bossBlowK(chNow()) : chapterK(chNow()));
+// Roy 10.12 (CAMPAIGN ONLY): CHAPTER DIFFICULTY, its own dial (the bosses' ladder and their fight length are the Mobs & Bosses
+// thread's: BOSS_K / DMG_K). Every chapter is 15% harder than the one before, compounding. A regular monster's strength is its HP x
+// its blow, so each of the two rises 1.15^(1/2) a chapter (CH_STEP): a chapter-10 monster is as it was, chapter 1 about half as hard
+// on each side, chapter 20 about twice. Regular monsters only (never a boss of any kind). entities.js reads g.campChapterK.
+export const CH_STEP = Math.sqrt(1.15), CH_ANCHOR = 10;
+export const chapterK = (n) => CH_STEP ** (Math.max(1, n | 0) - CH_ANCHOR);
+export const chapterNowK = () => chapterK(Math.max(0, G?.story?.chN?.() ?? 0)); // the factor of the chapter she is in
 // the HP factor of a monster as it spawns (entities.js): type, its level, whether it is a boss of any kind
-export const hpK = (type, L, bossy) => (bossy ? (BOSS_K[type] ? BOSS_K[type] * (TIER_BOSS[G?.camp?.id] ?? 1) : 1) : regK(L) * chapterK(chNow()));
+export const hpK = (type, L, bossy) => (bossy ? (BOSS_K[type] ? BOSS_K[type] * (TIER_BOSS[G?.camp?.id] ?? 1) : 1) : regK(L));
 
 // the chapters' floor (chapters 5-20: campaign/chapter.js C.lv, monsterdb.js baseLevelAt past chapter 4): her power there
 // (Roy 04.12 had 10 + one level every three chapters, under a level she earned; Roy 05.12: the chapter's power, 11 .. 26)
@@ -166,8 +157,7 @@ export function syncPower(g = G) {
 export function installCampTtk(g) {
   if (isOnline()) return;
   G = g;
-  g.campHp = hpK;
-  g.campThreat = threatK;
+  g.campHp = hpK; g.campChapterK = chapterNowK;
   g.noLevels = true; g.syncPower = syncPower;
   setReqWord(reqText, reqChip);
   setStoryFloor(storyFloor, storyCap);

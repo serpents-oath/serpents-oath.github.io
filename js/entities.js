@@ -678,7 +678,6 @@ export class Player extends Actor {
     // sets' protections. A pierce blow is a story or lethal one (the knights' red, the sea): never scaled. The Riposte line above
     // already sent back the unscaled blow, so a reflected blow is scaled only by Enemy.damage's own side.
     if (g.camp && !o.pierce) amount *= g.camp.inK[o.cat || 'reg'] ?? 1;
-    if (g.campThreat && !o.pierce) amount *= g.campThreat(o.cat); // Roy 10.12 (campttk.js, campaign only, null online): chapter difficulty / boss difficulty, each 15% over the one before
     amount *= 1 - this.hero.stats.guard;
     amount *= 1 - Math.min(.9, this.hero.temp?.ward || 0); // round 31: Hera's Blessing halves every blow on top of her guard
     if (g.items) amount = g.items.hurt(amount, from); // round 33: the worn sets' and the weapon family's protections (passives.js)
@@ -982,6 +981,7 @@ export class Enemy extends Actor {
     const S = scaleMonster(T, this.level, false, this.elite, opts.story || opts.boss ? 0 : g.hero?.kills || 0, bossy);
     this.hp = this.maxHp = HP_MUL === 1 ? S.hp : Math.round(S.hp * HP_MUL); this._dmg = S.dmg; this.exp = S.exp; // (BETA ONLINE, Roy 27.10: x1.5; the campaign x1)
     if (g.campHp) this.hp = this.maxHp = Math.max(1, Math.round(this.maxHp * g.campHp(type, this.level, bossy))); // Roy 04.12 (campttk.js; campaign only, null online): a monster of her level in 5-7 blows, a chapter boss 5-10 / 20 minutes
+    if (g.campChapterK && !bossy) { const ck = g.campChapterK(); this.hp = this.maxHp = Math.max(1, Math.round(this.maxHp * ck)); this._dmg *= ck; } // Roy 10.12 (campttk.js chapterK; campaign only, null online): every chapter's monsters 15% harder than the last (HP and blow, each by the square root)
     if (bossy && g.camp) this.hp = this.maxHp = Math.max(1, Math.round(this.maxHp * g.camp.hpK)); // Roy 03.12 (campaign difficulty): a boss's max HP from its base value, once, at spawn (never on a phase or a reload)
     this.home = new THREE.Vector3(x, 0, z); this.aggro = ((T.aggro || 13) + (opts.aggroBonus || 0)) * (opts.cave ? CAVE.aggroK : 1); this.cave = !!opts.cave; // (Roy 09.11 lvl51: a cave's monsters see a little wider, aggression.js)
     this.state = opts.spawnFx === false ? (this.story ? 'chase' : 'idle') : 'spawn'; this.t = .6 + Math.random() * .4; this.cd = 0; this.exposed = 0;
