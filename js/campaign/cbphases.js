@@ -96,3 +96,14 @@ export const PHASE_PLAN = {
     { name: L('הפסק האחרון', 'The Last Verdict'), color: '#ffffff', focus: 'last', rate: .88, gap: .8, combo: .3, rain: rain(4.5, 2, 2.4, 1.5, .5, '#ffffff'), exposed: 3 },
   ],
 };
+
+// Roy 10.12: "Zeus can take 15 minutes, but a lot has to happen in it, not a 20-minute grind": three more phases split his fight in six
+// stretches of about two minutes, each with its own weather and, from the middle on, waves of storm spirits every 40 s (cboss.js `waves`)
+const wave = (n, every, say) => ({ every, first: 14, say, spec: { type: 'harpy', n, max: 3, r: 7, under: 2 } });
+export const PHASE_EXTRA = {
+  c20_zeus: [
+    { hp: .88, name: L('הסערה מתכנסת', 'The Storm Gathers'), color: '#cfe0ff', focus: 'crown', rate: .97, rain: rain(5.5, 1, 2.4, 1.6, .5, '#cfe0ff') },
+    { hp: .62, name: L('רעם הדין', 'Thunder of Judgment'), color: '#fff0a0', focus: 'reflect', rate: .94, combo: .2, rain: rain(5, 2, 2.4, 1.5, .5, '#fff0a0'), waves: wave(2, 40, L('רוחות הסערה!', 'Storm spirits!')) },
+    { hp: .38, name: L('חמת אולימפוס', 'Wrath of Olympus'), color: '#ffd0a0', focus: 'judgment', rate: .9, combo: .3, rain: rain(4.5, 2, 2.4, 1.5, .5, '#ffd0a0'), waves: wave(2, 36, L('רוחות הסערה!', 'Storm spirits!')) },
+  ],
+};

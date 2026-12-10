@@ -23,7 +23,7 @@ import { TELE_K } from '../projectiles.js';
 import { teleCircle, teleSector, teleLane, TELE_MAT, bossBar } from '../boss.js';
 import { windFor, MORTAL_MUL_CAP } from '../campdiff.js'; // Roy 03.12: the campaign's difficulty (g.camp; null online and without a tier: everything below is then as it was)
 import { applyVariants } from './cbvariants.js';
-import { PHASE_PLAN } from './cbphases.js';
+import { PHASE_PLAN, PHASE_EXTRA } from './cbphases.js';
 
 const TAU = Math.PI * 2, tmp = new THREE.Vector3();
 const sfx = (n, o) => { if (n) audio.sfxPlay(n, o); };
@@ -44,6 +44,11 @@ export function teleRing(g, x, z, r0, r1, lift = .08) {
 export function registerCBoss(id, def) {
   // Roy 10.12 (CAMPAIGN ONLY): the phase plan (cbphases.js) lays names, colours, a new tempo and a signature mechanic over each phase
   if (PHASE_PLAN[id] && def.phases) def.phases = def.phases.map((ph, i) => ({ ...ph, ...(PHASE_PLAN[id][i] || {}) }));
+  // (a long fight: the plan may split a phase in two: a clone of the phase before it, with its own name, weather and waves; cbphases.js PHASE_EXTRA)
+  for (const X of PHASE_EXTRA[id] || []) {
+    let j = 0; def.phases.forEach((ph, k) => { if (ph.hp >= X.hp) j = k; });
+    const base = def.phases[j]; def.phases.splice(j + 1, 0, { hp: X.hp, attacks: base.attacks, speed: base.speed, ...X });
+  }
   DEFS[id] = def;
   ETYPES[id] = {
     hp: def.hp || 800, dmg: def.dmg || 20, speed: def.speed || 3.4, range: def.keep || 3, windup: 1, lunge: 0, radius: def.radius || 1, recover: 1,
@@ -61,14 +66,17 @@ export class CBoss extends Enemy {
     this.state = 'chase'; this.act = null; this.recoverT = D.firstWait ?? 2; this.phase = 0; this.history = [];
     this.teles = []; this.zones = []; this.adds = []; this.vuln = 0; this.shield = false; this.yielded = false; this.dying = -1; this.frozen = !!opts.frozen;
     this.ui = bossBar(D.name, D.title); this.ghost = 1;
-    this.trans = 0; this.phaseAt = 0; this.rainT = 0; this.auraT = 0; this.focusT = 0; this.pendingEnter = null;
+    this.trans = 0; this.phaseAt = 0; this.rainT = 0; this.waveT = 0; this.auraT = 0; this.focusT = 0; this.pendingEnter = null;
     this.facing = opts.facing ?? 0;
     this.center = opts.center || D.leash || { x, z, r: 40 };
     if (D.scale) { this.baseScale *= D.scale; this.rig.root.scale.setScalar(this.baseScale); }
     this.seed = 12345; this.cd = {};
     // Roy 03.12 (campaign difficulty): this boss's own attack table and phase lists for its tier (DEMIGOD+: the tier's extra attacks, cbvariants.js); the shared D is never changed
     { const V = applyVariants(type, D, g.camp); this.atk = V ? V.atk : D.attacks; this.PH = V ? V.PH : D.phases; this.tierAdv = V ? V.adv : null; this.tierExt = V ? V.ext : null; }
-    this.drawTicks(); this.drawHp(); D.onSpawn?.(this);
+    D.onSpawn?.(this);
+    // a fall in a late phase starts again from it: the phases already passed are entered at once, without the beat
+    for (let nx = this.PH[this.phase + 1]; nx && this.hp <= this.maxHp * nx.hp && (!this.PH[this.phase].hold || this.PH[this.phase].hold(this)); nx = this.PH[this.phase + 1]) { this.phase++; try { nx.onEnter?.(this); } catch (err) { console.warn('boss phase onEnter', err); } }
+    this.drawTicks(); this.drawHp();
   }
   rnd() { this.seed = (this.seed * 16807) % 2147483647; return this.seed / 2147483647; } // its own stream: the same fight from the same start
   updateBar() { this.bar.visible = false; }
@@ -243,7 +251,7 @@ export class CBoss extends Enemy {
       if ((this.auraT -= dt) <= 0) { this.auraT = .12; g.fx.spawn(tmp.set(this.pos.x + (this.rnd() - .5) * 2.4, this.pos.y + .4, this.pos.z + (this.rnd() - .5) * 2.4), 3, { colors: ['#ffffff', this.PH[this.phase].color || '#ffd08a'], speed: 4, life: .8, gravity: -3 }); }
       if ((this.trans -= dt) <= 0) {
         this.trans = 0; const ph = this.PH[this.phase]; this.recoverT = 1;
-        try { ph.onEnter?.(this); } catch (err) { console.warn('boss phase onEnter', err); } this.focusT = ph.focus ? 28 : 0; this.rainT = ph.rain ? (ph.rain.first ?? 3) : 0;
+        try { ph.onEnter?.(this); } catch (err) { console.warn('boss phase onEnter', err); } this.focusT = ph.focus ? 28 : 0; this.rainT = ph.rain ? (ph.rain.first ?? 3) : 0; this.waveT = ph.waves ? (ph.waves.first ?? ph.waves.every) : 0;
         if (ph.adds) this.summon(ph.adds);
         if (!this.act && !this.yielded) this.stun(ph.exposed ?? 2.2);
         g.onCBossPhase?.(this, this.phase);
@@ -265,6 +273,7 @@ export class CBoss extends Enemy {
         const R = ph.rain; this.rainT = R.every; const pp = p.pos;
         if (this.zones.length < 5) for (let i = 0; i < (R.n || 1); i++) { const a = this.rnd() * TAU, d = i ? 2 + this.rnd() * 5 : this.rnd() * 1.5; const q = { x: pp.x + Math.sin(a) * d, z: pp.z + Math.cos(a) * d }; const c = this.center; let x = q.x, zz = q.z; if (c?.r) { const dd = Math.hypot(x - c.x, zz - c.z); if (dd > c.r) { x = c.x + (x - c.x) / dd * c.r; zz = c.z + (zz - c.z) / dd * c.r; } } this.zone({ x, z: zz, r: R.r || 2.2, delay: R.delay || 1.5, mul: R.mul ?? .6, color: R.color || ph.color || '#ff8a4a', sfx: R.sfx }); }
       }
+      if (ph.waves && !this.yielded && this.waveT > 0 && (this.waveT -= dt) <= 0) { this.waveT = ph.waves.every; this.summon(ph.waves.spec); this.say(ph.waves.say || L('מגיעים עוד!', 'More are coming!'), 'miss'); }
       if (this.phase > 0 && (this.auraT -= dt) <= 0) { this.auraT = .3; g.fx.spawn(tmp.set(this.pos.x + (this.rnd() - .5) * 1.6, this.pos.y + 1 + this.rnd() * 1.6, this.pos.z + (this.rnd() - .5) * 1.6), 1, { colors: [ph.color || '#ffd08a', '#ffffff'], speed: 1, life: .9, gravity: -1.5 }); } }
     if (this.act) this.step(dt);
     else {

@@ -24,7 +24,7 @@ const R = await page.evaluate(async (ONLY) => {
       if (!D.__safe) { D.__safe = 1; D.onUpdate = safe(D.onUpdate); D.onSpawn = safe(D.onSpawn); D.dashStop = safe(D.dashStop); D.onDashEnd = safe(D.onDashEnd);
         for (const A of Object.values(D.attacks)) for (const k of ['begin', 'strike', 'step', 'end', 'can', 'shapes']) A[k] = safe(A[k]);
         D.phases.forEach((ph) => { ph.onEnter = safe(ph.onEnter); delete ph.hold; }); } // (a hold waits on the chapter's own arena counters) }
-      r.hasDef = !!D; r.plan = PP.PHASE_PLAN[id].length === D.phases.length;
+      r.hasDef = !!D; r.plan = PP.PHASE_PLAN[id].length + (PP.PHASE_EXTRA[id]?.length || 0) === D.phases.length;
       r.named = D.phases.every((ph, i) => i === 0 || (ph.name && ph.color)); r.focusOk = D.phases.every((ph) => !ph.focus || ph.attacks.includes(ph.focus));
       const e = g.spawnEnemy(id, p.pos.x + 7, p.pos.z, { level: 20, story: true });
       e.hp = e.maxHp = 1e6; e.frozen = false; e.center = { x: p.pos.x, z: p.pos.z, r: 40 };
@@ -40,7 +40,7 @@ const R = await page.evaluate(async (ONLY) => {
         let guard = 0; while (e.trans > 0 && guard++ < 200) step(.05);
         const open = e.stunT > 0 || !!e.act;
         r.phases.push({ i, advanced: e.phase === before + 1, trans: T, invuln: hpT === 0, banner: /PHASE/.test(name) && name.length > 8, open });
-        e.hp = Math.floor(e.maxHp * D.phases[i].hp) - 5; step(40);
+        e.hp = Math.floor(e.maxHp * D.phases[i].hp) - 5; step(40); r.phases[r.phases.length - 1].adds = e.adds.filter((a) => !a.dead).length; r.phases[r.phases.length - 1].waves = !!D.phases[i].waves;
       }
       r.maxZ = maxZ; r.yielded = e.yielded; e.dead = true; e.clearFx(); e.hideBar?.();
     } catch (x) { r.errs.push(String(x.stack || x).slice(0, 300)); }
@@ -52,6 +52,7 @@ for (const r of R) {
   ok(`${r.id}: defined, plan fits phases, named + coloured, every focus attack is the phase's own`, r.hasDef && r.plan && r.named && r.focusOk, JSON.stringify(r));
   ok(`${r.id}: one bar tick per later phase`, r.ticks === r.phases.length, r.ticks);
   for (const ph of r.phases) ok(`${r.id} phase ${ph.i + 1}: transition, invulnerable during it, named on the bar, open afterwards`, ph.advanced && ph.trans && ph.invuln && ph.banner && ph.open, JSON.stringify(ph));
+  if (r.id === 'c20_zeus') ok('c20_zeus: six phases, and every phase with waves has storm spirits up after 40 s', r.phases.length === 6 && r.phases.filter((p) => p.waves).every((p) => p.adds > 0) && r.phases.some((p) => p.waves), JSON.stringify(r.phases.map((p) => [p.waves, p.adds])));
   ok(`${r.id}: no error over the whole fight, at most 5 blasts up`, !r.errs.length && r.maxZ <= 5 + 6, r.errs[0] || r.maxZ);
 }
 // Kampe and the Echo (the Boss class): the bar ticks, the named phase, the opening after the call
