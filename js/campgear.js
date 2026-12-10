@@ -68,6 +68,7 @@ const ARM_TIER = { base: 1, span: .35 }; // a set piece over a Normal catalog pi
 const RAR_SET = { shop: 'rare', quest: 'epic', monster_drop: 'epic', boss_drop: 'epic' };
 const PIECES = [['HELMET', 'helmet', 'head'], ['ARMOR', 'body', 'body'], ['BOOTS', 'boots', 'feet']];
 export const CHANCE = { kill: .04, elite: .2, pity: 30, cave: .3, boss: .35 };
+const DROP_WINDOW = 1; // Roy 10.12: monster and cave drops of the chapter she is in and the one before it (the older ones stay in the shops)
 // chapters 1-4 have no side errands of their own: their quest items come with a town quest of the chapter's level band, once
 export const QUEST_SRC = { 1: { set: 'q_lyre' }, 2: { weapon: 'q_rose', set: 'q_snakes' }, 3: { set: 'q_spring' }, 4: { weapon: 'q_nestor', set: 'q_games' } };
 
@@ -340,14 +341,14 @@ function onKill(e) {
     if (left.length && (e.story || Math.random() < CHANCE.boss)) grant(left[0].id, 'boss', at);
     return;
   }
-  const left = [...WD, ...SD].filter((d) => d.src === 'monster_drop' && d.ch <= ch && !st.got[d.id]); if (!left.length) return;
+  const left = [...WD, ...SD].filter((d) => d.src === 'monster_drop' && d.ch <= ch && d.ch >= ch - DROP_WINDOW && !st.got[d.id]); if (!left.length) return; // (Roy 10.12: only this chapter's and the last one's drops fall, not every chapter behind her at once)
   st.pity = (st.pity | 0) + 1;
   if (Math.random() < (e.elite ? CHANCE.elite : CHANCE.kill) || st.pity >= CHANCE.pity) { st.pity = 0; left.sort((a, b) => a.ch - b.ch); grant(left[0].id, 'monster', at); }
 }
 // a chest (drops.js chestWeapon in the campaign): a monster-drop weapon of a reached chapter she lacks, or nothing (the chest's
 // drachmas, draught and the rest are paid as before). The Mimic's cave (def.mimicDen) always pays one when one is left.
 function chestArms(lvl, rnd, heroLvl, rich, def) {
-  const st = S0(), ch = chapter(), left = WD.filter((d) => d.src === 'monster_drop' && d.ch <= Math.max(1, ch) && !st.got[d.id]).sort((a, b) => a.ch - b.ch);
+  const st = S0(), ch = chapter(), left = WD.filter((d) => d.src === 'monster_drop' && d.ch <= Math.max(1, ch) && (def?.mimicDen || d.ch >= ch - DROP_WINDOW) && !st.got[d.id]).sort((a, b) => a.ch - b.ch);
   if (!left.length) return null;
   if (!def?.mimicDen && rnd() >= CHANCE.cave * (rich ? 1.5 : 1)) return null;
   st.got[left[0].id] = 1; G.campGear.log.push('cave:' + left[0].id);

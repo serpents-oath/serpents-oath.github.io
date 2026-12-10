@@ -678,6 +678,7 @@ export class Player extends Actor {
     // sets' protections. A pierce blow is a story or lethal one (the knights' red, the sea): never scaled. The Riposte line above
     // already sent back the unscaled blow, so a reflected blow is scaled only by Enemy.damage's own side.
     if (g.camp && !o.pierce) amount *= g.camp.inK[o.cat || 'reg'] ?? 1;
+    if (g.campThreat && !o.pierce) amount *= g.campThreat(o.cat); // Roy 10.12 (campttk.js, campaign only, null online): chapter difficulty / boss difficulty, each 15% over the one before
     amount *= 1 - this.hero.stats.guard;
     amount *= 1 - Math.min(.9, this.hero.temp?.ward || 0); // round 31: Hera's Blessing halves every blow on top of her guard
     if (g.items) amount = g.items.hurt(amount, from); // round 33: the worn sets' and the weapon family's protections (passives.js)
