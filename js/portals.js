@@ -78,7 +78,8 @@ function uwGround(x, z) {
 // Cerberus at the gate. dog.mode: 'guard' (on his feet in the doorway), 'growl', 'calm' (down on his belly, the
 // middle head stretched low to be petted, tail going), 'walk' (to dog.to {x, z, face}), 'rest' (lying aside).
 // dog.look {x, z}: where the heads turn. The story (c3_hound) drives the modes.
-const DOG_GUARD = { x: 0, z: -1.7 }, DOG_REST = { x: 8.4, z: -.2, face: -Math.PI / 2 + .3 };
+// Roy 11.12: he lay in the cave wall (x 8.4 is rock); now he rests on open ground beside the road, 2.7 times his size (was 3.1: no spot beside the gate held him whole)
+const DOG_GUARD = { x: 0, z: -1.7 }, DOG_REST = { x: 4, z: 9, face: 2.749 }, DOG_SCALE = 2.7;
 const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 function driveDog(dog, dt) {
   const m = dog.mode || 'rest', p = dog.root.position;
@@ -227,11 +228,11 @@ function buildUnderworld(g, portals) {
   const gl = gate.light ? gate.light.getWorldPosition(new THREE.Vector3()) : null; if (gl) lamps.push({ x: gl.x, y: gl.y, z: gl.z, color: '#6dff9e', r: 16, i: 3 });
   // Cerberus, a giant, stands guard in the doorway until V wins him over (story beat c3_hound); then he lies aside
   const dog = makeCerberus(), calm = g.story?.done?.has('c3_hound') || g.story?.done?.has('c3_gate');
-  dog.root.scale.setScalar(3.1); root.add(dog.root);
+  dog.root.scale.setScalar(DOG_SCALE); root.add(dog.root);
   if (calm) { dog.root.position.set(DOG_REST.x, 0, DOG_REST.z); dog.root.rotation.y = DOG_REST.face; dog.mode = 'rest'; }
   else { dog.root.position.set(DOG_GUARD.x, 0, DOG_GUARD.z); dog.root.rotation.y = 0; dog.mode = 'guard'; }
   dog.guardAt = DOG_GUARD; dog.restAt = DOG_REST;
-  cols.push({ type: 'circle', x: DOG_REST.x, z: DOG_REST.z, r: 2.8 });
+  for (const t of [-2.6, 0, 2.6]) cols.push({ type: 'circle', x: DOG_REST.x + Math.sin(DOG_REST.face) * t, z: DOG_REST.z + Math.cos(DOG_REST.face) * t, r: 2.1 }); // (his whole length, not one circle)
   // Hades' hall: basalt columns, braziers, the throne on its dais
   for (let z = -16; z >= -60; z -= 8) for (const sx of [-1, 1]) {
     tcyl(stat, .55, .65, 7, '#2e2a36', sx * 9.5, 3.5, z, 8); box(stat, 1.5, .4, 1.5, '#3a3542', sx * 9.5, 7.1, z);

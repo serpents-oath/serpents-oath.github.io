@@ -18,6 +18,7 @@ import { makeCerberus } from '../cast.js';
 import { teleSector } from '../boss.js';
 import { registerCBoss } from './cboss.js';
 import { V3, angOf } from './stage.js';
+import { fitBody, solidBody } from './bodyfit.js';
 import { makeRiverShade } from './ch09.js';
 
 Object.assign(NAMES, {
@@ -73,7 +74,7 @@ function setup(g) {
   AR.g = g;
   registerCBoss('c10_cerberus', {
     name: L('קרברוס', 'Cerberus'), title: L('שומר השער, בקולר שאינו שלו', 'Guardian of the gate, in a collar not his own'),
-    make: makeCollared, animate, hp: 1000, dmg: 23, speed: 3.9, radius: 1.9, height: 3.6, scale: 2.5, keep: 5.2, color: '#29252f', splash: ['#ffffff', '#ff8a4a', '#29252f'],
+    make: makeCollared, animate, hp: 1000, dmg: 23, speed: 3.9, radius: 2.6, height: 3.6, /* (Roy 11.12: was 1.9; the body is 8 m long, she could stand inside its front and back) */ scale: 2.5, keep: 5.2, color: '#29252f', splash: ['#ffffff', '#ff8a4a', '#29252f'],
     leash: { x: AR.c.x, z: AR.c.z, r: 10.5 }, yield: true, gap: 1, firstWait: 2.2,
     onSpawn: (b) => { AR.boss = b; },
     phases: [
@@ -179,7 +180,13 @@ async function run(C) {
   C.npc('c10_hound', makeHoundShade(), PT.hound, angOf(PT.hound, PT.court));
   const stick = C.flag('stick');
   // the guardian after the fight: the same dog, the collar gone, lying by his gate
-  const dogAt = (pt, face, pose) => { const r = makeCerberus(); r.tick = null; r.static = true; batchRig(r); const n = C.npc('c10_cerberus', r, pt, face); r.root.scale.setScalar(2.5); AR.dog = r; AR.dogPose = pose; return n; };
+  // (Roy 11.12: he is set down on ground that is free for his whole body, never in a pylon, a rock or the wall, and he is solid: she cannot walk into him)
+  let dogSolid = null;
+  const dogAt = (pt, face, pose) => {
+    const r = makeCerberus(); r.tick = null; r.static = true; batchRig(r); const n = C.npc('c10_cerberus', r, pt, face); r.root.scale.setScalar(2.5); AR.dog = r; AR.dogPose = pose;
+    dogSolid?.(); const f = fitBody(g, r.root, pt.x, pt.z, face); n.facing = f.face; r.root.position.y = st.realm.ground(f.x, f.z); dogSolid = solidBody(g, f.x, f.z, f.face, 7.6, 2, 3);
+    return n;
+  };
   AR.dog = null;
 
   // ---- Dione, and the three voices
