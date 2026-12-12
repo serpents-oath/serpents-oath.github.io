@@ -94,7 +94,7 @@ function setup(g) {
   AR.g = g;
   registerCBoss('c11_erinyes', {
     name: L('האריניות', 'The Erinyes'), title: L('בית הדין של השבועות השבורות', 'The court of broken oaths'),
-    make: makeErinyes, animate, hp: 1050, dmg: 23, speed: 4.1, radius: .75, height: 2.4, scale: 1.5, keep: 3.4, color: '#a8263a', splash: ['#ffffff', '#ff5a6a', '#4a2e62'],
+    make: makeErinyes, animate, hp: 1050, dmg: 23, speed: 4.1, radius: 1.5 /* (Roy 12.12: was .75; her wings are broad: 85% of her vertices lie within 1.6 of her middle) */, height: 2.4, scale: 1.5, keep: 3.4, color: '#a8263a', splash: ['#ffffff', '#ff5a6a', '#4a2e62'],
     leash: { x: AR.c.x, z: AR.c.z, r: 9.5 }, yield: true, gap: 1, firstWait: 2.2,
     onSpawn: (b) => { AR.boss = b; AR.act = 0; showSeats(); },
     phases: [

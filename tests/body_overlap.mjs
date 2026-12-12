@@ -76,4 +76,24 @@ const KIT = () => {
   ok('ch10: she cannot walk into him from any of eight sides', Bx.near.every((v) => v >= 1.2), Bx.near.join(' '));
   ok('ch10: no page error', !errors.length, errors[0]);
 }
+// ---- C. every chapter boss: the circle the game collides it with covers its body (the radius is at least 90% of the distance within which 85%
+// of its vertices lie, from its middle: wings, tails and weapons that reach further are not asked)
+{
+  const { page, errors } = await open('&story=ch5&lvl=20');
+  const rows = await page.evaluate(async () => {
+    const g = __g, p = g.player, out = [], CB = await import('/js/campaign/cboss.js'), THREE = await import('/js/three.module.min.js'); CB.installCBoss(g);
+    for (let n = 5; n <= 20; n++) {
+      const m = await import(`/js/campaign/ch${String(n).padStart(2, '0')}.js`); if (!Object.keys(CB.DEFS).some((k) => k.startsWith('c' + n + '_'))) m.default.setup(g); CB.installCBoss(g);
+      const id = Object.keys(CB.DEFS).find((k) => k.startsWith('c' + n + '_')); if (!id) continue;
+      const e = g.spawnEnemy(id, p.pos.x + 30, p.pos.z, { story: true, level: 20, frozen: true }); e.rig.root.updateMatrixWorld(true);
+      const pts = [], v = new THREE.Vector3(), cx = e.pos.x, cz = e.pos.z;
+      e.rig.root.traverse((o) => { const gm = o.geometry; if (!(o.isMesh || o.isInstancedMesh) || !gm?.attributes?.position) return; const pa = gm.attributes.position, st = Math.max(1, Math.floor(pa.count / 300)); o.updateWorldMatrix(true, false); for (let k = 0; k < pa.count; k += st) { v.fromBufferAttribute(pa, k).applyMatrix4(o.matrixWorld); if (v.y - e.pos.y > .3) pts.push(Math.hypot(v.x - cx, v.z - cz)); } });
+      pts.sort((a, b) => a - b); const p85 = pts[Math.floor(pts.length * .85)];
+      out.push({ id, radius: e.radius, p85: +p85.toFixed(2), off: pts[Math.floor(pts.length / 2)] > 50 }); e.dead = true; e.dispose?.();
+    }
+    return out;
+  });
+  for (const r of rows) { console.log('C', JSON.stringify(r)); if (!r.off) ok(`${r.id}: collision radius ${r.radius} covers its body (p85 ${r.p85})`, r.radius >= r.p85 * .9, `${r.radius} vs ${r.p85}`); }
+  ok('bosses: no page error', !errors.length, errors[0]);
+}
 srv.close?.(); await browser.close(); const t = tally(); console.log(`\n${t.pass} passed, ${t.fail} failed`); process.exit(t.fail ? 1 : 0);

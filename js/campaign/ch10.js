@@ -74,7 +74,7 @@ function setup(g) {
   AR.g = g;
   registerCBoss('c10_cerberus', {
     name: L('קרברוס', 'Cerberus'), title: L('שומר השער, בקולר שאינו שלו', 'Guardian of the gate, in a collar not his own'),
-    make: makeCollared, animate, hp: 1000, dmg: 23, speed: 3.9, radius: 2.6, height: 3.6, /* (Roy 11.12: was 1.9; the body is 8 m long, she could stand inside its front and back) */ scale: 2.5, keep: 5.2, color: '#29252f', splash: ['#ffffff', '#ff8a4a', '#29252f'],
+    make: makeCollared, animate, hp: 1000, dmg: 23, speed: 3.9, radius: 3, height: 3.6, /* (Roy 11.12: was 1.9, 12.12: 2.6 then 3.0 = the body's p85; the body is 8 m long, she could stand inside its front and back) */ scale: 2.5, keep: 5.2, color: '#29252f', splash: ['#ffffff', '#ff8a4a', '#29252f'],
     leash: { x: AR.c.x, z: AR.c.z, r: 10.5 }, yield: true, gap: 1, firstWait: 2.2,
     onSpawn: (b) => { AR.boss = b; },
     phases: [

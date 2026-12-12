@@ -51,7 +51,7 @@ function resetPillars() { for (const P of AR.pillars) { P.up = true; P.grp.visib
 function setup() {
   registerCBoss('c5_hound', {
     name: L('כלב הארד', 'The Bronze Hound'), title: L('מכונת ההשבה של האלים', 'Retrieval engine of the gods'),
-    make: makeBronzeHound, hp: 760, dmg: 20, speed: 4.6, radius: 1.15, height: 1.5, scale: 2.3, keep: 3.2, color: '#a8763a', splash: ['#ffffff', '#ffb040', '#a8763a'],
+    make: makeBronzeHound, hp: 760, dmg: 20, speed: 4.6, radius: 1.4 /* (Roy 12.12: was 1.15; the hound's body is long: p85 of its vertices from its middle is 1.4) */, height: 1.5, scale: 2.3, keep: 3.2, color: '#a8763a', splash: ['#ffffff', '#ffb040', '#a8763a'],
     leash: { x: AR.c.x, z: AR.c.z, r: 12 }, yield: true, gap: 1,
     phases: [
       { hp: 1, attacks: ['charge', 'sweep'] },
