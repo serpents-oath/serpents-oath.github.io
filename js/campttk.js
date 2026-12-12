@@ -111,7 +111,7 @@ export const BOSS_K = { // (x its HP as the game makes it; tests/camp_ttk2.mjs p
   // kFor); was kampe 5.62, isleEcho 7.08, c5 6.41, c6 5.82, c7 6.19, c8 5.95, c9 7.1, c10 7.04, c11 6.96, c12 6.67, c13 6.73, c14 6.12,
   // c15 11.45, c16 9.63, c17 11.12, c18 9.16, c19 9.18, c20 14.51
   // Roy 10.12: re-fitted to BOSS_MIN (3 .. 5 minutes, Zeus 15) from the 05-06.12 lengths (5 .. 9.5, Zeus 20): each x new / old minutes
-  kampe: 4.74, isleEcho: 6.48,
+  kampe: 3.32, isleEcho: 4.54, // (Roy 12.12: Kampe and Echo 30% less life than the 3 minute fit, 4.74 and 6.48)
   c5_hound: 5.62, c6_warden: 5.18, c7_oracle: 5.66, c8_asterion: 5.32, c9_charon: 6.38, c10_cerberus: 6.08, c11_erinyes: 5.91, c12_hades: 5.88,
   c13_deucalion: 5.91, c14_sentinel: 5.08, c15_hermes: 9.36, c16_colossus: 7.68, c17_hera: 8.74, c18_ares: 7.2, c19_eagle: 7.08, c20_zeus: 15.84,
 };
@@ -137,7 +137,8 @@ export const threatK = (cat) => (cat === 'boss' ? 1 : chapterK(chNow()));
 export const WEAKEN = .75;
 // Roy 10.12: the bosses' difficulty ladder (+15% a boss, compounding; tests/camp_ttk2.mjs prints the factor each needs): the blows of each boss, over WEAKEN
 export const DMG_K = {
-  kampe: 0.68, isleEcho: 0.67, c5_hound: 0.974, c6_warden: 1.162, c7_oracle: 1.096, c8_asterion: 1.101, c9_charon: 1.42, c10_cerberus: 1.394, c11_erinyes: 1.504, c12_hades: 1.546, c13_deucalion: 1.715, c14_sentinel: 1.754, c15_hermes: 3.009, c16_colossus: 2.456, c17_hera: 3.925, c18_ares: 2.522, c19_eagle: 2.936, c20_zeus: 2.414,
+  kampe: 0.227, isleEcho: 0.223, // (Roy 12.12: a third of the ladder's blow, 0.68 and 0.67: the two first bosses hit three times softer, and strike faster)
+  c5_hound: 0.974, c6_warden: 1.162, c7_oracle: 1.096, c8_asterion: 1.101, c9_charon: 1.42, c10_cerberus: 1.394, c11_erinyes: 1.504, c12_hades: 1.546, c13_deucalion: 1.715, c14_sentinel: 1.754, c15_hermes: 3.009, c16_colossus: 2.456, c17_hera: 3.925, c18_ares: 2.522, c19_eagle: 2.936, c20_zeus: 2.414,
 };
 export const dmgK = (type, bossy) => WEAKEN * (bossy ? DMG_K[type] ?? 1 : 1);
 export const hpK = (type, L, bossy) => (bossy ? (BOSS_K[type] ? BOSS_K[type] * (TIER_BOSS[G?.camp?.id] ?? 1) : WEAKEN) : regK(L) * WEAKEN * chapterK(chNow()));

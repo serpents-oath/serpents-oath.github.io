@@ -473,7 +473,7 @@ export class Boss extends Enemy {
     super(g, type, x, z, { ...opts, story: true, boss: true, spawnFx: false });
     const B = BOSSES[type];
     this.B = B; this.boss = true; this.elite = true; this.bar.visible = false;
-    this.state = 'chase'; this.act = null; this.recoverT = 2.4; this.phase2 = false; this.summons = 0; this.adds = []; this.history = [];
+    this.state = 'chase'; this.act = null; this.recoverT = g.camp && (type === 'kampe' || type === 'isleEcho') ? 1.2 : 2.4; this.phase2 = false; this.summons = 0; this.adds = []; this.history = [];
     this.globs = []; this.puddles = []; this.teles = []; this.vuln = 0; this.dying = -1; this.frozen = !!opts.frozen; // teles, not `tele`: Enemy keeps its own single telegraph there
     this.st = { act: 'idle', ph: 'idle', p: 0, moving: false, speed: 1, flinch: 0, stun: 0, dying: -1 };
     this.ui = bossBar(B.name, B.title); this.ghost = 1; this.drawHp();
@@ -540,11 +540,15 @@ export class Boss extends Enemy {
       A.wind = 1.35; A.end = A.wind + 1.5; A.tele = teleCircle(g, this.pos.x, this.pos.z, 7.2, this.lift(this.pos.x, this.pos.z, 7.2)); sfx('boss_roar', 'rumble', { vol: .7 });
     } else if (kind === 'roar') { A.wind = .55; A.end = 2.2; sfx('boss_roar', 'rumble'); g.shake?.(.5); }
     g.onBossMove?.(this, kind); // Roy 05.12 (Divine Paths): Kampe's sting shows the skill she earns from her (js/divine/runtime.js bossEcho; look only)
-    paceAttack(g.camp, A); // Roy 03.12 (campaign difficulty): the wind-up by the tier's attack rate; the contact frame, the hitbox and the sound follow it
+    this.quicken(A); paceAttack(g.camp, A); // Roy 03.12 (campaign difficulty): the wind-up by the tier's attack rate; the contact frame, the hitbox and the sound follow it
     this.act = A; this.history.push(kind); if (this.history.length > 3) this.history.shift();
     if (A.tele) this.teles.push(A.tele);
   }
   // Roy 10.12 (CAMPAIGN ONLY): the bar shows where the phases begin; a phase change names itself, she rings out, and the roar that follows leaves her open
+  // Roy 12.12 (CAMPAIGN ONLY, the first two bosses, Kampe and Echo): "less damage, faster attacks, more aggressive, 30% less life": a shorter tell
+  // (never under .6 s), a shorter rest between blows, a faster stride and a short first wait; the damage and the life are in campttk.js (DMG_K, BOSS_K)
+  get early() { return !!this.g.camp && (this.type === 'kampe' || this.type === 'isleEcho'); }
+  quicken(A) { if (!this.early) return; const w = A.wind; A.wind = Math.max(Math.min(w, .6), w * .8); if (A.end != null) A.end += A.wind - w; }
   cueTicks(at) { barTicks(this.ui, at); }
   phaseCue(n, name, color) {
     const g = this.g; if (!g.camp) return;
@@ -655,7 +659,7 @@ export class Boss extends Enemy {
       // second phase: a slam is followed by the spit (globs with their own circles), after the opening the slam gives
       const C = g.camp;
       if (C) {
-        this.recoverT *= C.rec;
+        this.recoverT *= C.rec * (this.early ? .6 : 1);
         const nxt = A.chain ? null : A.kind === 'sting' && C.adv ? 'sting2' : A.kind === 'slam' && C.ext && P2 ? 'spit' : null;
         if (nxt && !this.dead) { this.begin(nxt); this.act.chain = true; }
       }
@@ -692,7 +696,7 @@ export class Boss extends Enemy {
       // back toward it whenever she's been pushed out; a V who keeps her distance gets a fast slither
       const H = this.center, hx = p.pos.x - H.x, hz = p.pos.z - H.z, hd = Math.hypot(hx, hz), lim = Math.min(1, 7 / Math.max(.01, hd));
       const goal = { x: H.x + hx * lim, z: H.z + hz * lim }, off = Math.hypot(this.pos.x - H.x, this.pos.z - H.z);
-      const sp = T.speed * (this.phase2 ? 1.2 : 1) * (1 - this.slow) * (d > 11 ? 1.8 : 1);
+      const sp = T.speed * (this.early ? 1.15 : 1) * (this.phase2 ? 1.2 : 1) * (1 - this.slow) * (d > 11 ? 1.8 : 1);
       const gd = Math.hypot(goal.x - this.pos.x, goal.z - this.pos.z);
       if (this.fed()) {
         // while her shades stand she keeps 10 to 13 from V, the whip's reach: she backs away toward the far side of the

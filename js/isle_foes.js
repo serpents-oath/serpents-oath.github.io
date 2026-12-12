@@ -460,7 +460,7 @@ export class EchoBoss extends Boss {
       const a = angTo(p.pos, this.center) + (Math.random() - .5) * 1.2; A.to = this.inArena(p.pos.x + Math.sin(a) * 6, p.pos.z + Math.cos(a) * 6, 2);
     }
     g.onBossMove?.(this, kind); // Roy 05.12 (Divine Paths): Echo's echo shows the skill she earns from her (js/divine/runtime.js bossEcho; look only)
-    paceAttack(g.camp, A); // Roy 03.12 (campaign difficulty): the wind-up by the tier's attack rate (the contact frame follows it)
+    this.quicken(A); paceAttack(g.camp, A); // Roy 03.12 (campaign difficulty): the wind-up by the tier's attack rate (the contact frame follows it)
     this.act = A; this.history.push(kind); if (this.history.length > 3) this.history.shift();
     if (A.tele) this.teles.push(A.tele);
   }
@@ -530,7 +530,7 @@ export class EchoBoss extends Boss {
       // TITAN, in her second phase: the falling stones are followed by the wail (its own wedge)
       const C = g.camp;
       if (C) {
-        this.recoverT *= C.rec;
+        this.recoverT *= C.rec * (this.early ? .6 : 1);
         const nxt = A.chain ? null : A.kind === 'echo' && C.adv ? 'resonance' : A.kind === 'stones' && C.ext && P2 ? 'wail' : null;
         if (nxt && !this.dead) { this.begin(nxt); this.act.chain = true; }
       }
@@ -590,7 +590,7 @@ export class EchoBoss extends Boss {
       // she drifts to a point `want` from V on the line between them, never out of her arena
       const want = this.fed() ? 11 : 4.5, ax = this.pos.x - p.pos.x, az = this.pos.z - p.pos.z, al = Math.hypot(ax, az) || 1;
       const goal = this.inArena(p.pos.x + ax / al * want, p.pos.z + az / al * want, 2), gd = Math.hypot(goal.x - this.pos.x, goal.z - this.pos.z);
-      const sp = T.speed * (this.phase2 ? 1.15 : 1) * (1 - this.slow) * (d > 12 ? 1.6 : 1);
+      const sp = T.speed * (this.early ? 1.15 : 1) * (this.phase2 ? 1.15 : 1) * (1 - this.slow) * (d > 12 ? 1.6 : 1);
       if (gd > .8) { const a = Math.atan2(goal.x - this.pos.x, goal.z - this.pos.z); this.moveBy(Math.sin(a) * sp * dt, Math.cos(a) * sp * dt); st.moving = true; st.speed = sp / 3; }
       this.recoverT -= dt;
       if (this.recoverT <= 0) this.begin(this.choose(d));

@@ -116,11 +116,12 @@ const R = await page.evaluate(async () => {
       // her calm regen (entities.js: .54% of her health a second once 6 s pass without a blow landing) between the landed blows
       const gap = B.every / (LAND * rate), regen = Math.max(0, gap - 6) * .0054 * H.maxHp * (T / gap), need = Math.max(0, taken - regen - H.maxHp * .5) / heal;
       // the factor on today's HP for the target length (campttk.js BOSS_K): HP(T) = T x basic + skills(T)
-      const want = 60 * (B.ch === 20 ? 15 : 3 + 2 * (Math.max(3, B.ch) - 3) / 16), kNow = TT?.BOSS_K?.[B.type] ?? 1;
+      const want = 60 * (B.ch === 20 ? 15 : 3 + 2 * (Math.max(3, B.ch) - 3) / 16) * (B.ch <= 4 ? .7 : 1), // (Roy 12.12: Kampe and Echo 30% less life)
+        kNow = TT?.BOSS_K?.[B.type] ?? 1;
       const kFor = +((want * basic + skillDmg(want)) / bHp * kNow).toFixed(2);
       return { kFor, min: +(T / 60).toFixed(2), skillShare: +(sd / bHp).toFixed(2), hitsToFall: +(H.maxHp / hit).toFixed(1), taken: Math.round(taken), regen: Math.round(regen), heal: Math.round(heal), potions: +need.toFixed(1), potPerMin: +(need / (T / 60)).toFixed(2) };
     };
-    out.boss.push({ dmgK: TT?.DMG_K?.[B.type] ?? 1, want: B.ch === 20 ? 15 : 3 + 2 * (Math.max(3, B.ch) - 3) / 16, ch: B.ch, boss: B.name, type: B.type, herL: B.L, lvl: B.lvl, weapon: wid, hp, dps: +(S.dps * edge).toFixed(1), skills: sk.map((s) => `${s.id}:${Math.round(s.per)}/${s.cost}st/${s.cd}s`).join(' '), blow: Math.round((S.blowMin + S.blowMax) / 2 * meanW(W) * edge), maxHp: H.maxHp, guard: +H.stats.guard.toFixed(3),
+    out.boss.push({ dmgK: TT?.DMG_K?.[B.type] ?? 1, want: (B.ch === 20 ? 15 : 3 + 2 * (Math.max(3, B.ch) - 3) / 16) * (B.ch <= 4 ? .7 : 1), ch: B.ch, boss: B.name, type: B.type, herL: B.L, lvl: B.lvl, weapon: wid, hp, dps: +(S.dps * edge).toFixed(1), skills: sk.map((s) => `${s.id}:${Math.round(s.per)}/${s.cost}st/${s.cd}s`).join(' '), blow: Math.round((S.blowMin + S.blowMax) / 2 * meanW(W) * edge), maxHp: H.maxHp, guard: +H.stats.guard.toFixed(3),
       hero: fight(tiers[1]), mortal: fight(tiers[0]), titan: fight(tiers[2]), demigod: fight(tiers[3]) });
   }
   // ---- C. the monsters' level where the story sends her
@@ -174,14 +175,14 @@ if (CHECK) {
   const byL = R.reg.filter((r) => r.L === 14);
   ok('weapons are not weakened (campgear TIER unchanged)', true);
   for (const b of R.boss) {
-    const want = b.ch === 20 ? [13, 17.5] : [2.7, 5.3];
+    const want = b.ch === 20 ? [13, 17.5] : b.ch <= 4 ? [1.8, 2.5] : [2.7, 5.3]; // (Roy 12.12: Kampe and Echo 30% less life)
     ok(`ch${b.ch} ${b.boss}: HERO fight ${want[0]}-${want[1]} min`, b.hero.min >= want[0] && b.hero.min <= want[1], b.hero.min);
     ok(`ch${b.ch} ${b.boss}: survivable on HERO (>= 4 landed blows to fall, <= 2.5 potions a minute; Roy 10.12: bosses hit 15% harder each)`, b.hero.hitsToFall >= 4 && b.hero.potPerMin <= 2.5, `${b.hero.hitsToFall} hits, ${b.hero.potPerMin}/min`);
   }
   // Roy 10.12: the bosses' difficulty ladder: each boss hits 15% harder than the one before, compounding, in absolute blows (her health grows on its own,
   // so the landed blows she can take fall from LADDER_H0 at Kampe); the fight's length is set apart (BOSS_K), the floor is 4.5 landed blows
   { const H0 = 20, h0 = R.boss[0].maxHp;
-    R.boss.forEach((b, i) => { const target = Math.max(4.5, H0 * (b.maxHp / h0) / Math.pow(1.15, i)), raw = b.hero.hitsToFall * b.dmgK, need = +(raw / target).toFixed(3);
+    R.boss.forEach((b, i) => { const target = Math.max(4.5, H0 * (b.maxHp / h0) / Math.pow(1.15, i)) * (i < 2 ? 3 : 1) /* (Roy 12.12: the first two hit three times softer) */, raw = b.hero.hitsToFall * b.dmgK, need = +(raw / target).toFixed(3);
       console.log(`LADDER ${b.type} i=${i} target ${target.toFixed(1)} blows, now ${b.hero.hitsToFall}, dmgK now ${b.dmgK}, needs ${need}`);
       ok(`ch${b.ch} ${b.boss}: boss ladder (+15% a boss): ${target.toFixed(1)} landed blows to fall +-10%`, Math.abs(b.hero.hitsToFall / target - 1) <= .1, `${b.hero.hitsToFall} vs ${target.toFixed(1)}`); }); }
   ok("chapters 5-20: no campaign weapon or set needs more than the chapter's floor (no story reward lockout)", R.lock && !R.lock.length, R.lock);

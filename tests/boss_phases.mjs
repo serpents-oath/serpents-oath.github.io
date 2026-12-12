@@ -64,6 +64,7 @@ const K = await page.evaluate(async () => {
       if (id === 'isleEcho') (await import('/js/isle_foes.js')).registerIsleFoes(g); const e = g.spawnEnemy(id, p.pos.x + 8, p.pos.z, { story: true, level: 20 }); e.hp = e.maxHp = 1e6; e.frozen = false; e.center = e.center || { x: p.pos.x, z: p.pos.z };
       r.cls = e.constructor.name; r.ticks = e.ui?.querySelectorAll('.bb-tick').length;
       const step = (secs) => { for (let i = 0; i < secs * 30; i++) { g.time += 1 / 30; p.hp = p.maxHp; try { e.update(1 / 30); } catch (x) { r.errs.push(String(x.stack || x).slice(0, 300)); return; } } };
+      r.wind = (e.begin(id === 'kampe' ? 'whip' : 'wail'), e.act.wind); e.act = null; e.teles.forEach((x) => x.kill?.()); e.teles.length = 0; r.recover0 = e.recoverT;
       step(2); e.act = null; e.hp = e.maxHp * .49; let t0 = 0; while (!e.phase2 && t0++ < 100) step(.1);
       r.p2 = e.phase2; r.banner2 = e.ui?.querySelector('.bb-phase')?.textContent;
       let guard = 0, open = false; while (guard++ < 120) { step(.1); if (e.vuln > 0) { open = true; break; } } r.open = open;
@@ -74,6 +75,7 @@ const K = await page.evaluate(async () => {
   }
   return out;
 });
+for (const r of K) ok(`${r.id}: tell 20% shorter (whip 1.05 / wail 1.0 s base) and a short first wait (Roy 12.12)`, r.wind <= (r.id === 'kampe' ? 1.05 : 1) * .81 && r.recover0 <= 1.3, `${r.wind} ${r.recover0}`);
 for (const r of K) ok(`${r.id}: two bar ticks, a named phase 2 and 3, left open after the call, no error`, r.ticks === 2 && r.p2 && /PHASE II:/.test(r.banner2) && r.open && /PHASE III:/.test(r.banner3) && r.s2 === 2 && !r.errs.length, JSON.stringify(r));
 ok('no page errors', errors.length === 0, errors[0]);
 srv.close?.(); await browser.close(); const t = tally(); console.log(`\n${t.pass} passed, ${t.fail} failed`); process.exit(t.fail ? 1 : 0);
